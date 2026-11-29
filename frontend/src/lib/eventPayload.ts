@@ -4,6 +4,8 @@
 // every page component already renders, so wiring a page to the real API is
 // a data-source swap, not a rewrite.
 
+import { formatLocationDisplay } from "./laosLocations";
+
 const CATEGORIES = ["Sports", "Workshop", "Festival", "Voucher", "Other"] as const;
 type Category = (typeof CATEGORIES)[number];
 
@@ -61,14 +63,14 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
     status: toStatus(e.status),
 
     dateType,
-    startDate: calendarDates[0] ?? day(e.date) ?? day(e.startDate) ?? null,
+    startDate: calendarDates[0] ?? day(e.date) ?? day(e.startDate) ?? day(e.bookingStartDate) ?? null,
     startTime: str(sessions[0]?.startTime) ?? (dateType === "booking" ? str(e.bookingTimeSlots?.[0]) : undefined) ?? str(e.time) ?? str(e.startTime) ?? null,
-    endDate: calendarDates.at(-1) ?? day(e.endDate) ?? null,
+    endDate: calendarDates.at(-1) ?? day(e.endDate) ?? day(e.bookingEndDate) ?? null,
     endTime: str(sessions.at(-1)?.endTime) ?? str(e.endTime) ?? null,
     flexibleDateDesc: dateType === "flexible" ? str(e.flexibleDateDesc) ?? null : null,
 
-    venueName: str(e.venue) ?? str(e.venueName),
-    addressText: str(e.location) ?? str(e.streetAddress),
+    venueName: str(e.venue) ?? str(e.venueName) ?? null,
+    addressText: str(e.addressText) ?? str(e.location) ?? str(e.streetAddress) ?? null,
     province: str(e.province),
     district: str(e.district),
     latitude: e.latitude === "" || e.latitude == null ? undefined : Number(e.latitude),
@@ -102,7 +104,14 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
         saleStartDate: t.saleStartDate, saleEndDate: t.saleEndDate,
         saleStartTime: t.saleStartTime, saleEndTime: t.saleEndTime,
       })),
-      organizerSocialLinks: e.organizerSocialLinks ?? {},
+      organizerSocialLinks: {
+        ...(typeof e.organizerSocialLinks === "object" ? e.organizerSocialLinks : {}),
+        ...(e.eventOrganizerName ? { eventOrganizerName: str(e.eventOrganizerName) } : {}),
+        ...(e.eventOrganizerBio ? { eventOrganizerBio: str(e.eventOrganizerBio) } : {}),
+        ...(e.eventOrganizerLogo ? { eventOrganizerLogo: str(canonicalImage(e.eventOrganizerLogo)) } : {}),
+        ...(e.eventOrganizerEmail ? { eventOrganizerEmail: str(e.eventOrganizerEmail) } : {}),
+        ...(e.eventOrganizerPhone ? { eventOrganizerPhone: str(e.eventOrganizerPhone) } : {}),
+      },
     },
 
     organizer: e.organizer
@@ -166,13 +175,39 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
   };
   for (const key of ['coverImageUrl', 'zoneImageUrl']) remember(e[key], e[key + 'Display']);
   (e.galleryUrls ?? []).forEach((ref: string, i: number) => remember(ref, e.galleryUrlsDisplay?.[i]));
-  remember(e.organizer?.logoUrl, e.organizer?.logoUrlDisplay);
+  const osl = (e.organizerSocialLinks ?? e.privateDetails?.organizerSocialLinks ?? {}) as Record<string, any>;
+  remember(osl.eventOrganizerLogo, osl.eventOrganizerLogoDisplay);
+
+  const eventOrganizerName = osl.eventOrganizerName || e.organizer?.name || "";
+  const eventOrganizerBio = osl.eventOrganizerBio || osl.eventOrganizerInfo || e.organizer?.description || "";
+  const eventOrganizerLogo = osl.eventOrganizerLogoDisplay || osl.eventOrganizerLogo || e.organizer?.logoUrlDisplay || e.organizer?.logoUrl || "";
+  const eventOrganizerEmail = osl.eventOrganizerEmail || e.organizer?.contactEmail || "";
+  const eventOrganizerPhone = osl.eventOrganizerPhone || e.organizer?.contactPhone || "";
   const availableDates = (e.dates ?? []).map((d: BackendEvent) => ({
     date: day(d.date) ?? "",
     startTime: d.startTime ?? "",
     endTime: d.endTime ?? "",
     timeSlots: d.timeSlots ?? [],
   }));
+
+  const sortedDates = availableDates
+    .map((d: any) => d.date)
+    .filter(Boolean)
+    .sort();
+
+  const rawStartDate = day(e.startDate) || sortedDates[0] || day(e.date) || "";
+  const rawEndDate = day(e.endDate) || sortedDates.at(-1) || day(e.endDate) || "";
+
+  const venue = e.venueName ?? e.venue ?? "";
+  const addressText = e.addressText ?? "";
+  const province = e.province ?? "";
+  const district = e.district ?? "";
+  const resolvedLocation =
+    formatLocationDisplay({ venue, addressText, province, district }, "lo") ||
+    addressText ||
+    venue ||
+    province ||
+    "";
 
   return {
     id: e.id,
@@ -191,15 +226,23 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
     status: e.status,
 
     dateType: e.dateType,
-    date: day(e.startDate) ?? "",
+    date: rawStartDate,
+    startDate: rawStartDate,
+    endDate: rawEndDate,
+    bookingStartDate: rawStartDate,
+    bookingEndDate: rawEndDate,
     time: e.startTime,
-    endDate: day(e.endDate) ?? "",
     endTime: e.endTime,
-    flexibleDateDesc: e.flexibleDateDesc,
+    flexibleDateDesc: e.flexibleDateDesc ?? "",
     availableDates,
     hasTimeSelection: availableDates.some((d: FeEvent) => !!d.startTime),
     timeSlots: Array.from(new Set(availableDates.flatMap((d: FeEvent) => d.timeSlots))),
-    bookingAvailableDays: e.dateType === "booking" ? availableDates.map((d: FeEvent) => d.date) : [],
+    bookingAvailableDays:
+      e.dateType === "booking"
+        ? (Array.isArray(e.bookingAvailableDays) && e.bookingAvailableDays.length
+            ? e.bookingAvailableDays
+            : (sortedDates.length > 0 ? sortedDates : (rawStartDate ? [rawStartDate] : [])))
+        : [],
     bookingTimeSlots:
       e.dateType === "booking" ? Array.from(new Set(availableDates.flatMap((d: FeEvent) => d.timeSlots))) : [],
     bookingSlotCapacities:
@@ -214,12 +257,18 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
     onlineMeetingUrl: e.privateDetails?.onlineMeetingUrl ?? "",
     onlinePasscode: e.privateDetails?.onlinePasscode ?? "",
     onlineInstructions: e.privateDetails?.onlineInstructions ?? "",
-    organizerSocialLinks: e.privateDetails?.organizerSocialLinks ?? {},
+    organizerSocialLinks: osl,
+    eventOrganizerName,
+    eventOrganizerBio,
+    eventOrganizerLogo,
+    eventOrganizerEmail,
+    eventOrganizerPhone,
 
-    venue: e.venueName ?? "",
-    location: e.addressText ?? "",
-    province: e.province,
-    district: e.district,
+    venue,
+    location: resolvedLocation,
+    addressText,
+    province,
+    district,
     latitude: e.latitude ?? undefined,
     longitude: e.longitude ?? undefined,
     googleMapUrl: e.googleMapUrl,
@@ -237,12 +286,13 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
     requireEveryTicketInfo: !!e.requireEveryTicketInfo,
     maxTickets: e.maxTicketsPerOrder == null ? "unlimited" : String(e.maxTicketsPerOrder),
 
-    organizer: e.organizer?.name,
-    organizerInfo: e.organizer?.description,
-    organizerEmail: e.organizer?.contactEmail,
-    organizerPhone: e.organizer?.contactPhone,
-    organizerContact: e.organizer?.contactPhone,
-    organizerLogo: e.organizer?.logoUrlDisplay ?? e.organizer?.logoUrl,
+    organizer: eventOrganizerName || e.organizer?.name,
+    organizerInfo: eventOrganizerBio || e.organizer?.description,
+    organizerBio: eventOrganizerBio || e.organizer?.description,
+    organizerEmail: eventOrganizerEmail || e.organizer?.contactEmail,
+    organizerPhone: eventOrganizerPhone || e.organizer?.contactPhone,
+    organizerContact: eventOrganizerPhone || e.organizer?.contactPhone,
+    organizerLogo: eventOrganizerLogo || e.organizer?.logoUrlDisplay || e.organizer?.logoUrl,
     organizerId: e.organizerId,
 
     ticketTiers: (e.tiers ?? []).map((t: BackendEvent, index: number) => ({

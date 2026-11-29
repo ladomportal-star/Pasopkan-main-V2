@@ -28,7 +28,7 @@ import LandscapeEventCard from '../components/LandscapeEventCard';
 import HomeBlogSection from '../components/HomeBlogSection';
 import { listAllPublicEvents } from '../lib/publicEvents';
 import { fromBackendEvent } from '../lib/eventPayload';
-import { getHomeHeroSettings, type HomeHeroSettings } from '../lib/siteSettings';
+import { getHomeHeroSettings, heroObjectPosition, type HomeHeroSettings } from '../lib/siteSettings';
 import SEO from '../components/SEO';
 
 const translations = {
@@ -377,6 +377,8 @@ export default function Home() {
       .map((slide) => ({
         id: slide.id,
         image: slide.imageUrl.trim(),
+        desktopPosition: heroObjectPosition(slide.desktopPosition),
+        mobilePosition: heroObjectPosition(slide.mobilePosition),
         title: lang === 'lo' ? (slide.title_lo || slide.title_en || 'Pasopkan') : (slide.title_en || slide.title_lo || 'Pasopkan'),
       })),
     [homeHeroSettings?.slides, lang],
@@ -555,7 +557,7 @@ export default function Home() {
             if (touchStartX !== null) handleTouchEnd();
           }}
         >
-          <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-slate-800 to-orange-900 pointer-events-none">
+          <div className="absolute inset-0 bg-gray-100 pointer-events-none">
             <AnimatePresence mode="wait">
               {currentSlide && failedHeroImage !== currentSlide.image && <motion.img
                 key={currentSlide.id}
@@ -568,19 +570,22 @@ export default function Home() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3, ease: "linear" }}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover [object-position:var(--hero-pos-mobile)] lg:[object-position:var(--hero-pos-desktop)]"
+                style={{
+                  '--hero-pos-mobile': currentSlide.mobilePosition,
+                  '--hero-pos-desktop': currentSlide.desktopPosition,
+                } as React.CSSProperties}
                 alt={currentSlide.title}
                 onError={() => setFailedHeroImage(currentSlide.image)}
                 fetchPriority="high"
               />}
             </AnimatePresence>
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10" />
           </div>
 
           <h1 className="sr-only">{currentSlide?.title ?? 'Pasopkan'}</h1>
-          {!currentSlide && <div className="relative z-10 px-6 text-center text-white pointer-events-none">
-            <Compass className="mx-auto mb-4 h-10 w-10 text-orange-300" />
-            <p className="text-sm sm:text-lg text-white/80">
+          {!currentSlide && <div className="relative z-10 px-6 text-center text-slate-600 pointer-events-none">
+            <Compass className="mx-auto mb-4 h-10 w-10 text-adv-orange" />
+            <p className="text-sm sm:text-lg text-slate-500 font-medium">
               {homeHeroSettings === null ? t.loadingSlides : t.noSlides}
             </p>
           </div>}

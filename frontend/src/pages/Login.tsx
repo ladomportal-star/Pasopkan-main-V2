@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
-  CheckCircle2,
+  Clock,
+  FileText,
   Globe2,
   KeyRound,
   Loader2,
   Phone,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
-  TicketCheck,
+  X,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -22,6 +22,14 @@ import OtpInput from "../components/OtpInput";
 import SEO from "../components/SEO";
 import { LOGIN_RETURN_KEY, safeLoginReturn } from "../lib/authAccess";
 import { showErrorAlert } from "../lib/alerts";
+import {
+  getTermsSettings,
+  getPrivacySettings,
+  TermsSettings,
+  PrivacySettings,
+  DEFAULT_TERMS_SETTINGS,
+  DEFAULT_PRIVACY_SETTINGS,
+} from "../lib/siteSettings";
 
 const GoogleMark = ({ className = "h-5 w-5 shrink-0" }: { className?: string }) => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
@@ -55,8 +63,10 @@ export default function Login({
   let savedReturn: string | null = null;
   try { savedReturn = sessionStorage.getItem(LOGIN_RETURN_KEY); } catch {}
   const destination = safeLoginReturn(location.state?.returnTo ?? savedReturn);
+  const redirected = useRef(false);
   useEffect(() => {
-    if (!loading && isAuthenticated) {
+    if (!loading && isAuthenticated && !redirected.current) {
+      redirected.current = true;
       try { sessionStorage.removeItem(LOGIN_RETURN_KEY); } catch {}
       navigate(/^\/checkout(?:[?#]|$)/.test(destination) && !location.state?.returnState ? '/' : destination,
         { replace: true, state: location.state?.returnState });
@@ -73,6 +83,40 @@ export default function Login({
   const [cooldown, setCooldown] = useState(0);
   const lo = lang === "lo";
   const dark = theme === "dark";
+
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [termsSettings, setTermsSettings] = useState<TermsSettings>(DEFAULT_TERMS_SETTINGS);
+  const [privacySettings, setPrivacySettings] = useState<PrivacySettings>(DEFAULT_PRIVACY_SETTINGS);
+
+  useEffect(() => {
+    let active = true;
+    const loadSettings = async () => {
+      try {
+        const [terms, privacy] = await Promise.all([
+          getTermsSettings(),
+          getPrivacySettings(),
+        ]);
+        if (active) {
+          if (terms?.sections) setTermsSettings(terms);
+          if (privacy?.sections) setPrivacySettings(privacy);
+        }
+      } catch (err) {
+        console.warn("Failed to load terms/privacy settings on login:", err);
+      }
+    };
+    loadSettings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isTimeout =
+    location.state?.reason === "timeout" ||
+    new URLSearchParams(location.search).get("reason") === "timeout";
+  const isExpired =
+    location.state?.reason === "expired" ||
+    new URLSearchParams(location.search).get("reason") === "expired";
 
   const copy = {
     title: registering
@@ -113,7 +157,13 @@ export default function Login({
     setBusy(true);
     setError("");
     try {
-      try { sessionStorage.setItem(LOGIN_RETURN_KEY, destination); } catch {}
+      try {
+        const oauthReturn =
+          /^\/checkout(?:[?#]|$)/.test(destination) && location.state?.returnState?.event?.id
+            ? `/event/${location.state.returnState.event.id}`
+            : destination;
+        sessionStorage.setItem(LOGIN_RETURN_KEY, oauthReturn);
+      } catch {}
       await loginWithGoogle();
     } catch {
       const message = lo
@@ -264,12 +314,6 @@ export default function Login({
               className="h-28 w-auto object-contain"
             />
           </Link>
-          <div className="mt-7 inline-flex items-center gap-2 rounded-full bg-orange-500/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-orange-600">
-            <Sparkles className="h-4 w-4" />
-            {lo
-              ? "ປະສົບການດີໆ ເລີ່ມຕົ້ນທີ່ນີ້"
-              : "Great experiences start here"}
-          </div>
           <h1
             className={`mt-6 max-w-2xl text-5xl font-black leading-[1.13] tracking-[-0.045em] xl:text-6xl ${dark ? "text-white" : "text-slate-950"}`}
           >
@@ -284,25 +328,6 @@ export default function Login({
               ? "ລວມກິດຈະກຳງານບຸນ ແລະ ປະສົບການທີ່ໜ້າຈົດຈຳທົ່ວປະເທດລາວ ໄວ້ໃນບ່ອນດຽວ."
               : "Events, festivals, and memorable experiences across Laos—carefully gathered in one place."}
           </p>
-          <div className="mt-9 grid max-w-xl gap-4 sm:grid-cols-3">
-            {[
-              [TicketCheck, lo ? "ປີ້ດິຈິຕອນ" : "Digital tickets"],
-              [ShieldCheck, lo ? "ປອດໄພ" : "Secure access"],
-              [CheckCircle2, lo ? "ໃຊ້ງານງ່າຍ" : "Easy booking"],
-            ].map(([Icon, label]) => (
-              <div
-                key={String(label)}
-                className={`rounded-2xl border p-4 ${dark ? "border-white/10 bg-white/[0.035]" : "border-white bg-white/70 shadow-sm"}`}
-              >
-                <Icon className="h-5 w-5 text-adv-orange" />
-                <p
-                  className={`mt-3 text-sm font-bold ${dark ? "text-zinc-200" : "text-slate-800"}`}
-                >
-                  {label as string}
-                </p>
-              </div>
-            ))}
-          </div>
         </motion.section>
 
         <motion.section
@@ -335,6 +360,21 @@ export default function Login({
           >
             {copy.subtitle}
           </p>
+
+          {(isTimeout || isExpired) && (
+            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
+              <Clock className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="leading-snug">
+                {isTimeout
+                  ? lo
+                    ? "ເຊດຊັນຂອງທ່ານໝົດເວລາເນື່ອງຈາກບໍ່ມີການເຄື່ອນໄຫວ. ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່ເພື່ອສືບຕໍ່."
+                    : "Your session has timed out due to inactivity. Please sign in again to continue."
+                  : lo
+                    ? "ເຊດຊັນຂອງທ່ານໝົດອາຍຸແລ້ວ. ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່."
+                    : "Your session has expired. Please sign in again."}
+              </span>
+            </div>
+          )}
 
           <div
             role="tablist"
@@ -500,23 +540,203 @@ export default function Login({
             {lo
               ? "ການສືບຕໍ່ໝາຍເຖິງທ່ານຍອມຮັບ"
               : "By continuing, you agree to our"}{" "}
-            <Link
-              to="/terms"
-              className="font-semibold text-adv-orange underline decoration-orange-300 underline-offset-4 hover:text-orange-600"
+            <button
+              type="button"
+              onClick={() => setIsTermsOpen(true)}
+              className="font-semibold text-adv-orange underline decoration-orange-300 underline-offset-4 hover:text-orange-600 cursor-pointer"
             >
               {lo ? "ຂໍ້ກຳນົດ" : "Terms"}
-            </Link>{" "}
+            </button>{" "}
             {lo ? "ແລະ" : "and"}{" "}
-            <Link
-              to="/privacy"
-              className="font-semibold text-adv-orange underline decoration-orange-300 underline-offset-4 hover:text-orange-600"
+            <button
+              type="button"
+              onClick={() => setIsPrivacyOpen(true)}
+              className="font-semibold text-adv-orange underline decoration-orange-300 underline-offset-4 hover:text-orange-600 cursor-pointer"
             >
               {lo ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"}
-            </Link>
+            </button>
           </p>
 
         </motion.section>
       </div>
+
+      {/* Terms & Conditions Modal */}
+      <AnimatePresence>
+        {isTermsOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsTermsOpen(false)}
+              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 16 }}
+              transition={{ type: "spring", duration: 0.4 }}
+              className={`relative w-full max-w-2xl rounded-3xl shadow-2xl border overflow-hidden z-10 ${
+                dark
+                  ? "bg-zinc-900 border-zinc-800 text-zinc-100"
+                  : "bg-white border-gray-100 text-slate-900"
+              }`}
+            >
+              <div
+                className={`p-5 sm:p-6 border-b flex items-center justify-between ${
+                  dark ? "border-zinc-800" : "border-gray-100"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-orange-500/10 flex items-center justify-center text-adv-orange">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-lg sm:text-xl font-black tracking-tight">
+                    {lo ? "ຂໍ້ກຳນົດ ແລະ ເງື່ອນໄຂ" : "Terms & Conditions"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsTermsOpen(false)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    dark
+                      ? "hover:bg-zinc-800 text-zinc-400 hover:text-white"
+                      : "hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+                  }`}
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div
+                className={`p-5 sm:p-6 max-h-[60vh] overflow-y-auto space-y-6 text-sm leading-relaxed font-sans ${
+                  dark ? "text-zinc-300" : "text-gray-600"
+                }`}
+              >
+                {termsSettings.sections &&
+                  termsSettings.sections.map((section, idx) => (
+                    <div key={idx} className="space-y-1.5">
+                      <h4
+                        className={`font-bold text-base ${
+                          dark ? "text-white" : "text-adv-slate"
+                        }`}
+                      >
+                        {lo ? section.title_lo : section.title_en}
+                      </h4>
+                      <p className="whitespace-pre-wrap">
+                        {lo ? section.content_lo : section.content_en}
+                      </p>
+                    </div>
+                  ))}
+              </div>
+              <div
+                className={`p-4 border-t flex justify-end ${
+                  dark
+                    ? "border-zinc-800 bg-zinc-900/60"
+                    : "border-gray-100 bg-gray-50"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsTermsOpen(false)}
+                  className="px-5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer shadow-sm"
+                >
+                  {lo ? "ຂ້ອຍເຂົ້າໃຈແລ້ວ" : "I Understand"}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Privacy Policy Modal */}
+      <AnimatePresence>
+        {isPrivacyOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsPrivacyOpen(false)}
+              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 16 }}
+              transition={{ type: "spring", duration: 0.4 }}
+              className={`relative w-full max-w-2xl rounded-3xl shadow-2xl border overflow-hidden z-10 ${
+                dark
+                  ? "bg-zinc-900 border-zinc-800 text-zinc-100"
+                  : "bg-white border-gray-100 text-slate-900"
+              }`}
+            >
+              <div
+                className={`p-5 sm:p-6 border-b flex items-center justify-between ${
+                  dark ? "border-zinc-800" : "border-gray-100"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-orange-500/10 flex items-center justify-center text-adv-orange">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-lg sm:text-xl font-black tracking-tight">
+                    {lo ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPrivacyOpen(false)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    dark
+                      ? "hover:bg-zinc-800 text-zinc-400 hover:text-white"
+                      : "hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+                  }`}
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div
+                className={`p-5 sm:p-6 max-h-[60vh] overflow-y-auto space-y-6 text-sm leading-relaxed font-sans ${
+                  dark ? "text-zinc-300" : "text-gray-600"
+                }`}
+              >
+                {privacySettings.sections &&
+                  privacySettings.sections.map((section, idx) => (
+                    <div key={idx} className="space-y-1.5">
+                      <h4
+                        className={`font-bold text-base ${
+                          dark ? "text-white" : "text-adv-slate"
+                        }`}
+                      >
+                        {lo ? section.title_lo : section.title_en}
+                      </h4>
+                      <p className="whitespace-pre-wrap">
+                        {lo ? section.content_lo : section.content_en}
+                      </p>
+                    </div>
+                  ))}
+              </div>
+              <div
+                className={`p-4 border-t flex justify-end ${
+                  dark
+                    ? "border-zinc-800 bg-zinc-900/60"
+                    : "border-gray-100 bg-gray-50"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsPrivacyOpen(false)}
+                  className="px-5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer shadow-sm"
+                >
+                  {lo ? "ຂ້ອຍເຂົ້າໃຈແລ້ວ" : "I Understand"}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

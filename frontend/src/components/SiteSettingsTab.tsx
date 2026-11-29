@@ -69,6 +69,7 @@ import {
   PrivacySection,
   HomeHeroSettings,
   HeroSlide,
+  HeroImagePosition,
   TicketSponsorSettings,
   SponsorItem,
   DEFAULT_HOME_HERO_SETTINGS,
@@ -84,6 +85,7 @@ import {
   TermIconOption
 } from '../lib/termIcons';
 import { compressImage } from '../lib/imageCompression';
+import HeroImagePositionEditor, { type HeroPreviewMode } from './HeroImagePositionEditor';
 import { api } from '../lib/api';
 import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
 
@@ -97,6 +99,8 @@ type SubTab = 'home_hero' | 'ticket_sponsors' | 'contact' | 'support' | 'terms' 
 
 type BackendTicketPreview = {
   eventTitle?: string;
+  eventImage?: string;
+  event?: { image?: string };
   orderNumber?: string;
   selectedDate?: string | null;
   selectedTime?: string | null;
@@ -110,6 +114,7 @@ type BackendTicketPreview = {
 
 type TicketPreview = {
   eventTitle: string;
+  eventImage?: string;
   orderNumber: string;
   selectedDate: string;
   selectedTime: string;
@@ -127,6 +132,7 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
   // Form States
   const [homeHeroForm, setHomeHeroForm] = useState<HomeHeroSettings | null>(null);
   const [previewSlideIdx, setPreviewSlideIdx] = useState<number>(0);
+  const [heroPreviewMode, setHeroPreviewMode] = useState<HeroPreviewMode>('desktop');
   const [ticketSponsorsForm, setTicketSponsorsForm] = useState<TicketSponsorSettings | null>(null);
   const [ticketPreview, setTicketPreview] = useState<TicketPreview | null>(null);
   const [ticketPreviewLoading, setTicketPreviewLoading] = useState(true);
@@ -185,6 +191,7 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
             if (!item?.ticketCode) continue;
             latestTicket = {
               eventTitle: order.eventTitle || '',
+              eventImage: order.eventImage || order.event?.image || '',
               orderNumber: order.orderNumber || '',
               selectedDate: order.selectedDate || '',
               selectedTime: order.selectedTime || '',
@@ -308,6 +315,18 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
     setHomeHeroForm({
       ...homeHeroForm,
       slides: newSlides
+    });
+  };
+
+  const updateHeroSlidePosition = (index: number, mode: HeroPreviewMode, position: HeroImagePosition) => {
+    setHomeHeroForm((prev) => {
+      if (!prev || !prev.slides[index]) return prev;
+      const newSlides = [...prev.slides];
+      newSlides[index] = {
+        ...newSlides[index],
+        [mode === 'desktop' ? 'desktopPosition' : 'mobilePosition']: position,
+      };
+      return { ...prev, slides: newSlides };
     });
   };
 
@@ -987,23 +1006,16 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                 </div>
               </div>
 
-              <div className="relative h-48 sm:h-64 md:h-72 w-full flex flex-col items-center justify-center text-center p-6 overflow-hidden">
-                {/* Background image preview */}
-                {homeHeroForm.slides[previewSlideIdx]?.imageUrl ? (
-                  <img
-                    src={homeHeroForm.slides[previewSlideIdx].imageUrl}
-                    alt="Preview"
-                    className="absolute inset-0 w-full h-full object-cover transition-all duration-700"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-gradient-to-tr from-slate-900 to-slate-800 flex items-center justify-center text-gray-500 text-xs font-bold">
-                    No image URL specified
-                  </div>
-                )}
-
+              <div className="p-4 sm:p-6">
+                <HeroImagePositionEditor
+                  lang={lang}
+                  imageUrl={homeHeroForm.slides[previewSlideIdx]?.imageUrl ?? ''}
+                  mode={heroPreviewMode}
+                  onModeChange={setHeroPreviewMode}
+                  desktopPosition={homeHeroForm.slides[previewSlideIdx]?.desktopPosition}
+                  mobilePosition={homeHeroForm.slides[previewSlideIdx]?.mobilePosition}
+                  onChange={(mode, position) => updateHeroSlidePosition(previewSlideIdx, mode, position)}
+                >
                 {/* Preview Prev / Next Controls */}
                 {homeHeroForm.slides.length > 1 && (
                   <>
@@ -1037,6 +1049,7 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                     </div>
                   </>
                 )}
+                </HeroImagePositionEditor>
               </div>
             </div>
 
@@ -1868,33 +1881,36 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                       </div>
 
                       {/* White E-Ticket Inner Card */}
-                      <div className="relative flex-1 flex flex-col justify-between bg-white rounded-[22px] text-gray-900 shadow-xl overflow-hidden pt-3.5 pb-3 px-4 min-h-0">
+                      <div className="relative flex-1 flex flex-col justify-between bg-white rounded-[22px] text-gray-900 shadow-xl overflow-hidden pt-2 sm:pt-2.5 pb-3 px-4 min-h-0">
                         {/* Top Ticket Details */}
-                        <div className="shrink-0">
-                          {/* Brand Logo Header Bar */}
-                          <div className="flex items-center justify-center pb-2 mb-2 border-b border-gray-100 shrink-0">
+                        <div className="flex-1 flex flex-col justify-start min-h-0">
+                          {/* Event Image Banner Header */}
+                          <div className="w-full h-32 sm:h-36 rounded-xl sm:rounded-2xl overflow-hidden mb-2.5 shrink-0 bg-gray-100 shadow-2xs border border-gray-100">
                             <img 
-                              src="/pasopkan_logo.png" 
-                              alt="Pasopkan" 
-                              className="h-12 sm:h-14 md:h-16 w-auto max-w-[260px] object-contain drop-shadow-sm transition-transform" 
+                              src={ticketPreview?.eventImage || '/pasopkan_logo.png'} 
+                              alt={ticketPreview?.eventTitle || 'Event'} 
+                              className="w-full h-full object-cover object-center" 
                               referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src = '/pasopkan_logo.png';
+                              }}
                             />
                           </div>
 
                           {/* Event Title */}
-                          <h1 className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight mb-2 tracking-tight line-clamp-1">
+                          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-gray-950 leading-tight mb-2.5 tracking-tight line-clamp-1">
                             {ticketPreview?.eventTitle || (ticketPreviewLoading
                               ? (lang === 'en' ? 'Loading ticket…' : 'ກຳລັງໂຫຼດປີ້…')
                               : (lang === 'en' ? 'No issued ticket' : 'ບໍ່ມີປີ້ທີ່ອອກແລ້ວ'))}
                           </h1>
 
                           {/* 2-Column Info Grid */}
-                          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mb-2">
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 mb-2.5">
                             <div>
-                              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
                                 {lang === 'lo' ? 'ວັນທີ' : 'Date'}
                               </p>
-                              <p className="text-xs font-bold text-gray-950 leading-tight">
+                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight mt-0.5">
                                 {ticketPreview?.selectedDate
                                   ? formatEventDateDDMMYYYY(ticketPreview.selectedDate)
                                   : '—'}
@@ -1902,70 +1918,73 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                             </div>
 
                             <div>
-                              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
                                 {lang === 'lo' ? 'ເວລາ' : 'Time'}
                               </p>
-                              <p className="text-xs font-bold text-gray-950 leading-tight">
+                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight mt-0.5">
                                 {ticketPreview?.selectedTime || '—'}
                               </p>
                             </div>
 
                             <div>
-                              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
                                 {lang === 'lo' ? 'ປະເພດການເຂົ້າ' : 'Check In Type'}
                               </p>
-                              <p className="text-xs font-bold text-gray-950 leading-tight truncate">
+                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight truncate mt-0.5">
                                 {ticketPreview?.tierName || '—'}
                               </p>
                             </div>
 
                             <div>
-                              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
                                 {lang === 'lo' ? 'ລະຫັດອໍເດີ' : 'Order ID'}
                               </p>
-                              <p className="text-xs font-bold text-gray-950 font-mono tracking-tight leading-tight">
+                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 font-mono tracking-tight leading-tight mt-0.5">
                                 {ticketPreview?.orderNumber || '—'}
                               </p>
                             </div>
                           </div>
                         </div>
 
-                        {/* Perforated Divider with Circular Concave Cutouts */}
-                        <div className="relative my-2.5 -mx-4 py-1 flex items-center shrink-0">
-                          {/* Left Cutout */}
-                          <div className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[#F24E00] z-10" />
-                          
-                          {/* Dashed Perforation Line */}
-                          <div className="w-full border-t-2 border-dashed border-gray-200 mx-4" />
+                        {/* Bottom QR Section: Cutting Line placed directly near the QR Code */}
+                        <div className="shrink-0 flex flex-col pt-1">
+                          {/* Perforated Divider with Circular Concave Cutouts */}
+                          <div className="relative my-2 -mx-4 py-0.5 flex items-center shrink-0">
+                            {/* Left Cutout */}
+                            <div className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#F24E00] z-10" />
+                            
+                            {/* Dashed Perforation Line */}
+                            <div className="w-full border-t-2 border-dashed border-gray-200 mx-4" />
 
-                          {/* Right Cutout */}
-                          <div className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[#F24E00] z-10" />
-                        </div>
+                            {/* Right Cutout */}
+                            <div className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#F24E00] z-10" />
+                          </div>
 
-                        {/* Direct QR Code Section */}
-                        <div className="py-1 flex-1 flex flex-col items-center justify-center min-h-0">
-                          <div className="p-2 sm:p-4 bg-white rounded-2xl sm:rounded-3xl border border-gray-200 shadow-md flex items-center justify-center shrink-0">
-                            {ticketPreviewLoading ? (
-                              <div className="grid h-64 w-64 place-items-center text-sm font-semibold text-gray-400">
-                                {lang === 'en' ? 'Loading account tickets…' : 'ກຳລັງໂຫຼດປີ້ຂອງບັນຊີ…'}
-                              </div>
-                            ) : ticketPreviewError ? (
-                              <div className="grid h-64 w-64 place-items-center px-6 text-center text-sm font-semibold text-red-600">
-                                {lang === 'en' ? 'Could not load a real ticket from the backend.' : 'ບໍ່ສາມາດໂຫຼດປີ້ຈິງຈາກ Backend ໄດ້'}
-                              </div>
-                            ) : ticketPreview ? (
-                              <QRCodeSVG
-                                value={ticketPreview.ticketCode}
-                                size={360}
-                                className="w-64 h-64 min-[390px]:w-[272px] min-[390px]:h-[272px] sm:w-60 sm:h-60 md:w-64 md:h-64"
-                                level="H"
-                                includeMargin={false}
-                              />
-                            ) : (
-                              <div className="grid h-64 w-64 place-items-center px-6 text-center text-sm font-semibold text-gray-400">
-                                {lang === 'en' ? 'No confirmed ticket is available on this account.' : 'ບັນຊີນີ້ບໍ່ມີປີ້ທີ່ຢືນຢັນຈາກ Backend'}
-                              </div>
-                            )}
+                          {/* Direct QR Code Section */}
+                          <div className="py-0.5 flex flex-col items-center justify-center min-h-0">
+                            <div className="p-2 sm:p-3 bg-white rounded-2xl sm:rounded-3xl border border-gray-200 shadow-md flex items-center justify-center shrink-0">
+                              {ticketPreviewLoading ? (
+                                <div className="grid h-56 w-56 place-items-center text-sm font-semibold text-gray-400">
+                                  {lang === 'en' ? 'Loading account tickets…' : 'ກຳລັງໂຫຼດປີ້ຂອງບັນຊີ…'}
+                                </div>
+                              ) : ticketPreviewError ? (
+                                <div className="grid h-56 w-56 place-items-center px-4 text-center text-xs font-semibold text-red-600">
+                                  {lang === 'en' ? 'Could not load a real ticket from the backend.' : 'ບໍ່ສາມາດໂຫຼດປີ້ຈິງຈາກ Backend ໄດ້'}
+                                </div>
+                              ) : ticketPreview ? (
+                                <QRCodeSVG
+                                  value={ticketPreview.ticketCode}
+                                  size={360}
+                                  className="w-56 h-56 min-[390px]:w-[245px] min-[390px]:h-[245px] sm:w-[255px] sm:h-[255px]"
+                                  level="H"
+                                  includeMargin={false}
+                                />
+                              ) : (
+                                <div className="grid h-56 w-56 place-items-center px-4 text-center text-xs font-semibold text-gray-400">
+                                  {lang === 'en' ? 'No confirmed ticket is available on this account.' : 'ບັນຊີນີ້ບໍ່ມີປີ້ທີ່ຢືນຢັນຈາກ Backend'}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
 

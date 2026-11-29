@@ -20,7 +20,8 @@ import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middlewa
 const apiRouter = Router();
 
 // Default-deny access to application data, including future routes. The public
-// event catalog is the only application-data read available before sign-in.
+// event catalog and published event details are available before sign-in; getting
+// tickets still requires an authenticated account.
 apiRouter.use(async (req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.vary("Authorization");
@@ -28,7 +29,9 @@ apiRouter.use(async (req, res, next) => {
   const infrastructure =
     (req.method === "GET" && path === "/health") ||
     (req.method === "GET" && path === "/events") ||
+    (req.method === "GET" && /^\/events\/[^/]+$/.test(path)) ||
     (req.method === "GET" && path === "/media/url") ||
+    (req.method === "GET" && path === "/resolve-map-url") ||
     (req.method === "GET" && path === "/blogs") ||
     (req.method === "GET" && path.startsWith("/site-settings/")) ||
     (req.method === "GET" && ["/webhook/payment", "/payment/webhook"].includes(path)) ||

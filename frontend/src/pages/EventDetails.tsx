@@ -54,10 +54,12 @@ import {
   AlertCircle,
   ExternalLink,
   Video,
+  Mail,
+  Phone,
 } from "lucide-react";
 import { LaoEvent, TicketTier } from "../data/events";
-import { sanitizeHtml } from "../lib/safeHtml";
 import { api } from "../lib/api";
+import { listAllPublicEvents } from "../lib/publicEvents";
 import { fromBackendEvent } from "../lib/eventPayload";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import {
@@ -67,10 +69,17 @@ import {
 import { useLanguage } from "../context/LanguageContext";
 import { EventMapPicker } from "../components/EventMapPicker";
 import { AdaptiveImage } from "../components/AdaptiveImage";
+import {
+  extractDominantColor,
+  DEFAULT_FALLBACK_COLORS,
+  ExtractedColors,
+} from "../utils/imageColor";
 
 import DotsLoader from "../components/DotsLoader";
 import { useAuth } from "../context/AuthContext";
+import { LOGIN_RETURN_KEY } from "../lib/authAccess";
 import { supabase } from "../lib/supabase";
+import { sanitizeHtml } from "../lib/sanitizeHtml";
 import SEO from "../components/SEO";
 
 const XIcon = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
@@ -502,36 +511,18 @@ function InlineCalendar({
 }
 
 const getGalleryImages = (evt: LaoEvent) => {
-  const list = [evt.image, ...(evt.exampleImages || [])].filter(Boolean);
-  if (list.length > 1) return list;
-
-  // If only 1 image, generate some category-based beautiful fallback images for a rich gallery experience
-  const categoryDefaults: Record<string, string[]> = {
-    Festival: [
-      "https://images.unsplash.com/photo-1511192336575-5a79af67a629?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1540039155732-d6824b5ce1fd?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1528127269322-539801943592?q=80&w=1000&auto=format&fit=crop",
-    ],
-    Workshop: [
-      "https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1513151233558-d860c5398176?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1541534741688-6078c6bfb5c5?q=80&w=1000&auto=format&fit=crop",
-    ],
-    Sports: [
-      "https://images.unsplash.com/photo-1551698618-1dfe5d97d256?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1501555088652-021faa106b9b?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1533240332313-0db49b439ad3?q=80&w=1000&auto=format&fit=crop",
-    ],
-    Voucher: [
-      "https://images.unsplash.com/photo-1540555700478-4be289fbecef?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=1000&auto=format&fit=crop",
-      "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=1000&auto=format&fit=crop",
-    ],
-  };
-
-  const fallbacks =
-    categoryDefaults[evt.category] || categoryDefaults["Festival"];
-  return [evt.image, ...fallbacks];
+  const raw = [evt.image, ...(evt.exampleImages || [])].filter(Boolean);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const url of raw) {
+    const canonical = evt.mediaReferences?.[url] || url;
+    if (!seen.has(canonical) && !seen.has(url)) {
+      seen.add(canonical);
+      seen.add(url);
+      unique.push(url);
+    }
+  }
+  return unique;
 };
 
 const formatHtmlLinks = (html: string): string => {
@@ -752,6 +743,18 @@ export default function EventDetails({
   }, [event, todayStr]);
 
   const galleryImages = event ? getGalleryImages(event) : [];
+  const [heroColors, setHeroColors] = useState<ExtractedColors>(
+    DEFAULT_FALLBACK_COLORS,
+  );
+  const activeGallerySrc =
+    galleryImages[activeImageIndex] || event?.image || "";
+
+  useEffect(() => {
+    if (!activeGallerySrc) return;
+    extractDominantColor(activeGallerySrc, (extracted) => {
+      setHeroColors(extracted);
+    });
+  }, [activeGallerySrc]);
 
   useEffect(() => {
     setActiveImageIndex(0);
@@ -878,10 +881,26 @@ export default function EventDetails({
     if (previewEventData) {
       applyEvent(previewEventData);
     } else if (id) {
-      api.getEvent(id).then((res) => {
-        applyEvent(
-          res.data?.event ? fromBackendEvent(res.data.event) : undefined,
+      const stateEvent = location.state?.event as LaoEvent | undefined;
+      if (stateEvent && String(stateEvent.id) === String(id)) {
+        applyEvent(stateEvent);
+      }
+      api.getEvent(id).then(async (res) => {
+        if (res.data?.event) {
+          applyEvent(fromBackendEvent(res.data.event));
+          return;
+        }
+        const catalog = await listAllPublicEvents();
+        if (cancelled || !catalog.ok) return;
+        const found = catalog.events.find(
+          (item) =>
+            String(item.id) === String(id) ||
+            String(item.slug) === String(id) ||
+            String(item.legacyId) === String(id),
         );
+        if (found) {
+          applyEvent(fromBackendEvent(found));
+        }
       });
     }
 
@@ -1100,16 +1119,31 @@ export default function EventDetails({
       selectedTier ||
       (event.ticketTiers ? event.ticketTiers[0] : null);
 
+    const checkoutState = {
+      event,
+      tier: primaryTier,
+      quantity: totalQuantity,
+      selectedTiers: selectedTiersList,
+      selectedDate: selectedVisitDate,
+      selectedTime: selectedTimeSlot || event.time,
+      initialDiscountCode: appliedPromo,
+    };
+
+    if (!isAuthenticated) {
+      try {
+        sessionStorage.setItem(LOGIN_RETURN_KEY, `/event/${event.id}`);
+      } catch {}
+      navigate("/login", {
+        state: {
+          returnTo: "/checkout",
+          returnState: checkoutState,
+        },
+      });
+      return;
+    }
+
     navigate("/checkout", {
-      state: {
-        event,
-        tier: primaryTier,
-        quantity: totalQuantity,
-        selectedTiers: selectedTiersList,
-        selectedDate: selectedVisitDate,
-        selectedTime: selectedTimeSlot || event.time,
-        initialDiscountCode: appliedPromo,
-      },
+      state: checkoutState,
     });
   };
 
@@ -1353,13 +1387,23 @@ export default function EventDetails({
               {event.image && (
                 <div className="block lg:hidden w-full relative">
                   <div
-                    className="relative w-full aspect-square sm:aspect-[4/3] overflow-hidden rounded-t-3xl touch-pan-y select-none cursor-grab active:cursor-grabbing"
+                    className="relative w-full aspect-square sm:aspect-[4/3] overflow-hidden rounded-t-3xl touch-pan-y select-none cursor-grab active:cursor-grabbing bg-gray-50"
+                    style={{
+                      background: heroColors.background,
+                      transition: "background 0.4s ease",
+                    }}
                     onTouchStart={handleMobileTouchStart}
                     onTouchMove={handleMobileTouchMove}
                     onTouchEnd={handleMobileTouchEnd}
                     onClick={() => setFullscreenImageIndex(activeImageIndex)}
                   >
-                    <div className="absolute inset-0">
+                    <img
+                      src={galleryImages[activeImageIndex]}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover blur-2xl scale-135 opacity-90 saturate-150 contrast-110 pointer-events-none"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center">
                       <AnimatePresence mode="wait">
                         <motion.img
                           key={activeImageIndex}
@@ -1368,13 +1412,11 @@ export default function EventDetails({
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
                           transition={{ duration: 0.3, ease: "linear" }}
-                          className="absolute inset-0 w-full h-full object-cover"
+                          className="relative z-10 w-full h-full object-contain"
                           alt={event.title}
                         />
                       </AnimatePresence>
                     </div>
-                    {/* Subtle dark gradient overlay at top and bottom */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/40 pointer-events-none z-10" />
 
                     {/* Round White Back Button */}
                     <button
@@ -1505,10 +1547,20 @@ export default function EventDetails({
                     />
 
                     <div
-                      className="relative h-72 sm:h-[360px] md:h-[420px] lg:h-[460px] w-full cursor-zoom-in overflow-hidden rounded-3xl"
+                      className="relative h-72 sm:h-[360px] md:h-[420px] lg:h-[460px] w-full cursor-zoom-in overflow-hidden rounded-3xl bg-gray-50"
+                      style={{
+                        background: heroColors.background,
+                        transition: "background 0.4s ease",
+                      }}
                       onClick={() => setFullscreenImageIndex(activeImageIndex)}
                     >
-                      <div className="absolute inset-0">
+                      <img
+                        src={galleryImages[activeImageIndex]}
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full object-cover blur-2xl scale-135 opacity-90 saturate-150 contrast-110 pointer-events-none"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center">
                         <AnimatePresence mode="wait">
                           <motion.img
                             key={activeImageIndex}
@@ -1517,13 +1569,11 @@ export default function EventDetails({
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.3, ease: "linear" }}
-                            className="absolute inset-0 w-full h-full object-cover"
+                            className="relative z-10 w-full h-full object-contain"
                             alt={event.title}
                           />
                         </AnimatePresence>
                       </div>
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent pointer-events-none z-10" />
-                      <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-transparent to-transparent pointer-events-none z-10" />
 
                       {/* Left/Right Arrows on Hover */}
                       {galleryImages.length > 1 && (
@@ -1744,8 +1794,16 @@ export default function EventDetails({
                       googleMapUrl={event.googleMapUrl}
                       province={provinceDisplayName}
                       district={districtDisplayName}
-                      latitude={event.latitude}
-                      longitude={event.longitude}
+                      latitude={
+                        event.latitude != null && event.latitude !== ""
+                          ? Number(event.latitude)
+                          : undefined
+                      }
+                      longitude={
+                        event.longitude != null && event.longitude !== ""
+                          ? Number(event.longitude)
+                          : undefined
+                      }
                       lang={lang as "en" | "lo"}
                     />
                   </div>
@@ -1861,6 +1919,83 @@ export default function EventDetails({
                           : `${event.organizer || "ພັນທະມິດ Pasopkan"} ແມ່ນຜູ້ຈັດງານລະດັບພຣີມ່ຽມທີ່ໄດ້ຮັບການຢືນຢັນໃນ Pasopkan, ມຸ່ງໝັ້ນທີ່ຈະສ້າງສັນ ແລະ ນຳສະເໜີກິດຈະກຳວັດທະນະທຳ, ການຜະຈົນໄພ ແລະ ງານສັງຄົມ ທີ່ປອດໄພ ແລະ ໜ້າຈົດຈຳທີ່ສຸດໃນລາວ.`)}
                     </p>
                   </div>
+
+                  {/* Organizer Contact & Social Links */}
+                  {Boolean(
+                    event.organizerEmail ||
+                    event.organizerPhone ||
+                    event.organizerSocialLinks?.facebook ||
+                    event.organizerSocialLinks?.instagram ||
+                    event.organizerSocialLinks?.whatsapp ||
+                    event.organizerSocialLinks?.tiktok ||
+                    event.organizerSocialLinks?.website
+                  ) && (
+                    <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
+                      {event.organizerEmail && (
+                        <a
+                          href={`mailto:${event.organizerEmail}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                          title={event.organizerEmail}
+                        >
+                          <Mail className="w-3 h-3 text-adv-orange" />
+                          <span className="truncate max-w-[150px]">{event.organizerEmail}</span>
+                        </a>
+                      )}
+                      {event.organizerPhone && (
+                        <a
+                          href={`tel:${event.organizerPhone}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                        >
+                          <Phone className="w-3 h-3 text-adv-orange" />
+                          <span>{event.organizerPhone}</span>
+                        </a>
+                      )}
+                      {event.organizerSocialLinks?.facebook && (
+                        <a
+                          href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-[11px] font-bold transition-colors"
+                        >
+                          <Facebook className="w-3 h-3" />
+                          <span>Facebook</span>
+                        </a>
+                      )}
+                      {event.organizerSocialLinks?.instagram && (
+                        <a
+                          href={event.organizerSocialLinks.instagram.startsWith("http") ? event.organizerSocialLinks.instagram : `https://instagram.com/${event.organizerSocialLinks.instagram.replace(/^@/, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-[11px] font-bold transition-colors"
+                        >
+                          <Instagram className="w-3 h-3" />
+                          <span>Instagram</span>
+                        </a>
+                      )}
+                      {event.organizerSocialLinks?.whatsapp && (
+                        <a
+                          href={event.organizerSocialLinks.whatsapp.startsWith("http") ? event.organizerSocialLinks.whatsapp : `https://wa.me/${event.organizerSocialLinks.whatsapp.replace(/[^0-9]/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-[11px] font-bold transition-colors"
+                        >
+                          <MessageSquare className="w-3 h-3" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                      {event.organizerSocialLinks?.website && (
+                        <a
+                          href={event.organizerSocialLinks.website.startsWith("http") ? event.organizerSocialLinks.website : `https://${event.organizerSocialLinks.website}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-[11px] font-bold transition-colors"
+                        >
+                          <Globe className="w-3 h-3 text-adv-orange" />
+                          <span>Website</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2466,6 +2601,83 @@ export default function EventDetails({
                         : `${event.organizer || "ພັນທະມິດ Pasopkan"} ແມ່ນຜູ້ຈັດງານລະດັບພຣີມ່ຽມທີ່ໄດ້ຮັບການຢືນຢັນໃນ Pasopkan, ມຸ່ງໝັ້ນທີ່ຈະສ້າງສັນ ແລະ ນຳສະເໜີກິດຈະກຳວັດທະນະທຳ, ການຜະຈົນໄພ ແລະ ງານສັງຄົມ ທີ່ປອດໄພ ແລະ ໜ້າຈົດຈຳທີ່ສຸດໃນລາວ.`)}
                   </p>
                 </div>
+
+                {/* Organizer Contact & Social Links */}
+                {Boolean(
+                  event.organizerEmail ||
+                  event.organizerPhone ||
+                  event.organizerSocialLinks?.facebook ||
+                  event.organizerSocialLinks?.instagram ||
+                  event.organizerSocialLinks?.whatsapp ||
+                  event.organizerSocialLinks?.tiktok ||
+                  event.organizerSocialLinks?.website
+                ) && (
+                  <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
+                    {event.organizerEmail && (
+                      <a
+                        href={`mailto:${event.organizerEmail}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                        title={event.organizerEmail}
+                      >
+                        <Mail className="w-3 h-3 text-adv-orange" />
+                        <span className="truncate max-w-[150px]">{event.organizerEmail}</span>
+                      </a>
+                    )}
+                    {event.organizerPhone && (
+                      <a
+                        href={`tel:${event.organizerPhone}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                      >
+                        <Phone className="w-3 h-3 text-adv-orange" />
+                        <span>{event.organizerPhone}</span>
+                      </a>
+                    )}
+                    {event.organizerSocialLinks?.facebook && (
+                      <a
+                        href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-[11px] font-bold transition-colors"
+                      >
+                        <Facebook className="w-3 h-3" />
+                        <span>Facebook</span>
+                      </a>
+                    )}
+                    {event.organizerSocialLinks?.instagram && (
+                      <a
+                        href={event.organizerSocialLinks.instagram.startsWith("http") ? event.organizerSocialLinks.instagram : `https://instagram.com/${event.organizerSocialLinks.instagram.replace(/^@/, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-[11px] font-bold transition-colors"
+                      >
+                        <Instagram className="w-3 h-3" />
+                        <span>Instagram</span>
+                      </a>
+                    )}
+                    {event.organizerSocialLinks?.whatsapp && (
+                      <a
+                        href={event.organizerSocialLinks.whatsapp.startsWith("http") ? event.organizerSocialLinks.whatsapp : `https://wa.me/${event.organizerSocialLinks.whatsapp.replace(/[^0-9]/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-[11px] font-bold transition-colors"
+                      >
+                        <MessageSquare className="w-3 h-3" />
+                        <span>WhatsApp</span>
+                      </a>
+                    )}
+                    {event.organizerSocialLinks?.website && (
+                      <a
+                        href={event.organizerSocialLinks.website.startsWith("http") ? event.organizerSocialLinks.website : `https://${event.organizerSocialLinks.website}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-[11px] font-bold transition-colors"
+                      >
+                        <Globe className="w-3 h-3 text-adv-orange" />
+                        <span>Website</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
