@@ -188,8 +188,13 @@ export async function approveRefund(uid: string, id: string) {
   return db.$transaction(async (tx) => {
     const admin = await tx.user.findUnique({ where: { authId: uid } });
     if (admin?.role !== "admin") throw new HttpError(403, "Admins only");
-    const initial = await tx.refund.findUnique({ where: { id } });
+    const initial = await tx.refund.findUnique({
+      where: { id },
+      select: { paymentId: true, payment: { select: { order: { select: { eventId: true } } } } },
+    });
     if (!initial) throw new HttpError(404, "Refund not found");
+    // Lock order matches cancelEvent and payouts: Event first, then Payment.
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${initial.payment.order.eventId}::uuid FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${initial.paymentId}::uuid FOR UPDATE`;
     const refund = await tx.refund.findUniqueOrThrow({
       where: { id },
@@ -197,7 +202,7 @@ export async function approveRefund(uid: string, id: string) {
         payment: {
           include: {
             order: {
-              include: { user: true, items: true },
+              include: { user: true, items: true, event: { include: { payout: true } } },
             },
           },
         },
@@ -205,6 +210,11 @@ export async function approveRefund(uid: string, id: string) {
     });
     if (refund.status !== "pending_approval") throw new HttpError(409, "Refund already reviewed");
     if (refund.payment.state !== "completed") throw new HttpError(409, "Payment is not settled");
+    if (refund.payment.order.event.payout?.status === "paid")
+      throw new HttpError(
+        409,
+        "The organizer has already been paid out for this event. Recover the amount from the organizer before approving this refund.",
+      );
     const reserved = await tx.refund.aggregate({
       where: {
         paymentId: refund.paymentId,
@@ -213,13 +223,17 @@ export async function approveRefund(uid: string, id: string) {
       },
       _sum: { amountKip: true },
     });
-    if ((reserved._sum.amountKip ?? 0) + refund.amountKip > refund.payment.amountKip)
+    const refundedTotal = (reserved._sum.amountKip ?? 0) + refund.amountKip;
+    if (refundedTotal > refund.payment.amountKip)
       throw new HttpError(409, "Refund exceeds remaining paid amount");
     const result = await tx.refund.update({
       where: { id },
       data: { status: "approved", reviewedAt: new Date(), reviewedByUserId: admin.id },
     });
-    if (refund.payment.order.status === "confirmed") {
+    // A partial refund (e.g. a goodwill amount) leaves the tickets valid. Only
+    // once the whole payment is refunded does the order close and stock return.
+    const fullyRefunded = refundedTotal >= refund.payment.amountKip;
+    if (fullyRefunded && refund.payment.order.status === "confirmed") {
       const activeItems = refund.payment.order.items.filter(
         (item) => item.status === "valid" || item.status === "pending",
       );
@@ -255,7 +269,18 @@ export async function approveRefund(uid: string, id: string) {
       tx,
     );
     await tx.auditLog.create({
-      data: { actorId: admin.id, action: "refund.approved", entityType: "Refund", entityId: id },
+      data: {
+        actorId: admin.id,
+        action: "refund.approved",
+        entityType: "Refund",
+        entityId: id,
+        metadata: {
+          amountKip: refund.amountKip,
+          paymentAmountKip: refund.payment.amountKip,
+          refundedTotalKip: refundedTotal,
+          partial: !fullyRefunded,
+        },
+      },
     });
     return result;
   });

@@ -79,6 +79,7 @@ import SEO from "../components/SEO";
 import { OrganizerEventAnalytics } from "../components/OrganizerEventAnalytics";
 import { EventDetailGraphSection } from "../components/EventDetailGraphSection";
 import { compressImage } from "../lib/imageCompression";
+import { sanitizeHtml } from "../lib/safeHtml";
 
 const translations = {
   en: {
@@ -2531,7 +2532,8 @@ export default function CreateEvent() {
         prevStepRef.current !== 1 ||
         editorRef.current.innerHTML !== editorContent
       ) {
-        editorRef.current.innerHTML = editorContent;
+        // Loaded content may come from another account's saved event.
+        editorRef.current.innerHTML = sanitizeHtml(editorContent);
       }
     }
     prevStepRef.current = activeStep;
@@ -8055,9 +8057,10 @@ export default function CreateEvent() {
                           className="text-gray-600 leading-relaxed text-lg font-medium rich-text-content"
                           onClick={handlePreviewLinkClick}
                           dangerouslySetInnerHTML={{
-                            __html:
+                            __html: sanitizeHtml(
                               selectedEvent.description ||
-                              "No description provided.",
+                                "No description provided.",
+                            ),
                           }}
                         />
                       </div>

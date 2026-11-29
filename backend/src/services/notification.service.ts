@@ -38,7 +38,13 @@ export async function createNotification(
   });
   return toApi(await exec.notification.create({ data: { ...input, userId: user.id } }));
 }
-const owner = (userUid: string) => ({ user: { authId: userUid } });
+// Scheduled broadcasts are stored with a future createdAt and stay invisible
+// to the recipient until that time. The minute of slack absorbs clock drift
+// between app servers and the database, so ordinary notifications never hide.
+const owner = (userUid: string) => ({
+  user: { authId: userUid },
+  createdAt: { lte: new Date(Date.now() + 60_000) },
+});
 export async function listNotifications(
   userUid: string,
   opts: { unreadOnly?: boolean; limit: number },

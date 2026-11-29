@@ -22,7 +22,7 @@ import {
   Loader2,
   RotateCcw
 } from 'lucide-react';
-import { BlogPost, fetchBlogs, addBlog, updateBlog, deleteBlog, toggleBlogPublish } from '../data/blogs';
+import { BlogPost, fetchAdminBlogs, addBlog, updateBlog, deleteBlog, toggleBlogPublish } from '../data/blogs';
 import { useLanguage } from '../context/LanguageContext';
 import { compressImage } from '../lib/imageCompression';
 
@@ -68,7 +68,7 @@ export default function AdminBlogsTab({ onChanged }: { onChanged?: () => void } 
     setIsLoadingBlogs(true);
     setBlogsLoadError(null);
     try {
-      setBlogs(await fetchBlogs());
+      setBlogs(await fetchAdminBlogs());
     } catch (error) {
       setBlogs([]);
       setBlogsLoadError(error instanceof Error ? error.message : (isLao ? 'ໂຫຼດບົດຄວາມບໍ່ສຳເລັດ' : 'Could not load articles from the backend.'));

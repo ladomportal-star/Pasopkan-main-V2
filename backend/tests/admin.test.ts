@@ -1,0 +1,444 @@
+import { randomUUID } from "node:crypto";
+import { describe, it, expect } from "vitest";
+import request from "supertest";
+import { createApp } from "../src/app.ts";
+import { db } from "../src/config/database.ts";
+import { as } from "./helpers/auth.ts";
+import { createEvent } from "./helpers/seed.ts";
+
+const app = createApp();
+
+async function admin(uid = `admin-${randomUUID()}`) {
+  await db.user.create({ data: { authId: uid, email: `${uid}@test.local`, role: "admin" } });
+  return as(uid);
+}
+
+/** A confirmed order of `tickets` General tickets with a provider-verified payment. */
+async function paidOrder(eventId: string, tierId: string, buyerUid: string, tickets = 2) {
+  const buyer = await db.user.upsert({
+    where: { authId: buyerUid },
+    create: { authId: buyerUid, email: `${buyerUid}@test.local` },
+    update: {},
+  });
+  const totalKip = 100000 * tickets;
+  const order = await db.order.create({
+    data: {
+      orderNumber: `ORD-${randomUUID().slice(0, 8)}`,
+      userId: buyer.id,
+      eventId,
+      eventTitle: "That Luang Festival",
+      status: "confirmed",
+      subtotalKip: totalKip,
+      totalKip,
+      expiresAt: new Date(Date.now() + 900_000),
+      paidAt: new Date(),
+      items: {
+        create: Array.from({ length: tickets }, () => ({
+          tierId,
+          tierName: "General",
+          unitPriceKip: 100000,
+          ticketCode: `PSK-${randomUUID().slice(0, 10)}`,
+          status: "valid" as const,
+        })),
+      },
+    },
+  });
+  await db.ticketTier.update({
+    where: { id: tierId },
+    data: { quantitySold: { increment: tickets } },
+  });
+  const payment = await db.payment.create({
+    data: {
+      orderId: order.id,
+      provider: "phajay",
+      providerTransactionId: randomUUID(),
+      state: "completed",
+      amountKip: totalKip,
+      verifiedAt: new Date(),
+    },
+  });
+  return { order, payment, buyerUid };
+}
+
+async function hostedEvent(hostUid = `host-${randomUUID()}`) {
+  const host = await as(hostUid);
+  const event = await createEvent(app, host);
+  const general = event.tiers.find((tier) => tier.name === "General")!;
+  return { event, general, host, hostUid };
+}
+
+describe("admin: event description sanitizing", () => {
+  it("strips scripts and handlers but keeps editor formatting", async () => {
+    const { host } = await hostedEvent();
+    const created = await request(app)
+      .post("/api/events")
+      .set(host)
+      .send({
+        title: "XSS attempt",
+        status: "draft",
+        termsAccepted: true,
+        description:
+          '<p><b>Bold</b> <span style="color: #ff0000">red</span></p>' +
+          '<img src=x onerror="alert(1)"><script>alert(2)</script>' +
+          '<a href="javascript:alert(3)">bad</a> <a href="https://pasopkan.la">ok</a>' +
+          '<iframe src="https://evil.example"></iframe>',
+      });
+    expect(created.status).toBe(201);
+    const html: string = created.body.event.description;
+    expect(html).not.toMatch(/onerror|<script|javascript:|<iframe/i);
+    expect(html).toContain("<b>Bold</b>");
+    expect(html).toContain('style="color:#ff0000"');
+    expect(html).toContain('href="https://pasopkan.la"');
+    expect(html).toContain('rel="noopener noreferrer"');
+
+    const updated = await request(app)
+      .put(`/api/events/${created.body.event.id}`)
+      .set(host)
+      .send({ description: '<p onclick="steal()">Hi</p>' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.event.description).toBe("<p>Hi</p>");
+  });
+});
+
+describe("admin: refunds", () => {
+  it("keeps tickets valid after a partial refund and closes the order on a full one", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const { order, payment } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+
+    const partial = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, amountKip: 50000, reason: "Goodwill" });
+    expect(partial.status).toBe(201);
+    expect(
+      (
+        await request(app)
+          .post(`/api/admin/refunds/${partial.body.refund.id}/approve`)
+          .set(adminAuth)
+      ).status,
+    ).toBe(200);
+    const afterPartial = await db.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { items: true },
+    });
+    expect(afterPartial.status).toBe("confirmed");
+    expect(afterPartial.items.every((item) => item.status === "valid")).toBe(true);
+    expect(
+      (await db.ticketTier.findUniqueOrThrow({ where: { id: general.id } })).quantitySold,
+    ).toBe(2);
+
+    const rest = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, reason: "Remaining amount" });
+    expect(rest.status).toBe(201);
+    expect(rest.body.refund.amountKip).toBe(payment.amountKip - 50000);
+    await request(app).post(`/api/admin/refunds/${rest.body.refund.id}/approve`).set(adminAuth);
+    const afterFull = await db.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { items: true },
+    });
+    expect(afterFull.status).toBe("refunded");
+    expect(afterFull.items.every((item) => item.status === "refunded")).toBe(true);
+    expect(
+      (await db.ticketTier.findUniqueOrThrow({ where: { id: general.id } })).quantitySold,
+    ).toBe(0);
+  });
+
+  it("refuses to approve a refund once the organizer has been paid out", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const { order } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    await db.eventPayout.create({
+      data: { eventId: event.id, status: "paid", paidAt: new Date() },
+    });
+    const refund = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, reason: "Late request" });
+    expect(refund.status).toBe(201);
+    const approve = await request(app)
+      .post(`/api/admin/refunds/${refund.body.refund.id}/approve`)
+      .set(adminAuth);
+    expect(approve.status).toBe(409);
+    expect(approve.body.error).toMatch(/paid out/);
+  });
+
+  it("reports each outcome of a batch review instead of failing the whole batch", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const first = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const second = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const ids: string[] = [];
+    for (const { order } of [first, second]) {
+      const res = await request(app)
+        .post("/api/admin/refunds")
+        .set(adminAuth)
+        .send({ reference: order.orderNumber, reason: "Batch" });
+      ids.push(res.body.refund.id);
+    }
+    await request(app).post(`/api/admin/refunds/${ids[0]}/reject`).set(adminAuth);
+    const batch = await request(app)
+      .post("/api/admin/refunds/batch")
+      .set(adminAuth)
+      .send({ ids, action: "approve" });
+    expect(batch.status).toBe(200);
+    expect(batch.body.summary).toEqual({ succeeded: 1, failed: 1 });
+    expect(batch.body.results).toEqual([
+      expect.objectContaining({ id: ids[0], ok: false, error: "Refund already reviewed" }),
+      expect.objectContaining({ id: ids[1], ok: true }),
+    ]);
+  });
+
+  it("does not invent a payment when a buyer asks to refund an unpaid order", async () => {
+    const { event, general } = await hostedEvent();
+    const buyerUid = `buyer-${randomUUID()}`;
+    const { order, payment } = await paidOrder(event.id, general.id, buyerUid);
+    await db.payment.update({ where: { id: payment.id }, data: { state: "pending" } });
+    const res = await request(app)
+      .post(`/api/tickets/${order.id}/refund`)
+      .set(await as(buyerUid))
+      .send({});
+    expect(res.status).toBe(409);
+    const payments = await db.payment.findMany({ where: { orderId: order.id } });
+    expect(payments).toHaveLength(1);
+    expect(payments[0].state).toBe("pending");
+  });
+
+  it("pages the refund list", async () => {
+    const adminAuth = await admin();
+    const first = await request(app).get("/api/admin/refunds?limit=1").set(adminAuth);
+    expect(first.status).toBe(200);
+    expect(first.body.refunds).toHaveLength(1);
+    expect(first.body.nextCursor).toEqual(expect.any(String));
+    expect(first.body.summary.pendingApproval).toEqual(expect.any(Number));
+    const second = await request(app)
+      .get(`/api/admin/refunds?limit=1&cursor=${first.body.nextCursor}`)
+      .set(adminAuth);
+    expect(second.body.refunds[0].id).not.toBe(first.body.refunds[0].id);
+  });
+});
+
+describe("admin: payouts", () => {
+  it("counts only verified payments, net of approved refunds", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const { order } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    // A confirmed order whose payment never arrived must not be paid out.
+    const unpaid = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    await db.payment.update({ where: { id: unpaid.payment.id }, data: { state: "pending" } });
+
+    const refund = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, amountKip: 30000, reason: "Partial" });
+    await request(app).post(`/api/admin/refunds/${refund.body.refund.id}/approve`).set(adminAuth);
+
+    const list = await request(app).get("/api/admin/payouts").set(adminAuth);
+    expect(list.status).toBe(200);
+    const row = list.body.payouts.find((p: { eventId: string }) => p.eventId === event.id);
+    expect(row.grossKip).toBe(200000 - 30000);
+  });
+});
+
+describe("admin: user and organizer management", () => {
+  it("suspending an organizer keeps their organizer profile and hides their events", async () => {
+    const adminAuth = await admin();
+    const { event, general, hostUid } = await hostedEvent();
+    const user = await db.user.findUniqueOrThrow({
+      where: { authId: hostUid },
+      include: { organizer: true },
+    });
+    await db.user.update({
+      where: { id: user.id },
+      data: { firstName: "Private", lastName: "Name" },
+    });
+    await db.organizer.update({ where: { userId: user.id }, data: { name: "Vientiane Live" } });
+
+    const suspend = await request(app)
+      .patch(`/api/admin/users/${user.id}`)
+      .set(adminAuth)
+      .send({ suspended: true });
+    expect(suspend.status).toBe(200);
+    expect((await db.organizer.findUniqueOrThrow({ where: { userId: user.id } })).name).toBe(
+      "Vientiane Live",
+    );
+
+    const viewer = await as(`viewer-${randomUUID()}`);
+    const list = await request(app).get("/api/events?limit=100").set(viewer);
+    expect(list.body.events.map((e: { id: string }) => e.id)).not.toContain(event.id);
+    expect((await request(app).get(`/api/events/${event.id}`).set(viewer)).status).toBe(404);
+    // Admins can still open it.
+    expect((await request(app).get(`/api/events/${event.id}`).set(adminAuth)).status).toBe(200);
+    const buy = await request(app)
+      .post("/api/tickets")
+      .set(viewer)
+      .send({ eventId: event.id, tierId: general.id, quantity: 1 });
+    expect(buy.status).toBe(409);
+  });
+
+  it("organizer edits leave the account email alone and audit before/after values", async () => {
+    const adminAuth = await admin();
+    const { hostUid } = await hostedEvent();
+    const user = await db.user.findUniqueOrThrow({
+      where: { authId: hostUid },
+      include: { organizer: true },
+    });
+    await db.organizer.update({
+      where: { id: user.organizer!.id },
+      data: { accountNumber: "111-111" },
+    });
+    const res = await request(app)
+      .patch(`/api/admin/organizers/${user.organizer!.id}`)
+      .set(adminAuth)
+      .send({ contactEmail: "box-office@example.com", accountNumber: "999-999" });
+    expect(res.status).toBe(200);
+    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).email).toBe(user.email);
+
+    const log = await db.auditLog.findFirstOrThrow({
+      where: { action: "organizer.profile_updated", entityId: user.organizer!.id },
+    });
+    expect(log.metadata).toMatchObject({
+      changes: {
+        accountNumber: { from: "111-111", to: "999-999" },
+        contactEmail: { to: "box-office@example.com" },
+      },
+    });
+  });
+
+  it("pages and filters the audit log", async () => {
+    const adminAuth = await admin();
+    const page = await request(app).get("/api/admin/audit-logs?limit=1").set(adminAuth);
+    expect(page.status).toBe(200);
+    expect(page.body.logs).toHaveLength(1);
+    expect(page.body.nextCursor).toEqual(expect.any(String));
+    const filtered = await request(app)
+      .get("/api/admin/audit-logs?action=refund.&limit=200")
+      .set(adminAuth);
+    expect(filtered.body.logs.length).toBeGreaterThan(0);
+    expect(
+      filtered.body.logs.every((log: { action: string }) => log.action.startsWith("refund.")),
+    ).toBe(true);
+  });
+});
+
+describe("admin: blogs and site settings", () => {
+  it("only lists published posts publicly", async () => {
+    const adminAuth = await admin();
+    const draft = await request(app).post("/api/admin/blogs").set(adminAuth).send({
+      title: "Draft post",
+      content: "Not ready",
+      coverImage: "https://example.com/cover.jpg",
+      isPublished: false,
+    });
+    expect(draft.status).toBe(201);
+    const published = await request(app).post("/api/admin/blogs").set(adminAuth).send({
+      title: "Live post",
+      content: "Ready",
+      coverImage: "https://example.com/cover.jpg",
+    });
+    expect(published.status).toBe(201);
+
+    const ids = (body: { blogs: { id: string }[] }) => body.blogs.map((post) => post.id);
+    const publicList = await request(app).get("/api/blogs");
+    expect(ids(publicList.body)).toContain(published.body.blog.id);
+    expect(ids(publicList.body)).not.toContain(draft.body.blog.id);
+    const adminList = await request(app).get("/api/admin/blogs").set(adminAuth);
+    expect(ids(adminList.body)).toEqual(
+      expect.arrayContaining([published.body.blog.id, draft.body.blog.id]),
+    );
+    // The raw list is no longer reachable through generic site settings.
+    expect((await request(app).get("/api/site-settings/blogs")).status).toBe(400);
+  });
+
+  it("does not lose posts when two admins create at the same time", async () => {
+    const adminAuth = await admin();
+    const before = (await request(app).get("/api/admin/blogs").set(adminAuth)).body.blogs.length;
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        request(app)
+          .post("/api/admin/blogs")
+          .set(adminAuth)
+          .send({ title: `Parallel ${i}`, content: "x", coverImage: "https://example.com/c.jpg" }),
+      ),
+    );
+    expect(results.every((res) => res.status === 201)).toBe(true);
+    const after = (await request(app).get("/api/admin/blogs").set(adminAuth)).body.blogs.length;
+    expect(after).toBe(before + 5);
+  });
+
+  it("keeps the original publish date when a post is edited", async () => {
+    const adminAuth = await admin();
+    const created = await request(app).post("/api/admin/blogs").set(adminAuth).send({
+      title: "Dated",
+      content: "x",
+      coverImage: "https://example.com/c.jpg",
+    });
+    const id = created.body.blog.id;
+    const stored = await db.siteSetting.findUniqueOrThrow({ where: { id: "blogs" } });
+    const items = (stored.data as { items: { id: string; publishedAt: string }[] }).items.map(
+      (post) => (post.id === id ? { ...post, publishedAt: "2026-01-01" } : post),
+    );
+    await db.siteSetting.update({ where: { id: "blogs" }, data: { data: { items } } });
+    const edited = await request(app)
+      .put(`/api/admin/blogs/${id}`)
+      .set(adminAuth)
+      .send({ title: "Dated (edited)", content: "y", coverImage: "https://example.com/c.jpg" });
+    expect(edited.status).toBe(200);
+    expect(edited.body.blog.publishedAt).toBe("2026-01-01");
+  });
+
+  it("records which site-setting keys changed", async () => {
+    const adminAuth = await admin();
+    await request(app)
+      .put("/api/admin/site-settings/contact_us")
+      .set(adminAuth)
+      .send({ data: { phone: "020 1111 1111", email: "hi@pasopkan.la" } });
+    await request(app)
+      .put("/api/admin/site-settings/contact_us")
+      .set(adminAuth)
+      .send({ data: { phone: "020 2222 2222", email: "hi@pasopkan.la" } });
+    const log = await db.auditLog.findFirstOrThrow({
+      where: { action: "site_settings.updated", entityId: "contact_us" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(log.metadata).toEqual({
+      changedKeys: ["phone"],
+      previous: { phone: "020 1111 1111" },
+    });
+  });
+});
+
+describe("admin: scheduled broadcasts", () => {
+  it("delivers now, or holds the notification until the scheduled time", async () => {
+    const adminAuth = await admin();
+    const recipientUid = `recipient-${randomUUID()}`;
+    const recipient = await as(recipientUid);
+    await db.user.create({ data: { authId: recipientUid } });
+
+    const later = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
+    const scheduled = await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "Later", message: "Scheduled", scheduledAt: later });
+    expect(scheduled.status).toBe(201);
+    expect(scheduled.body.broadcast.scheduledAt).toBe(later);
+    const now = await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "Now", message: "Immediate" });
+    expect(now.status).toBe(201);
+
+    const inbox = await request(app).get("/api/notifications").set(recipient);
+    const titles = inbox.body.notifications.map((n: { title: string }) => n.title);
+    expect(titles).toContain("Now");
+    expect(titles).not.toContain("Later");
+
+    const noZone = await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "Bad", message: "x", scheduledAt: "2026-12-01T10:00" });
+    expect(noZone.status).toBe(400);
+  });
+});

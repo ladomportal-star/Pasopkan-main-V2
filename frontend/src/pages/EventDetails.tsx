@@ -56,6 +56,7 @@ import {
   Video,
 } from "lucide-react";
 import { LaoEvent, TicketTier } from "../data/events";
+import { sanitizeHtml } from "../lib/safeHtml";
 import { api } from "../lib/api";
 import { fromBackendEvent } from "../lib/eventPayload";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
@@ -605,7 +606,7 @@ const renderFormattedDescription = (desc: string) => {
             {index > 0 && <div className="border-t border-gray-200/70 my-5" />}
             <div
               className="text-gray-800 leading-relaxed text-sm sm:text-[15px] rich-text-content"
-              dangerouslySetInnerHTML={{ __html: formatHtmlLinks(para) }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(formatHtmlLinks(para)) }}
             />
           </div>
         ))}
@@ -629,7 +630,7 @@ const renderFormattedDescription = (desc: string) => {
             <div
               className="text-gray-800 leading-relaxed text-sm sm:text-[15px] rich-text-content"
               dangerouslySetInnerHTML={{
-                __html: formatHtmlLinks(formattedPara),
+                __html: sanitizeHtml(formatHtmlLinks(formattedPara)),
               }}
             />
           </div>

@@ -49,6 +49,29 @@ const organizerUpdateBody = z
     message: "Provide at least one organizer field",
   });
 
+/** Before/after values of the fields that changed, for the audit log. */
+function diffFields<T extends object, K extends keyof T & string>(
+  before: T,
+  after: Pick<T, K>,
+  fields: K[],
+) {
+  const changes: Record<
+    string,
+    { from: string | number | boolean | null; to: string | number | boolean | null }
+  > = {};
+  const plain = (value: unknown) =>
+    value === null || value === undefined
+      ? null
+      : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+        ? value
+        : String(value);
+  for (const field of fields) {
+    if (before[field] !== after[field])
+      changes[field] = { from: plain(before[field]), to: plain(after[field]) };
+  }
+  return changes;
+}
+
 router.get("/admin/overview", requireAuth, requireAdmin, async (_req, res) => {
   const [users, organizers, eventGroups, pendingApplications, orders, paidPayments, refundGroups] =
     await Promise.all([
@@ -442,15 +465,11 @@ router.patch(
       ]);
       if (!actor || actor.role !== "admin") throw new HttpError(403, "Admins only");
       if (!target) return null;
+      // Contact details belong to the organizer profile; the person's own account
+      // email and phone are left untouched.
       const updatedUser = await tx.user.update({
         where: { id: target.userId },
         data: {
-          email:
-            req.body.contactEmail === undefined
-              ? target.user.email
-              : req.body.contactEmail || target.user.email,
-          phone:
-            req.body.contactPhone === undefined ? target.user.phone : req.body.contactPhone || null,
           isSuspended: req.body.suspended ?? target.user.isSuspended,
           suspendedAt:
             req.body.suspended === undefined
@@ -489,7 +508,23 @@ router.patch(
           action: "organizer.profile_updated",
           entityType: "Organizer",
           entityId: target.id,
-          metadata: { userId: updatedUser.id },
+          metadata: {
+            userId: updatedUser.id,
+            changes: diffFields(target, updated, [
+              "name",
+              "contactEmail",
+              "contactPhone",
+              "bankName",
+              "accountNumber",
+              "accountHolder",
+            ]),
+            ...(target.user.isSuspended !== updatedUser.isSuspended
+              ? {
+                  previousSuspended: target.user.isSuspended,
+                  suspended: updatedUser.isSuspended,
+                }
+              : {}),
+          },
         },
       });
       return updated;
@@ -584,20 +619,6 @@ router.patch(
           suspendedAt: true,
         },
       });
-      if (updated.role === "organizer") {
-        await tx.organizer.update({
-          where: { userId: target.id },
-          data: {
-            name:
-              [updated.firstName, updated.lastName].filter(Boolean).join(" ") ||
-              updated.email ||
-              target.publicId ||
-              target.id,
-            contactEmail: updated.email || null,
-            contactPhone: updated.phone || null,
-          },
-        });
-      }
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
@@ -609,11 +630,7 @@ router.patch(
             role: updated.role,
             previousSuspended: target.isSuspended,
             suspended: updated.isSuspended,
-            profileUpdated:
-              req.body.firstName !== undefined ||
-              req.body.lastName !== undefined ||
-              req.body.email !== undefined ||
-              req.body.phone !== undefined,
+            changes: diffFields(target, updated, ["firstName", "lastName", "email", "phone"]),
           },
         },
       });
@@ -668,101 +685,131 @@ router.delete(
   },
 );
 
-router.get("/admin/audit-logs", requireAuth, requireAdmin, async (_req, res) => {
-  const rawLogs = await db.auditLog.findMany({
-    take: 100,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: {
-      id: true,
-      action: true,
-      entityType: true,
-      entityId: true,
-      metadata: true,
-      createdAt: true,
-      actor: { select: { publicId: true, email: true, firstName: true, lastName: true } },
-    },
-  });
+const auditLogQuery = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+  entityType: z.string().trim().max(60).optional(),
+  action: z.string().trim().max(80).optional(),
+  actorId: z.string().uuid().optional(),
+  entityId: z.string().trim().max(120).optional(),
+});
 
-  const idsByType = (type: string) => [
-    ...new Set(
-      rawLogs
-        .filter((log) => log.entityType === type && /^[0-9a-f-]{36}$/i.test(log.entityId))
-        .map((log) => log.entityId),
-    ),
-  ];
-
-  const [users, events, organizers, applications, orders, refunds] = await Promise.all([
-    db.user.findMany({
-      where: { id: { in: idsByType("User") } },
-      select: { id: true, firstName: true, lastName: true, email: true },
-    }),
-    db.event.findMany({
-      where: { id: { in: idsByType("Event") } },
-      select: { id: true, title: true },
-    }),
-    db.organizer.findMany({
-      where: { id: { in: idsByType("Organizer") } },
-      select: { id: true, name: true },
-    }),
-    db.organizerApplication.findMany({
-      where: { id: { in: idsByType("OrganizerApplication") } },
-      select: { id: true, name: true },
-    }),
-    db.order.findMany({
-      where: { id: { in: idsByType("Order") } },
-      select: { id: true, orderNumber: true, eventTitle: true },
-    }),
-    db.refund.findMany({
-      where: { id: { in: idsByType("Refund") } },
+router.get(
+  "/admin/audit-logs",
+  requireAuth,
+  requireAdmin,
+  validate({ query: auditLogQuery }),
+  async (req, res) => {
+    const { cursor, limit, entityType, action, actorId, entityId } =
+      req.query as unknown as z.infer<typeof auditLogQuery>;
+    const rows = await db.auditLog.findMany({
+      where: {
+        ...(entityType ? { entityType } : {}),
+        // "refund." matches every refund action; a full name matches exactly.
+        ...(action ? { action: action.endsWith(".") ? { startsWith: action } : action } : {}),
+        ...(actorId ? { actorId } : {}),
+        ...(entityId ? { entityId } : {}),
+      },
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
-        amountKip: true,
-        payment: { select: { order: { select: { orderNumber: true, eventTitle: true } } } },
+        action: true,
+        entityType: true,
+        entityId: true,
+        metadata: true,
+        createdAt: true,
+        actor: { select: { publicId: true, email: true, firstName: true, lastName: true } },
       },
-    }),
-  ]);
+    });
+    const hasMore = rows.length > limit;
+    const rawLogs = rows.slice(0, limit);
 
-  const userMap = new Map(
-    users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.email]),
-  );
-  const eventMap = new Map(events.map((e) => [e.id, e.title]));
-  const organizerMap = new Map(organizers.map((o) => [o.id, o.name]));
-  const appMap = new Map(applications.map((a) => [a.id, a.name]));
-  const orderMap = new Map(orders.map((o) => [o.id, `${o.orderNumber} (${o.eventTitle})`]));
-  const refundMap = new Map(
-    refunds.map((r) => [
-      r.id,
-      `${r.payment.order.eventTitle} · ${r.amountKip.toLocaleString("en-US")} LAK`,
-    ]),
-  );
+    const idsByType = (type: string) => [
+      ...new Set(
+        rawLogs
+          .filter((log) => log.entityType === type && /^[0-9a-f-]{36}$/i.test(log.entityId))
+          .map((log) => log.entityId),
+      ),
+    ];
 
-  const logs = rawLogs.map((log) => {
-    const meta =
-      log.metadata && typeof log.metadata === "object" && !Array.isArray(log.metadata)
-        ? (log.metadata as Record<string, unknown>)
-        : {};
-    const targetName =
-      log.entityType === "User"
-        ? userMap.get(log.entityId)
-        : log.entityType === "Event"
-          ? eventMap.get(log.entityId)
-          : log.entityType === "Organizer"
-            ? organizerMap.get(log.entityId)
-            : log.entityType === "OrganizerApplication"
-              ? appMap.get(log.entityId)
-              : log.entityType === "Order"
-                ? orderMap.get(log.entityId)
-                : log.entityType === "Refund"
-                  ? refundMap.get(log.entityId)
-                  : log.entityType === "NotificationBroadcast" && typeof meta.title === "string"
-                    ? meta.title
-                    : null;
-    return { ...log, targetName: targetName ?? null };
-  });
+    const [users, events, organizers, applications, orders, refunds] = await Promise.all([
+      db.user.findMany({
+        where: { id: { in: idsByType("User") } },
+        select: { id: true, firstName: true, lastName: true, email: true },
+      }),
+      db.event.findMany({
+        where: { id: { in: idsByType("Event") } },
+        select: { id: true, title: true },
+      }),
+      db.organizer.findMany({
+        where: { id: { in: idsByType("Organizer") } },
+        select: { id: true, name: true },
+      }),
+      db.organizerApplication.findMany({
+        where: { id: { in: idsByType("OrganizerApplication") } },
+        select: { id: true, name: true },
+      }),
+      db.order.findMany({
+        where: { id: { in: idsByType("Order") } },
+        select: { id: true, orderNumber: true, eventTitle: true },
+      }),
+      db.refund.findMany({
+        where: { id: { in: idsByType("Refund") } },
+        select: {
+          id: true,
+          amountKip: true,
+          payment: { select: { order: { select: { orderNumber: true, eventTitle: true } } } },
+        },
+      }),
+    ]);
 
-  res.setHeader("Cache-Control", "private, no-store");
-  res.json({ logs });
-});
+    const userMap = new Map(
+      users.map((u) => [
+        u.id,
+        [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.email,
+      ]),
+    );
+    const eventMap = new Map(events.map((e) => [e.id, e.title]));
+    const organizerMap = new Map(organizers.map((o) => [o.id, o.name]));
+    const appMap = new Map(applications.map((a) => [a.id, a.name]));
+    const orderMap = new Map(orders.map((o) => [o.id, `${o.orderNumber} (${o.eventTitle})`]));
+    const refundMap = new Map(
+      refunds.map((r) => [
+        r.id,
+        `${r.payment.order.eventTitle} · ${r.amountKip.toLocaleString("en-US")} LAK`,
+      ]),
+    );
+
+    const logs = rawLogs.map((log) => {
+      const meta =
+        log.metadata && typeof log.metadata === "object" && !Array.isArray(log.metadata)
+          ? (log.metadata as Record<string, unknown>)
+          : {};
+      const targetName =
+        log.entityType === "User"
+          ? userMap.get(log.entityId)
+          : log.entityType === "Event"
+            ? eventMap.get(log.entityId)
+            : log.entityType === "Organizer"
+              ? organizerMap.get(log.entityId)
+              : log.entityType === "OrganizerApplication"
+                ? appMap.get(log.entityId)
+                : log.entityType === "Order"
+                  ? orderMap.get(log.entityId)
+                  : log.entityType === "Refund"
+                    ? refundMap.get(log.entityId)
+                    : log.entityType === "NotificationBroadcast" && typeof meta.title === "string"
+                      ? meta.title
+                      : null;
+      return { ...log, targetName: targetName ?? null };
+    });
+
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ logs, nextCursor: hasMore ? (rawLogs.at(-1)?.id ?? null) : null });
+  },
+);
 
 router.get("/organizer/eligibility", requireAuth, requireRegisteredUser, async (req, res) => {
   const user = await db.user.findUnique({
@@ -927,52 +974,77 @@ router.post(
     res.json({ event: await cancelEvent(req.user!.uid, req.params.id) });
   },
 );
-router.get("/admin/refunds", requireAuth, requireAdmin, async (_req, res) => {
-  res.setHeader("Cache-Control", "private, no-store");
-  res.json({
-    refunds: await db.refund.findMany({
-      take: 100,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include: {
-        reviewer: { select: { firstName: true, lastName: true, email: true } },
-        payment: {
-          select: {
-            provider: true,
-            providerTransactionId: true,
-            amountKip: true,
-            order: {
-              select: {
-                orderNumber: true,
-                eventTitle: true,
-                buyerName: true,
-                buyerEmail: true,
-                buyerPhone: true,
-                user: {
-                  select: {
-                    publicId: true,
-                    email: true,
-                    firstName: true,
-                    lastName: true,
-                    phone: true,
+const refundListQuery = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+  status: z
+    .enum(["pending_approval", "approved", "processing", "succeeded", "rejected", "failed"])
+    .optional(),
+});
+
+router.get(
+  "/admin/refunds",
+  requireAuth,
+  requireAdmin,
+  validate({ query: refundListQuery }),
+  async (req, res) => {
+    const { cursor, limit, status } = req.query as unknown as z.infer<typeof refundListQuery>;
+    const [rows, pendingApproval] = await Promise.all([
+      db.refund.findMany({
+        where: status ? { status } : {},
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        include: {
+          reviewer: { select: { firstName: true, lastName: true, email: true } },
+          payment: {
+            select: {
+              provider: true,
+              providerTransactionId: true,
+              amountKip: true,
+              order: {
+                select: {
+                  orderNumber: true,
+                  eventTitle: true,
+                  buyerName: true,
+                  buyerEmail: true,
+                  buyerPhone: true,
+                  user: {
+                    select: {
+                      publicId: true,
+                      email: true,
+                      firstName: true,
+                      lastName: true,
+                      phone: true,
+                    },
                   },
-                },
-                items: {
-                  select: {
-                    id: true,
-                    tierName: true,
-                    unitPriceKip: true,
-                    ticketCode: true,
-                    status: true,
+                  items: {
+                    select: {
+                      id: true,
+                      tierName: true,
+                      unitPriceKip: true,
+                      ticketCode: true,
+                      status: true,
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    }),
-  });
-});
+      }),
+      db.refund.count({ where: { status: "pending_approval" } }),
+    ]);
+    const hasMore = rows.length > limit;
+    const refunds = rows.slice(0, limit);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({
+      refunds,
+      nextCursor: hasMore ? (refunds.at(-1)?.id ?? null) : null,
+      summary: { pendingApproval },
+    });
+  },
+);
 router.post(
   "/admin/refunds",
   requireAuth,
@@ -1002,13 +1074,28 @@ router.post(
     }),
   }),
   async (req, res) => {
+    // Each refund is reviewed in its own transaction. Report every outcome so a
+    // failure part-way through is visible instead of hiding the ones that worked.
     const handler = req.body.action === "approve" ? approveRefund : rejectRefund;
-    const results = [];
-    for (const refundId of req.body.ids) {
-      results.push(await handler(req.user!.uid, refundId));
+    const results: Array<
+      { id: string; ok: true; refund: unknown } | { id: string; ok: false; error: string }
+    > = [];
+    for (const refundId of [...new Set<string>(req.body.ids)]) {
+      try {
+        results.push({ id: refundId, ok: true, refund: await handler(req.user!.uid, refundId) });
+      } catch (err) {
+        if (!(err instanceof HttpError)) throw err;
+        results.push({ id: refundId, ok: false, error: err.message });
+      }
     }
+    const succeeded = results.filter((result) => result.ok).length;
     res.setHeader("Cache-Control", "private, no-store");
-    res.json({ refunds: results, providerExecution: "approval_recorded" });
+    res.json({
+      results,
+      refunds: results.flatMap((result) => (result.ok ? [result.refund] : [])),
+      summary: { succeeded, failed: results.length - succeeded },
+      providerExecution: "approval_recorded",
+    });
   },
 );
 router.post(
@@ -1110,12 +1197,20 @@ router.post(
         .max(7 * 1024 * 1024)
         .nullable()
         .optional(),
-      scheduledAt: z.string().trim().max(64).nullable().optional(),
+      // ISO 8601 with an explicit offset, so the send time does not depend on
+      // the server's time zone.
+      scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
     }),
   }),
   async (req, res) => {
     const admin = await db.user.findUnique({ where: { authId: req.user!.uid } });
     if (!admin || admin.role !== "admin") throw new HttpError(403, "Admins only");
+    const now = new Date();
+    const sendAt = req.body.scheduledAt ? new Date(req.body.scheduledAt) : now;
+    if (sendAt.getTime() > now.getTime() + 366 * 24 * 60 * 60 * 1000)
+      throw new HttpError(400, "A broadcast can be scheduled at most one year ahead");
+    const scheduled = sendAt.getTime() > now.getTime();
+    const scheduledAt = scheduled ? sendAt.toISOString() : null;
 
     let imageUrl: string | null = null;
     if (req.body.imageDataUrl) {
@@ -1139,7 +1234,7 @@ router.post(
       category: req.body.category,
       audience: req.body.audience,
       ...(imageUrl ? { imageUrl } : {}),
-      ...(req.body.scheduledAt ? { scheduledAt: req.body.scheduledAt } : {}),
+      ...(scheduledAt ? { scheduledAt } : {}),
     };
 
     await db.$transaction(async (tx) => {
@@ -1153,6 +1248,7 @@ router.post(
             message: req.body.message,
             messageLo: req.body.message,
             data: payloadData,
+            createdAt: sendAt,
           })),
         });
       }
@@ -1169,7 +1265,7 @@ router.post(
             category: req.body.category,
             audience: req.body.audience,
             imageUrl,
-            scheduledAt: req.body.scheduledAt ?? null,
+            scheduledAt,
             recipientCount: recipients.length,
           },
         },
@@ -1185,7 +1281,7 @@ router.post(
         category: req.body.category,
         audience: req.body.audience,
         imageUrl,
-        scheduledAt: req.body.scheduledAt ?? null,
+        scheduledAt,
         recipientCount: recipients.length,
         readCount: 0,
         createdAt: new Date().toISOString(),
@@ -1203,7 +1299,6 @@ const siteSettingKeyParam = z.object({
     "organizer_terms",
     "home_hero",
     "ticket_sponsors",
-    "blogs",
   ]),
 });
 
@@ -1227,6 +1322,41 @@ async function loadStoredBlogs(client: {
   return [];
 }
 
+/** Serialise blog writes: every change rewrites the single stored list. */
+async function lockBlogs(tx: Pick<typeof db, "$executeRaw" | "$queryRaw">) {
+  await tx.$executeRaw`
+    INSERT INTO "SiteSetting" (id, data, "updatedAt")
+    VALUES ('blogs', '{"items": []}'::jsonb, now())
+    ON CONFLICT (id) DO NOTHING`;
+  await tx.$queryRaw`SELECT id FROM "SiteSetting" WHERE id = 'blogs' FOR UPDATE`;
+}
+
+/** Store uploaded cover images in Storage; keep only the reference in the list. */
+async function storeCoverImage(uid: string, value: string) {
+  return value.startsWith("data:") ? uploadImage(uid, value, "public") : value;
+}
+
+/** Attach a browser-usable URL for stored covers. Legacy inline images pass through. */
+async function withDisplayUrls(posts: BlogPost[]) {
+  return Promise.all(
+    posts.map(async (post) => {
+      if (!post.coverImage?.startsWith("storage://")) return post;
+      try {
+        return { ...post, coverImageDisplay: await resolveImage(undefined, post.coverImage) };
+      } catch {
+        return post;
+      }
+    }),
+  );
+}
+
+async function withBlogDisplayUrls(result: { blog?: BlogPost; blogs: BlogPost[] }) {
+  return {
+    ...(result.blog ? { blog: (await withDisplayUrls([result.blog]))[0] } : {}),
+    blogs: await withDisplayUrls(result.blogs),
+  };
+}
+
 const blogPostInputSchema = z.object({
   title: z.string().trim().min(1).max(300),
   titleLao: z.string().trim().max(300).optional(),
@@ -1246,9 +1376,14 @@ const blogIdParam = z.object({
 });
 
 router.get("/blogs", async (_req, res) => {
-  const blogs = await loadStoredBlogs(db);
+  const blogs = (await loadStoredBlogs(db)).filter((post) => post.isPublished);
   res.setHeader("Cache-Control", "no-store");
-  res.json({ blogs });
+  res.json({ blogs: await withDisplayUrls(blogs) });
+});
+
+router.get("/admin/blogs", requireAuth, requireAdmin, async (_req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ blogs: await withDisplayUrls(await loadStoredBlogs(db)) });
 });
 
 router.post(
@@ -1280,7 +1415,7 @@ router.post(
       excerptLao: req.body.excerptLao || req.body.excerpt || defaultExcerpt,
       content: req.body.content,
       contentLao: req.body.contentLao ?? req.body.content,
-      coverImage: req.body.coverImage,
+      coverImage: await storeCoverImage(req.user!.uid, req.body.coverImage),
       author: {
         name:
           [admin.firstName, admin.lastName].filter(Boolean).join(" ").trim() || "Pasopkan Admin",
@@ -1294,6 +1429,7 @@ router.post(
     };
 
     const blogs = await db.$transaction(async (tx) => {
+      await lockBlogs(tx);
       const current = await loadStoredBlogs(tx);
       const next = [newBlog, ...current];
       await tx.siteSetting.upsert({
@@ -1314,7 +1450,8 @@ router.post(
     });
 
     res.setHeader("Cache-Control", "private, no-store");
-    res.status(201).json({ blog: newBlog, blogs });
+    const [blog] = await withDisplayUrls([newBlog]);
+    res.status(201).json({ blog, blogs: await withDisplayUrls(blogs) });
   },
 );
 
@@ -1329,11 +1466,14 @@ router.put(
 
     const nowIso = new Date().toISOString();
     const todayDate = nowIso.split("T")[0];
+    const coverImage = await storeCoverImage(req.user!.uid, req.body.coverImage);
 
     const result = await db.$transaction(async (tx) => {
+      await lockBlogs(tx);
       const current = await loadStoredBlogs(tx);
       const existing = current.find((b) => b.id === req.params.id);
       if (!existing) return null;
+      const isPublished = req.body.isPublished ?? existing.isPublished;
 
       const defaultExcerpt = `${req.body.content.slice(0, 160)}...`;
       const updatedBlog: BlogPost = {
@@ -1351,10 +1491,11 @@ router.put(
         excerptLao: req.body.excerptLao || req.body.excerpt || defaultExcerpt,
         content: req.body.content,
         contentLao: req.body.contentLao ?? req.body.content,
-        coverImage: req.body.coverImage || existing.coverImage,
-        isPublished: req.body.isPublished ?? existing.isPublished,
+        coverImage: coverImage || existing.coverImage,
+        isPublished,
         tags: req.body.tags ?? existing.tags ?? [],
-        publishedAt: todayDate,
+        // Editing keeps the original date; a first publish stamps today.
+        publishedAt: isPublished && !existing.isPublished ? todayDate : existing.publishedAt,
         updatedAt: nowIso,
       };
 
@@ -1380,7 +1521,7 @@ router.put(
 
     if (!result) throw new HttpError(404, "Blog article not found");
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(result);
+    res.json(await withBlogDisplayUrls(result));
   },
 );
 
@@ -1394,6 +1535,7 @@ router.patch(
     if (!admin || admin.role !== "admin") throw new HttpError(403, "Admins only");
 
     const result = await db.$transaction(async (tx) => {
+      await lockBlogs(tx);
       const current = await loadStoredBlogs(tx);
       let updatedItem: BlogPost | null = null;
       const next = current.map((b) => {
@@ -1431,7 +1573,7 @@ router.patch(
 
     if (!result) throw new HttpError(404, "Blog article not found");
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(result);
+    res.json(await withBlogDisplayUrls(result));
   },
 );
 
@@ -1445,6 +1587,7 @@ router.delete(
     if (!admin || admin.role !== "admin") throw new HttpError(403, "Admins only");
 
     const result = await db.$transaction(async (tx) => {
+      await lockBlogs(tx);
       const current = await loadStoredBlogs(tx);
       const removed = current.find((b) => b.id === req.params.id);
       if (!removed) return null;
@@ -1469,7 +1612,7 @@ router.delete(
 
     if (!result) throw new HttpError(404, "Blog article not found");
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(result);
+    res.json(await withBlogDisplayUrls(result));
   },
 );
 
@@ -1494,6 +1637,12 @@ router.put(
     if (!admin || admin.role !== "admin") throw new HttpError(403, "Admins only");
 
     const saved = await db.$transaction(async (tx) => {
+      const previous = await tx.siteSetting.findUnique({ where: { id: req.params.key } });
+      const before = (previous?.data ?? {}) as Record<string, unknown>;
+      const after = req.body.data as Record<string, unknown>;
+      const changedKeys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+        (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+      );
       const row = await tx.siteSetting.upsert({
         where: { id: req.params.key },
         create: { id: req.params.key, data: req.body.data as object },
@@ -1505,6 +1654,18 @@ router.put(
           action: "site_settings.updated",
           entityType: "SiteSetting",
           entityId: req.params.key,
+          // Full previous values can be large (images, long policies); keep the
+          // changed keys plus short text values so the change is traceable.
+          metadata: {
+            changedKeys,
+            previous: Object.fromEntries(
+              changedKeys
+                .filter(
+                  (key) => typeof before[key] === "string" && (before[key] as string).length <= 500,
+                )
+                .map((key) => [key, before[key] as string]),
+            ),
+          },
         },
       });
       return row;

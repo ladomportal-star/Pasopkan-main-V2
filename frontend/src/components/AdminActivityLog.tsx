@@ -18,6 +18,21 @@ export type AdminAuditLogItem = {
   } | null;
 };
 
+/** "accountNumber: 123 → 456" for each field the audit entry recorded as changed. */
+function describeChanges(meta: Record<string, unknown>): string {
+  const changes = meta.changes;
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return "";
+  const show = (value: unknown) => (value === null || value === "" ? "—" : String(value));
+  return Object.entries(changes as Record<string, { from?: unknown; to?: unknown }>)
+    .map(([field, change]) => `${field}: ${show(change?.from)} → ${show(change?.to)}`)
+    .join(" · ");
+}
+
+function withChanges(target: string, meta: Record<string, unknown>) {
+  const changes = describeChanges(meta);
+  return changes ? `${target} — ${changes}` : target;
+}
+
 function formatActionAndDetails(log: AdminAuditLogItem): {
   actionLabel: string;
   details: string;
@@ -48,7 +63,7 @@ function formatActionAndDetails(log: AdminAuditLogItem): {
       }
       return {
         actionLabel: "User profile updated",
-        details: target,
+        details: withChanges(target, meta),
       };
     }
     case "user.deleted":
@@ -59,7 +74,7 @@ function formatActionAndDetails(log: AdminAuditLogItem): {
     case "organizer.profile_updated":
       return {
         actionLabel: "Organizer updated",
-        details: target,
+        details: withChanges(target, meta),
       };
     case "organizer.approved":
       return {
@@ -165,7 +180,11 @@ function formatActionAndDetails(log: AdminAuditLogItem): {
     case "site_settings.updated":
       return {
         actionLabel: "Site settings updated",
-        details: log.entityId.replace(/_/g, " "),
+        details:
+          log.entityId.replace(/_/g, " ") +
+          (Array.isArray(meta.changedKeys) && meta.changedKeys.length > 0
+            ? ` — ${meta.changedKeys.join(", ")}`
+            : ""),
       };
     case "blog.created":
       return {
@@ -236,16 +255,22 @@ export default function AdminActivityLog({
 
   const authOptions = useMemo(() => ({ token, throwOnError: true as const }), [token]);
 
-  const load = useCallback(async () => {
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+
+  const load = useCallback(async (cursor?: string | null) => {
     if (!token) return;
     setLoading(true);
     setError("");
     try {
-      const result = await api.get<{ logs: AdminAuditLogItem[] }>(
-        "/admin/audit-logs",
+      const params = new URLSearchParams({ limit: "100" });
+      if (cursor) params.set("cursor", cursor);
+      const result = await api.get<{ logs: AdminAuditLogItem[]; nextCursor?: string | null }>(
+        `/admin/audit-logs?${params.toString()}`,
         authOptions,
       );
-      setLogs(result.data?.logs ?? []);
+      const page = result.data?.logs ?? [];
+      setLogs((current) => (cursor ? [...current, ...page] : page));
+      setNextCursor(result.data?.nextCursor ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load activity logs");
     } finally {
@@ -409,6 +434,18 @@ export default function AdminActivityLog({
             </tbody>
           </table>
         </div>
+        {nextCursor && (
+          <div className="flex justify-center border-t border-slate-100 p-4">
+            <button
+              type="button"
+              onClick={() => void load(nextCursor)}
+              disabled={loading}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:border-orange-200 hover:text-adv-orange disabled:opacity-50"
+            >
+              {loading ? "ກຳລັງໂຫຼດ..." : "ໂຫຼດເພີ່ມ"}
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

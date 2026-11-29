@@ -34,18 +34,33 @@ type PayoutRow = {
   paidAt: string | null;
 };
 
-/** Gross sales per event = confirmed orders only (refunded/cancelled are excluded). */
-async function confirmedGrossByEvent(eventIds?: string[]) {
-  const rows = await db.order.groupBy({
-    by: ["eventId"],
-    where: { status: "confirmed", ...(eventIds ? { eventId: { in: eventIds } } : {}) },
-    _sum: { totalKip: true },
-  });
-  return new Map(rows.map((row) => [row.eventId, row._sum.totalKip ?? 0]));
+type Client = Pick<typeof db, "$queryRaw">;
+
+/**
+ * Net sales per event: provider-verified payments minus refunds that are approved,
+ * in progress or completed. Order totals are not used: an order can be marked
+ * confirmed without money ever arriving, and refunds reduce what is owed.
+ */
+async function netSalesByEvent(eventIds?: string[], client: Client = db) {
+  const ids = eventIds ?? null;
+  const rows = await client.$queryRaw<Array<{ eventId: string; netKip: bigint }>>`
+    SELECT o."eventId" AS "eventId",
+           (SUM(p."amountKip") - COALESCE(SUM(r.refunded), 0))::bigint AS "netKip"
+    FROM "Payment" p
+    JOIN "Order" o ON o.id = p."orderId"
+    LEFT JOIN LATERAL (
+      SELECT SUM(r0."amountKip") AS refunded FROM "Refund" r0
+      WHERE r0."paymentId" = p.id AND r0.status IN ('approved', 'processing', 'succeeded')
+    ) r ON true
+    WHERE p.state = 'completed' AND p."verifiedAt" IS NOT NULL
+      AND (${ids}::uuid[] IS NULL OR o."eventId" = ANY(${ids}::uuid[]))
+    GROUP BY o."eventId"
+  `;
+  return new Map(rows.map((row) => [row.eventId, Math.max(0, Number(row.netKip))]));
 }
 
 export async function listPayouts(): Promise<PayoutRow[]> {
-  const gross = await confirmedGrossByEvent();
+  const gross = await netSalesByEvent();
   const eventIds = [...gross.entries()].filter(([, total]) => total > 0).map(([id]) => id);
   if (eventIds.length === 0) return [];
   const events = await db.event.findMany({
@@ -84,13 +99,16 @@ export async function listPayouts(): Promise<PayoutRow[]> {
   });
 }
 
-async function requirePayableEvent(eventId: string) {
-  const event = await db.event.findUnique({
+async function requirePayableEvent(
+  eventId: string,
+  client: Client & Pick<typeof db, "event"> = db,
+) {
+  const event = await client.event.findUnique({
     where: { id: eventId },
     select: { id: true, status: true },
   });
   if (!event) throw new HttpError(404, "Event not found");
-  const gross = (await confirmedGrossByEvent([eventId])).get(eventId) ?? 0;
+  const gross = (await netSalesByEvent([eventId], client)).get(eventId) ?? 0;
   if (!(PAYABLE_EVENT_STATUSES as readonly string[]).includes(event.status) || gross <= 0)
     throw new HttpError(409, "This event has no payable sales");
   return gross;
@@ -133,15 +151,29 @@ export async function attachPayoutBill(adminUid: string, eventId: string, dataUr
       409,
       "This payout is managed by PhaJay Split Payment; do not record a second manual transfer",
     );
-  const gross = await requirePayableEvent(eventId);
+  await requirePayableEvent(eventId);
   const reference = await uploadImage(adminUid, dataUrl, "private");
   await db.$transaction(async (tx) => {
+    // Same lock refund approval takes, so a refund cannot slip in between
+    // computing the payout and marking it paid.
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId}::uuid FOR UPDATE`;
     const [actor, existing] = await Promise.all([
       tx.user.findUnique({ where: { authId: adminUid } }),
       tx.eventPayout.findUnique({ where: { eventId } }),
     ]);
     if (!actor || actor.role !== "admin") throw new HttpError(403, "Admins only");
     const firstPayment = existing?.status !== "paid";
+    const gross = await requirePayableEvent(eventId, tx);
+    if (firstPayment) {
+      const pendingRefunds = await tx.refund.count({
+        where: { status: "pending_approval", payment: { order: { eventId } } },
+      });
+      if (pendingRefunds > 0)
+        throw new HttpError(
+          409,
+          `Approve or reject this event's ${pendingRefunds} pending refund request(s) before paying out`,
+        );
+    }
     const feePercent = existing?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
     const amounts = computePayout(gross, feePercent);
     await tx.eventPayout.upsert({
