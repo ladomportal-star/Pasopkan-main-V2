@@ -133,19 +133,34 @@ export default function AdminRefunds({
 
   const authOptions = useMemo(() => ({ token, throwOnError: true as const }), [token]);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError("");
-    try {
-      const result = await api.get<{ refunds: AdminRefundItem[] }>("/admin/refunds", authOptions);
-      setRefunds(result.data?.refunds ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load refunds");
-    } finally {
-      setLoading(false);
-    }
-  }, [authOptions, token]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [pendingTotal, setPendingTotal] = useState<number | null>(null);
+
+  const load = useCallback(
+    async (cursor?: string | null) => {
+      if (!token) return;
+      setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({ limit: "100" });
+        if (cursor) params.set("cursor", cursor);
+        const result = await api.get<{
+          refunds: AdminRefundItem[];
+          nextCursor?: string | null;
+          summary?: { pendingApproval: number };
+        }>(`/admin/refunds?${params.toString()}`, authOptions);
+        const page = result.data?.refunds ?? [];
+        setRefunds((current) => (cursor ? [...current, ...page] : page));
+        setNextCursor(result.data?.nextCursor ?? null);
+        setPendingTotal(result.data?.summary?.pendingApproval ?? null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load refunds");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [authOptions, token],
+  );
 
   useEffect(() => {
     void load();
@@ -165,12 +180,13 @@ export default function AdminRefunds({
     }
     return {
       total: refunds.length,
-      pending,
+      // Older pages may not be loaded yet; the server count is authoritative.
+      pending: pendingTotal ?? pending,
       approved,
       rejected,
       approvedKip,
     };
-  }, [refunds]);
+  }, [pendingTotal, refunds]);
 
   const visible = useMemo(() => {
     const query = `${topSearch} ${tableSearch}`.trim().toLowerCase();
@@ -255,16 +271,29 @@ export default function AdminRefunds({
     setError("");
     setMessage("");
     try {
-      await api.post(
-        "/admin/refunds/batch",
-        { ids: pendingTargets.map((r) => r.id), action },
-        authOptions,
-      );
-      setMessage(
+      // The API reviews at most 100 per request and reports each outcome.
+      const ids = pendingTargets.map((r) => r.id);
+      const failures: string[] = [];
+      let succeeded = 0;
+      for (let i = 0; i < ids.length; i += 100) {
+        const result = await api.post<{
+          results?: Array<{ id: string; ok: boolean; error?: string }>;
+        }>("/admin/refunds/batch", { ids: ids.slice(i, i + 100), action }, authOptions);
+        for (const item of result.data?.results ?? []) {
+          if (item.ok) succeeded += 1;
+          else {
+            const refund = pendingTargets.find((r) => r.id === item.id);
+            failures.push(`${refund ? refundCode(refund) : item.id}: ${item.error ?? "failed"}`);
+          }
+        }
+      }
+      const done =
         action === "approve"
-          ? `ອະນຸມັດການຄືນເງິນທັງໝົດ (${pendingTargets.length}) ສຳເລັດ`
-          : `ປະຕິເສດທັງໝົດ (${pendingTargets.length}) ສຳເລັດ`,
-      );
+          ? `ອະນຸມັດການຄືນເງິນສຳເລັດ ${succeeded} ລາຍການ`
+          : `ປະຕິເສດສຳເລັດ ${succeeded} ລາຍການ`;
+      setMessage(done);
+      if (failures.length > 0)
+        setError(`ບໍ່ສຳເລັດ ${failures.length} ລາຍການ — ${failures.join(" · ")}`);
       setSelectedIds([]);
       await load();
       onUpdated?.();
@@ -741,6 +770,18 @@ export default function AdminRefunds({
             </tbody>
           </table>
         </div>
+        {nextCursor && (
+          <div className="flex justify-center border-t border-slate-100 p-4">
+            <button
+              type="button"
+              onClick={() => void load(nextCursor)}
+              disabled={loading}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:border-orange-200 hover:text-adv-orange disabled:opacity-50"
+            >
+              {loading ? "ກຳລັງໂຫຼດ..." : "ໂຫຼດເພີ່ມ"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* View Refund Details Modal */}

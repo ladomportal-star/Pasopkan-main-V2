@@ -125,6 +125,12 @@ export default function AdminNotifications({ token }: { token: string | null }) 
       setError("ກະລຸນາປ້ອນຫົວຂໍ້ ແລະ ຂໍ້ຄວາມການແຈ້ງເຕືອນ");
       return;
     }
+    // datetime-local has no time zone; convert from the admin's local time.
+    const scheduledIso = scheduledAt ? new Date(scheduledAt).toISOString() : null;
+    if (scheduledIso && new Date(scheduledIso).getTime() < Date.now() - 60_000) {
+      setError("ເວລາສົ່ງຕ້ອງເປັນເວລາໃນອະນາຄົດ");
+      return;
+    }
     setSending(true);
     setError("");
     setMessageText("");
@@ -137,7 +143,7 @@ export default function AdminNotifications({ token }: { token: string | null }) 
           category,
           audience,
           imageDataUrl,
-          scheduledAt: scheduledAt || null,
+          scheduledAt: scheduledIso,
         },
         authOptions,
       );
@@ -397,9 +403,21 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                           className="h-6 w-6 rounded-md border border-slate-200 object-cover"
                         />
                       )}
-                      <span className="text-[11px] font-bold uppercase text-slate-400">
-                        {shortDate(item.createdAt)}
-                      </span>
+                      {item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() ? (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                          ຕັ້ງເວລາສົ່ງ{" "}
+                          {new Date(item.scheduledAt).toLocaleString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold uppercase text-slate-400">
+                          {shortDate(item.scheduledAt ?? item.createdAt)}
+                        </span>
+                      )}
                     </div>
                   </div>
 

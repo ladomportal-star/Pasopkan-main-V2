@@ -286,6 +286,13 @@ export async function fetchBlogs(): Promise<BlogPost[]> {
   return normalized;
 }
 
+/** Every post, drafts included. Admin-only; the public list has published posts only. */
+export async function fetchAdminBlogs(): Promise<BlogPost[]> {
+  const res = await api.get<{ blogs: BlogPost[] }>('/admin/blogs', { throwOnError: true });
+  if (!Array.isArray(res.data?.blogs)) throw new Error('Backend returned an invalid blog list');
+  return withoutDemoPosts(res.data.blogs);
+}
+
 export async function addBlog(
   blogData: Partial<BlogPost> & { title: string; content: string }
 ): Promise<BlogPost> {

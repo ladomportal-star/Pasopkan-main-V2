@@ -78,27 +78,14 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
 
     const refundReason = reason?.trim() || "Customer requested refund from Ticket Dashboard";
 
-    let payment = order.payments.find((p) => p.state === "completed") ?? order.payments[0] ?? null;
-
-    if (!payment && order.totalKip > 0) {
-      payment = await tx.payment.create({
-        data: {
-          orderId: order.id,
-          provider: "phajay",
-          amountKip: order.totalKip,
-          currency: "LAK",
-          state: "completed",
-          verifiedAt: order.paidAt ?? new Date(),
-        },
-        include: { refunds: true },
-      });
-    } else if (payment && payment.state !== "completed" && order.status === "confirmed") {
-      payment = await tx.payment.update({
-        where: { id: payment.id },
-        data: { state: "completed", verifiedAt: payment.verifiedAt ?? order.paidAt ?? new Date() },
-        include: { refunds: true },
-      });
-    }
+    // Refunds are only ever raised against a payment the provider confirmed.
+    // Never create or promote a Payment here: that would fabricate revenue.
+    const payment = order.payments.find((p) => p.state === "completed") ?? null;
+    if (!payment && order.totalKip > 0)
+      throw new HttpError(
+        409,
+        "This order has no confirmed payment to refund. Contact support so an admin can check it.",
+      );
 
     if (payment) {
       await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payment.id}::uuid FOR UPDATE`;
@@ -211,6 +198,8 @@ export async function createOrder(input: CreateOrderInput) {
       Array<{ status: string }>
     >`SELECT status FROM "Event" WHERE id = ${event.id}::uuid FOR UPDATE`;
     if (locked?.status !== "published")
+      throw new HttpError(409, "Tickets are not on sale for this event");
+    if (event.organizer.user.isSuspended || event.organizer.user.deletedAt)
       throw new HttpError(409, "Tickets are not on sale for this event");
     // Tier identifiers are canonical UUIDs; names are not purchase identifiers.
     if (!/^[0-9a-f-]{36}$/i.test(input.tierId)) throw new HttpError(404, "Ticket type not found");

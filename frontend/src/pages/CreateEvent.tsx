@@ -8197,9 +8197,10 @@ export default function CreateEvent() {
                           className="text-gray-600 leading-relaxed text-lg font-medium rich-text-content"
                           onClick={handlePreviewLinkClick}
                           dangerouslySetInnerHTML={{
-                            __html:
+                            __html: sanitizeHtml(
                               selectedEvent.description ||
-                              "No description provided.",
+                                "No description provided.",
+                            ),
                           }}
                         />
                       </div>

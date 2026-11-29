@@ -6,6 +6,7 @@ import { consumeSubmissionOtp, validateSubmissionOtp } from "./event-submission-
 import type { CreateEventBody, UpdateEventBody } from "../validators/event.validator.ts";
 import { registrationQuestions } from "./event-registration.ts";
 import { createNotification } from "./notification.service.ts";
+import { sanitizeRichText } from "../utils/html.ts";
 const publicInclude = {
   tiers: { orderBy: { sortOrder: "asc" } },
   dates: { orderBy: { date: "asc" } },
@@ -80,10 +81,13 @@ function columns(body: Partial<CreateEventBody>) {
     submissionOtp: _otp,
     startDate,
     endDate,
+    description,
     ...rest
   } = body;
   return {
     ...rest,
+    // Descriptions are rendered as HTML on the event page and in admin review.
+    ...(description !== undefined ? { description: sanitizeRichText(description) } : {}),
     ...(startDate !== undefined ? { startDate: startDate ? new Date(startDate) : null } : {}),
     ...(endDate !== undefined ? { endDate: endDate ? new Date(endDate) : null } : {}),
   };
@@ -417,7 +421,12 @@ export async function listEvents(query: {
   }
   const where: Prisma.EventWhereInput = query.mine
     ? { organizer: { user: { authId: query.viewerUid } } }
-    : { status: { in: [...publicStates] }, eventPrivacy: "public" };
+    : {
+        status: { in: [...publicStates] },
+        eventPrivacy: "public",
+        // A suspended or deleted organizer's events stop being listed and sold.
+        organizer: { user: { isSuspended: false, deletedAt: null } },
+      };
   const rows = await db.event.findMany({
     where: { AND: [where, ...(query.status ? [{ status: query.status as any }] : [])] },
     include: query.mine ? ownerInclude : registrationInclude,
@@ -452,5 +461,10 @@ export async function getEvent(ref: string, uid?: string) {
     !(publicStates as readonly string[]).includes(event.status)
   )
     return null;
+  const host = await db.user.findUnique({
+    where: { id: event.organizer.userId },
+    select: { isSuspended: true, deletedAt: true },
+  });
+  if (!host || host.isSuspended || host.deletedAt) return null;
   return publicRegistration(event);
 }
