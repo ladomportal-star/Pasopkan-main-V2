@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowLeft, Shield, Mail, ExternalLink } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../context/LanguageContext";
+import SEO from "../components/SEO";
 import { useTheme } from "../context/ThemeContext";
 import {
   DEFAULT_PRIVACY_SETTINGS,
@@ -40,6 +41,14 @@ export default function Privacy() {
     <main
       className={`min-h-screen px-4 py-8 sm:py-12 ${dark ? "bg-zinc-950 text-zinc-100" : "bg-gray-50 text-gray-900"}`}
     >
+      <SEO
+        title={isLao ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"}
+        description={
+          isLao
+            ? "Pasopkan ເກັບກຳ, ນຳໃຊ້ ແລະ ປົກປ້ອງຂໍ້ມູນສ່ວນຕົວຂອງທ່ານແນວໃດ ເມື່ອທ່ານຊື້ປີ້ ຫຼື ຈັດງານ."
+            : "How Pasopkan collects, uses and protects your personal data when you buy tickets or host events in Laos."
+        }
+      />
       <article
         className={`mx-auto max-w-4xl rounded-3xl border p-6 shadow-sm sm:p-10 ${dark ? "border-zinc-800 bg-zinc-900" : "border-gray-200 bg-white"}`}
       >

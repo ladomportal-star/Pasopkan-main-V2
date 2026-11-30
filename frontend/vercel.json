@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "https://api.pasopkan.la/api/seo/sitemap.xml"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }

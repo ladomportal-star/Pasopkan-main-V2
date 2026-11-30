@@ -15,6 +15,7 @@ import staffRoutes from "./staff.routes.ts";
 import eventSubmissionOtpRoutes from "./event-submission-otp.routes.ts";
 import organizerTermsRoutes from "./organizer-terms.routes.ts";
 import organizerRoutes from "./organizer.routes.ts";
+import seoRoutes from "./seo.routes.ts";
 import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
 
 const apiRouter = Router();
@@ -29,6 +30,10 @@ apiRouter.use(async (req, res, next) => {
   const infrastructure =
     (req.method === "GET" && path === "/health") ||
     (req.method === "GET" && path === "/events") ||
+    // A single public event page. Drafts, private events and suspended
+    // organizers are still hidden by getEvent for anonymous callers.
+    (req.method === "GET" && /^\/events\/[^/]+$/.test(path)) ||
+    (req.method === "GET" && path === "/seo/sitemap.xml") ||
     (req.method === "GET" && /^\/events\/[^/]+$/.test(path)) ||
     (req.method === "GET" && path === "/media/url") ||
     (req.method === "GET" && path === "/resolve-map-url") ||
@@ -57,5 +62,6 @@ apiRouter.use(staffRoutes);
 apiRouter.use(eventSubmissionOtpRoutes);
 apiRouter.use(organizerTermsRoutes);
 apiRouter.use(organizerRoutes);
+apiRouter.use(seoRoutes);
 
 export default apiRouter;

@@ -203,7 +203,7 @@ const CategoryRow: React.FC<{ category: string, events: LaoEvent[], title: strin
         </h3>
         <div className="flex items-center gap-2 sm:gap-6 shrink-0">
           <Link 
-            to={`/category/${categoryId}`}
+            to={`/category/${categoryId.toLowerCase()}`}
             className="text-[10px] sm:text-xs font-black text-adv-orange hover:text-black transition-colors uppercase tracking-wider sm:tracking-widest inline-flex items-center gap-1 group/btn"
           >
             <span>{lang === 'en' ? 'See More' : 'ເບິ່ງເພີ່ມເຕີມ'}</span>
@@ -540,7 +540,8 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-white">
       <SEO 
-        title={lang === 'lo' ? 'ໜ້າຫຼັກ - ຄົ້ນພົບກິດຈະກຳ ແລະ ງານເທດສະການ' : 'Home - Discover Events & Experiences in Laos'}
+        title={lang === 'lo' ? 'ຊື້ປີ້ງານ ແລະ ກິດຈະກຳໃນລາວ' : 'Event Tickets & Experiences in Laos'}
+        url="/"
         description={lang === 'lo' ? 'ຄົ້ນພົບ ແລະ ຈອງປີ້ງານກິດຈະກຳ, ເວີກຊັອບ, ກິລາ ແລະ ເທດສະການຊັ້ນນຳໃນປະເທດລາວ' : 'Explore and book tickets for the best workshops, outdoor adventures, festivals, and cultural events across Laos.'}
       />
       

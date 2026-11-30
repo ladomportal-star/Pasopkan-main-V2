@@ -44,6 +44,7 @@ const Terms = lazyWithRetry(() => import('./pages/Terms'));
 const Privacy = lazyWithRetry(() => import('./pages/Privacy'));
 const ApprovalCenter = lazyWithRetry(() => import('./pages/ApprovalCenter'));
 const StaffScanner = lazyWithRetry(() => import('./pages/StaffScanner'));
+const NotFound = lazyWithRetry(() => import('./pages/NotFound'));
 const OrganizerCreateGate = lazyWithRetry(() =>
   import('./components/OrganizerPhoneModal').then((m) => ({ default: m.OrganizerCreateGate }))
 );
@@ -90,9 +91,15 @@ function AnimatedRoutes() {
           }
         >
           <Route index element={<Home />} />
-          {/* Event catalogs and event details are public. Getting tickets requires an account. */}
+          {/* Event catalogs, event pages and information pages are public so guests
+              and search engines can read them. Getting tickets requires an account. */}
           <Route path="category/:categoryId" element={<CategoryEvents />} />
           <Route path="event/:id" element={<EventDetails />} />
+          <Route path="help" element={<Help />} />
+          <Route path="contact" element={<Contact />} />
+          <Route path="about" element={<About />} />
+          <Route path="terms" element={<Terms />} />
+          <Route path="privacy" element={<Privacy />} />
           <Route element={<RequireAccount />}>
             <Route path="checkout" element={<Checkout />} />
             <Route path="dashboard" element={<Dashboard />} />
@@ -107,12 +114,8 @@ function AnimatedRoutes() {
             <Route path="security/2fa" element={<UpdatePassword />} />
             <Route path="security/password" element={<UpdatePassword />} />
             <Route path="payment-methods" element={<PaymentMethods />} />
-            <Route path="help" element={<Help />} />
-            <Route path="contact" element={<Contact />} />
-            <Route path="about" element={<About />} />
-            <Route path="terms" element={<Terms />} />
-            <Route path="privacy" element={<Privacy />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Route>
         
         {/* Standalone Pages */}
@@ -122,7 +125,6 @@ function AnimatedRoutes() {
         <Route path="/create" element={<PageTransition><OrganizerCreateGate /></PageTransition>} />
         <Route path="/staff-scanner" element={<PageTransition><StaffScanner /></PageTransition>} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<PageTransition><Login /></PageTransition>} />
         <Route path="/register" element={<PageTransition><Register /></PageTransition>} />
       </Routes>

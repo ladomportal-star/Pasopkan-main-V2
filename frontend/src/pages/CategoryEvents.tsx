@@ -216,7 +216,8 @@ export default function CategoryEvents() {
   return (
     <div className="min-h-screen bg-[#F9FAFB] pt-3 sm:pt-6 pb-8 sm:pb-12">
       <SEO
-        title={`${translatedCat} Events`}
+        title={`${translatedCat} Events in Laos`}
+        url={`/category/${(categoryId ?? '').toLowerCase()}`}
         description={`Explore upcoming and featured ${translatedCat} events, workshops, and experiences across Laos on Pasopkan.`}
         keywords={[translatedCat, 'Laos Events', 'Pasopkan', 'Tickets', categoryName]}
       />

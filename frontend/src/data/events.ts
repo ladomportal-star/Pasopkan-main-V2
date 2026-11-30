@@ -72,6 +72,10 @@ export interface LaoEvent {
   availableDates?: { date: string, startTime: string, endTime: string }[];
   requireEveryTicketInfo?: boolean;
   endDate?: string;
+  /** Readable URL key; falls back to the id when absent. */
+  slug?: string;
+  /** Street address as the organizer typed it. */
+  addressText?: string;
   endTime?: string;
   organizer?: string;
   organizerInfo?: string;
