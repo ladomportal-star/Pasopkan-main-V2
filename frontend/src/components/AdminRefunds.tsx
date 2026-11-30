@@ -128,7 +128,6 @@ export default function AdminRefunds({
   const [viewing, setViewing] = useState<AdminRefundItem | null>(null);
   const [creating, setCreating] = useState(false);
   const [newReference, setNewReference] = useState("");
-  const [newAmount, setNewAmount] = useState("");
   const [newReason, setNewReason] = useState("");
 
   const authOptions = useMemo(() => ({ token, throwOnError: true as const }), [token]);
@@ -310,11 +309,6 @@ export default function AdminRefunds({
       setError("ກະລຸນາປ້ອນລະຫັດ Order/ປີ້ ແລະເຫດຜົນ");
       return;
     }
-    const parsedAmount = newAmount.trim() ? Number(newAmount.trim()) : undefined;
-    if (parsedAmount !== undefined && (!Number.isInteger(parsedAmount) || parsedAmount <= 0)) {
-      setError("ຍອດເງິນຄືນຕ້ອງເປັນຕົວເລກຈຳນວນເຕັມທີ່ຫຼາຍກວ່າ 0");
-      return;
-    }
     setBusyKey("create");
     setError("");
     setMessage("");
@@ -323,14 +317,12 @@ export default function AdminRefunds({
         "/admin/refunds",
         {
           reference: newReference.trim(),
-          amountKip: parsedAmount,
           reason: newReason.trim(),
         },
         authOptions,
       );
       setCreating(false);
       setNewReference("");
-      setNewAmount("");
       setNewReason("");
       setMessage("ສ້າງລາຍການຄືນເງິນໃໝ່ສຳເລັດ");
       await load();
@@ -961,20 +953,10 @@ export default function AdminRefunds({
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-400"
                 />
               </label>
-              <label className="block">
-                <span className="text-xs font-bold text-slate-700">
-                  ຍອດເງິນຄືນ (ກີບ - ປະຫວ່າງໄວ້ເພື່ອຄືນເຕັມຈຳນວນ)
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={newAmount}
-                  onChange={(event) => setNewAmount(event.target.value)}
-                  placeholder="ເຊັ່ນ 150000"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-400"
-                />
-              </label>
+              {/* PhaJay refunds whole transactions only, so there is no amount field. */}
+              <p className="rounded-xl bg-orange-50 px-3.5 py-2.5 text-xs font-semibold text-orange-700">
+                ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ (PhaJay ບໍ່ຮອງຮັບການຄືນເງິນບາງສ່ວນ)
+              </p>
               <label className="block">
                 <span className="text-xs font-bold text-slate-700">ເຫດຜົນການຄືນເງິນ *</span>
                 <textarea

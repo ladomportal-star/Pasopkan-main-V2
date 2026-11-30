@@ -1050,11 +1050,13 @@ router.post(
   requireAuth,
   requireAdmin,
   validate({
-    body: z.object({
-      reference: z.string().trim().min(1).max(160),
-      amountKip: z.number().int().positive().max(2147483647).optional(),
-      reason: z.string().trim().min(1).max(500),
-    }),
+    body: z
+      .object({
+        reference: z.string().trim().min(1).max(160),
+        reason: z.string().trim().min(1).max(500),
+      })
+      // Refunds are always the full payment (PhaJay supports whole transactions only).
+      .strict(),
   }),
   async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
