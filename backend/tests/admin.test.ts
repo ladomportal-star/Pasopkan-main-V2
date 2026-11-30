@@ -101,49 +101,85 @@ describe("admin: event description sanitizing", () => {
 });
 
 describe("admin: refunds", () => {
-  it("keeps tickets valid after a partial refund and closes the order on a full one", async () => {
+  it("refunds the whole payment only: no amount input, one refund per payment", async () => {
     const adminAuth = await admin();
     const { event, general } = await hostedEvent();
     const { order, payment } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
 
-    const partial = await request(app)
+    const withAmount = await request(app)
       .post("/api/admin/refunds")
       .set(adminAuth)
       .send({ reference: order.orderNumber, amountKip: 50000, reason: "Goodwill" });
-    expect(partial.status).toBe(201);
-    expect(
-      (
-        await request(app)
-          .post(`/api/admin/refunds/${partial.body.refund.id}/approve`)
-          .set(adminAuth)
-      ).status,
-    ).toBe(200);
-    const afterPartial = await db.order.findUniqueOrThrow({
-      where: { id: order.id },
-      include: { items: true },
-    });
-    expect(afterPartial.status).toBe("confirmed");
-    expect(afterPartial.items.every((item) => item.status === "valid")).toBe(true);
-    expect(
-      (await db.ticketTier.findUniqueOrThrow({ where: { id: general.id } })).quantitySold,
-    ).toBe(2);
+    expect(withAmount.status).toBe(400);
+    expect(await db.refund.count({ where: { paymentId: payment.id } })).toBe(0);
 
-    const rest = await request(app)
+    const full = await request(app)
       .post("/api/admin/refunds")
       .set(adminAuth)
-      .send({ reference: order.orderNumber, reason: "Remaining amount" });
-    expect(rest.status).toBe(201);
-    expect(rest.body.refund.amountKip).toBe(payment.amountKip - 50000);
-    await request(app).post(`/api/admin/refunds/${rest.body.refund.id}/approve`).set(adminAuth);
-    const afterFull = await db.order.findUniqueOrThrow({
+      .send({ reference: order.orderNumber, reason: "Customer request" });
+    expect(full.status).toBe(201);
+    expect(full.body.refund.amountKip).toBe(payment.amountKip);
+    const second = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, reason: "Again" });
+    expect(second.status).toBe(409);
+
+    const approve = await request(app)
+      .post(`/api/admin/refunds/${full.body.refund.id}/approve`)
+      .set(adminAuth);
+    expect(approve.status).toBe(200);
+    const after = await db.order.findUniqueOrThrow({
       where: { id: order.id },
       include: { items: true },
     });
-    expect(afterFull.status).toBe("refunded");
-    expect(afterFull.items.every((item) => item.status === "refunded")).toBe(true);
+    expect(after.status).toBe("refunded");
+    expect(after.items.every((item) => item.status === "refunded")).toBe(true);
     expect(
       (await db.ticketTier.findUniqueOrThrow({ where: { id: general.id } })).quantitySold,
     ).toBe(0);
+  });
+
+  it("refuses to approve an older partial refund request", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const { order, payment } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    // A partial request created before this rule existed.
+    const legacy = await db.refund.create({
+      data: { paymentId: payment.id, amountKip: 50000, reason: "Legacy partial" },
+    });
+    const approve = await request(app)
+      .post(`/api/admin/refunds/${legacy.id}/approve`)
+      .set(adminAuth);
+    expect(approve.status).toBe(409);
+    expect(approve.body.error).toMatch(/full payment/);
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(
+      "confirmed",
+    );
+    expect((await db.refund.findUniqueOrThrow({ where: { id: legacy.id } })).status).toBe(
+      "pending_approval",
+    );
+  });
+
+  it("cancelling an event creates one full refund per payment", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const fresh = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    const alreadyRequested = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    await db.refund.create({
+      data: {
+        paymentId: alreadyRequested.payment.id,
+        amountKip: alreadyRequested.payment.amountKip,
+        reason: "Buyer asked first",
+      },
+    });
+    const cancel = await request(app).post(`/api/admin/events/${event.id}/cancel`).set(adminAuth);
+    expect(cancel.status).toBe(200);
+    const refunds = await db.refund.findMany({
+      where: { paymentId: { in: [fresh.payment.id, alreadyRequested.payment.id] } },
+    });
+    expect(refunds).toHaveLength(2);
+    expect(refunds.every((r) => r.amountKip === 200000)).toBe(true);
   });
 
   it("refuses to approve a refund once the organizer has been paid out", async () => {
@@ -224,21 +260,23 @@ describe("admin: payouts", () => {
   it("counts only verified payments, net of approved refunds", async () => {
     const adminAuth = await admin();
     const { event, general } = await hostedEvent();
-    const { order } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const refunded = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
     // A confirmed order whose payment never arrived must not be paid out.
-    const unpaid = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    const unpaid = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
     await db.payment.update({ where: { id: unpaid.payment.id }, data: { state: "pending" } });
 
     const refund = await request(app)
       .post("/api/admin/refunds")
       .set(adminAuth)
-      .send({ reference: order.orderNumber, amountKip: 30000, reason: "Partial" });
+      .send({ reference: refunded.order.orderNumber, reason: "Customer request" });
     await request(app).post(`/api/admin/refunds/${refund.body.refund.id}/approve`).set(adminAuth);
 
     const list = await request(app).get("/api/admin/payouts").set(adminAuth);
     expect(list.status).toBe(200);
     const row = list.body.payouts.find((p: { eventId: string }) => p.eventId === event.id);
-    expect(row.grossKip).toBe(200000 - 30000);
+    // Two verified payments of 100,000; one fully refunded; the unpaid order ignored.
+    expect(row.grossKip).toBe(100000);
   });
 });
 

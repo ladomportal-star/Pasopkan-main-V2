@@ -162,10 +162,11 @@ export async function cancelEvent(uid: string, id: string) {
         where: { paymentId: payment.id, status: { notIn: ["rejected", "failed"] } },
         _sum: { amountKip: true },
       });
-      const remaining = payment.amountKip - (reserved._sum.amountKip ?? 0);
-      if (remaining > 0)
+      // PhaJay refunds whole transactions only. If a refund is already active for
+      // this payment it covers the whole amount; nothing more to create.
+      if ((reserved._sum.amountKip ?? 0) === 0)
         await tx.refund.create({
-          data: { paymentId: payment.id, amountKip: remaining, reason: "Event cancelled" },
+          data: { paymentId: payment.id, amountKip: payment.amountKip, reason: "Event cancelled" },
         });
     }
     await tx.orderItem.updateMany({
@@ -223,17 +224,20 @@ export async function approveRefund(uid: string, id: string) {
       },
       _sum: { amountKip: true },
     });
-    const refundedTotal = (reserved._sum.amountKip ?? 0) + refund.amountKip;
-    if (refundedTotal > refund.payment.amountKip)
-      throw new HttpError(409, "Refund exceeds remaining paid amount");
+    // PhaJay refunds whole transactions only, so a refund must cover the full
+    // payment and be the only one. (Older partial requests are refused here.)
+    if (refund.amountKip !== refund.payment.amountKip)
+      throw new HttpError(
+        409,
+        "PhaJay only refunds the full payment. Reject this request and create a full refund instead.",
+      );
+    if ((reserved._sum.amountKip ?? 0) > 0)
+      throw new HttpError(409, "This payment already has an approved refund");
     const result = await tx.refund.update({
       where: { id },
       data: { status: "approved", reviewedAt: new Date(), reviewedByUserId: admin.id },
     });
-    // A partial refund (e.g. a goodwill amount) leaves the tickets valid. Only
-    // once the whole payment is refunded does the order close and stock return.
-    const fullyRefunded = refundedTotal >= refund.payment.amountKip;
-    if (fullyRefunded && refund.payment.order.status === "confirmed") {
+    if (refund.payment.order.status === "confirmed") {
       const activeItems = refund.payment.order.items.filter(
         (item) => item.status === "valid" || item.status === "pending",
       );
@@ -274,12 +278,7 @@ export async function approveRefund(uid: string, id: string) {
         action: "refund.approved",
         entityType: "Refund",
         entityId: id,
-        metadata: {
-          amountKip: refund.amountKip,
-          paymentAmountKip: refund.payment.amountKip,
-          refundedTotalKip: refundedTotal,
-          partial: !fullyRefunded,
-        },
+        metadata: { amountKip: refund.amountKip },
       },
     });
     return result;
@@ -304,10 +303,7 @@ export async function rejectRefund(uid: string, id: string) {
   });
 }
 
-export async function createAdminRefund(
-  uid: string,
-  input: { reference: string; amountKip?: number; reason: string },
-) {
+export async function createAdminRefund(uid: string, input: { reference: string; reason: string }) {
   const code = input.reference.trim();
   return db.$transaction(async (tx) => {
     const admin = await tx.user.findUnique({ where: { authId: uid } });
@@ -334,12 +330,10 @@ export async function createAdminRefund(
       },
       _sum: { amountKip: true },
     });
-    const remaining = payment.amountKip - (reserved._sum.amountKip ?? 0);
-    if (remaining <= 0)
-      throw new HttpError(409, "This payment already has a full refund requested or approved");
-    const amountKip = input.amountKip ?? remaining;
-    if (!Number.isSafeInteger(amountKip) || amountKip <= 0 || amountKip > remaining)
-      throw new HttpError(409, "Refund amount exceeds remaining paid amount");
+    if ((reserved._sum.amountKip ?? 0) > 0)
+      throw new HttpError(409, "This payment already has a refund requested or approved");
+    // PhaJay refunds whole transactions only.
+    const amountKip = payment.amountKip;
     const refund = await tx.refund.create({
       data: {
         paymentId: payment.id,
