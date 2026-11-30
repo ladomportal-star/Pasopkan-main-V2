@@ -1,0 +1,25 @@
+# Pasopkan — https://pasopkan.la
+# Public: home, categories, event pages, about/contact/help/terms/privacy.
+# Account, checkout, organizer and admin pages need sign-in and carry no
+# search value, so crawlers skip them.
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /dashboard
+Disallow: /checkout
+Disallow: /organizer
+Disallow: /past-events
+Disallow: /edit-profile
+Disallow: /notifications
+Disallow: /notification-settings
+Disallow: /language
+Disallow: /security
+Disallow: /payment-methods
+Disallow: /create
+Disallow: /staff-scanner
+Disallow: /PskAdmin
+Disallow: /admin
+Disallow: /login
+Disallow: /register
+
+Sitemap: https://pasopkan.la/sitemap.xml

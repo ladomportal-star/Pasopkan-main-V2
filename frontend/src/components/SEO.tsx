@@ -1,5 +1,6 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
+import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 
 export interface SEOProps {
@@ -11,18 +12,34 @@ export interface SEOProps {
   type?: 'website' | 'article' | 'event' | 'profile';
   canonical?: string;
   noindex?: boolean;
+  /** Structured data (schema.org) for this page; only describe what the page shows. */
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   children?: React.ReactNode;
 }
 
+/** The one production origin. Canonical and Open Graph URLs always point here,
+ *  so preview deployments and www never compete with the real site. */
+export const SITE_ORIGIN = 'https://pasopkan.la';
+
 const DEFAULT_META = {
-  siteNameEn: 'Pasopkan - Experience & Event Ticketing in Laos',
-  siteNameLo: 'Pasopkan (ປະສົບການ) - ເວທີຊື້-ຂາຍປີ້ງານ ແລະ ກິດຈະກຳໃນລາວ',
-  defaultDescriptionEn: 'Discover, book, and experience top workshops, sports, festivals, and cultural events across Laos. Seamless cashless payment and digital ticketing.',
-  defaultDescriptionLo: 'ຄົ້ນພົບ, ຈອງ ແລະ ເຂົ້າຮ່ວມກິດຈະກຳ, ງານເທດສະການ, ກິລາ ແລະ ເວີກຊັອບຊັ້ນນຳທົ່ວປະເທດລາວ. ຊຳລະເງິນງ່າຍ ແລະ ຮັບປີ້ດິຈິຕອນທັນທີ.',
-  defaultKeywords: 'Laos events, Vientiane tickets, Luang Prabang festivals, Vang Vieng marathon, concert tickets Laos, workshops Laos, Pasopkan, ປີ້ງານ, ປີ້ຄອນເສີດ',
-  defaultImage: '/Card.png',
-  domain: typeof window !== 'undefined' ? window.location.origin : 'https://pasopkan.la',
+  siteNameEn: 'Pasopkan - Event Tickets & Experiences in Laos',
+  siteNameLo: 'Pasopkan (ປະສົບການ) - ຊື້ປີ້ງານ ແລະ ກິດຈະກຳໃນລາວ',
+  defaultDescriptionEn:
+    'Buy tickets for festivals, concerts, sports, workshops and experiences across Laos. Pay with local banks and get your digital ticket instantly on Pasopkan.',
+  defaultDescriptionLo:
+    'ຊື້ປີ້ງານເທດສະການ, ຄອນເສີດ, ກິລາ, ເວີກຊັອບ ແລະ ກິດຈະກຳທົ່ວລາວ. ຊຳລະຜ່ານທະນາຄານໃນລາວ ແລະ ຮັບປີ້ດິຈິຕອນທັນທີກັບ Pasopkan.',
+  defaultKeywords:
+    'Laos events, Vientiane tickets, Luang Prabang festivals, concert tickets Laos, workshops Laos, Pasopkan, ປີ້ງານ, ປີ້ຄອນເສີດ',
+  defaultImage: '/og-image.png',
 };
+
+/** Search engines should index only the production site. */
+const isProductionHost =
+  typeof window === 'undefined' ||
+  ['pasopkan.la', 'www.pasopkan.la'].includes(window.location.hostname);
+
+const absolute = (value: string) =>
+  value.startsWith('http') ? value : `${SITE_ORIGIN}${value.startsWith('/') ? value : `/${value}`}`;
 
 export const SEO: React.FC<SEOProps> = ({
   title,
@@ -33,63 +50,54 @@ export const SEO: React.FC<SEOProps> = ({
   type = 'website',
   canonical,
   noindex = false,
+  jsonLd,
   children,
 }) => {
   const { lang } = useLanguage();
+  const location = useLocation();
 
   const siteName = lang === 'lo' ? DEFAULT_META.siteNameLo : DEFAULT_META.siteNameEn;
-  const pageTitle = title 
-    ? `${title} | ${lang === 'lo' ? 'Pasopkan (ປະສົບການ)' : 'Pasopkan'}`
-    : siteName;
-    
-  const metaDescription = description || (lang === 'lo' ? DEFAULT_META.defaultDescriptionLo : DEFAULT_META.defaultDescriptionEn);
-  
-  const metaKeywords = Array.isArray(keywords) 
-    ? keywords.join(', ') 
-    : (keywords || DEFAULT_META.defaultKeywords);
+  const brand = lang === 'lo' ? 'Pasopkan (ປະສົບການ)' : 'Pasopkan';
+  // Some pages already pass "... | Pasopkan"; never add the brand twice.
+  const pageTitle = title ? (title.includes('Pasopkan') ? title : `${title} | ${brand}`) : siteName;
 
-  const currentUrl = url 
-    ? (url.startsWith('http') ? url : `${DEFAULT_META.domain}${url.startsWith('/') ? url : `/${url}`}`)
-    : (typeof window !== 'undefined' ? window.location.href : DEFAULT_META.domain);
+  const metaDescription =
+    description || (lang === 'lo' ? DEFAULT_META.defaultDescriptionLo : DEFAULT_META.defaultDescriptionEn);
 
-  const metaImage = image 
-    ? (image.startsWith('http') ? image : `${DEFAULT_META.domain}${image.startsWith('/') ? image : `/${image}`}`)
-    : `${DEFAULT_META.domain}${DEFAULT_META.defaultImage}`;
+  const metaKeywords = Array.isArray(keywords) ? keywords.join(', ') : keywords || DEFAULT_META.defaultKeywords;
 
-  const canonicalUrl = canonical || currentUrl;
+  // Canonical = production origin + path, without query strings or fragments.
+  const canonicalUrl = absolute(canonical || url || location.pathname);
+  const metaImage = absolute(image || DEFAULT_META.defaultImage);
+  const robots = noindex || !isProductionHost ? 'noindex, nofollow' : 'index, follow, max-image-preview:large';
 
   return (
     <Helmet>
-      {/* Standard HTML Metadata */}
       <html lang={lang === 'lo' ? 'lo' : 'en'} />
       <title>{pageTitle}</title>
       <meta name="description" content={metaDescription} />
       <meta name="keywords" content={metaKeywords} />
-      {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+      {!noindex && <link rel="canonical" href={canonicalUrl} />}
+      <meta name="robots" content={robots} />
 
-      {/* Robots */}
-      {noindex ? (
-        <meta name="robots" content="noindex, nofollow" />
-      ) : (
-        <meta name="robots" content="index, follow, max-image-preview:large" />
-      )}
-
-      {/* Open Graph / Facebook */}
       <meta property="og:type" content={type} />
       <meta property="og:site_name" content="Pasopkan" />
       <meta property="og:title" content={pageTitle} />
       <meta property="og:description" content={metaDescription} />
       <meta property="og:image" content={metaImage} />
-      <meta property="og:url" content={currentUrl} />
+      <meta property="og:url" content={canonicalUrl} />
       <meta property="og:locale" content={lang === 'lo' ? 'lo_LA' : 'en_US'} />
 
-      {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={pageTitle} />
       <meta name="twitter:description" content={metaDescription} />
       <meta name="twitter:image" content={metaImage} />
 
-      {/* Additional Tags injected directly */}
+      {jsonLd && (
+        <script type="application/ld+json">
+          {JSON.stringify(jsonLd).replace(/</g, '\\u003c')}
+        </script>
+      )}
       {children}
     </Helmet>
   );

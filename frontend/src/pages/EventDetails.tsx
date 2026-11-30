@@ -57,10 +57,10 @@ import {
   Mail,
   Phone,
 } from "lucide-react";
-import { LaoEvent, TicketTier } from "../data/events";
+import { LaoEvent, TicketTier, Coupon } from "../data/events";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
-import { fromBackendEvent } from "../lib/eventPayload";
+import { fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import {
   getDistrictsForProvince,
@@ -80,7 +80,8 @@ import { useAuth } from "../context/AuthContext";
 import { LOGIN_RETURN_KEY } from "../lib/authAccess";
 import { supabase } from "../lib/supabase";
 import { sanitizeHtml } from "../lib/sanitizeHtml";
-import SEO from "../components/SEO";
+import NotFound from "./NotFound";
+import SEO, { SITE_ORIGIN } from "../components/SEO";
 
 const XIcon = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -119,6 +120,7 @@ const translations = {
     total: "Total",
     applied: "Applied!",
     invalidCode: "Invalid code",
+    tooManyAttempts: "Too many attempts. Try again in a few minutes.",
     linkCopied: "Link copied to clipboard!",
     share: "Share",
     startTime: "Activity Starts At",
@@ -182,6 +184,7 @@ const translations = {
     total: "ລວມທັງໝົດ",
     applied: "ໃຊ້ແລ້ວ!",
     invalidCode: "ລະຫັດບໍ່ຖືກຕ້ອງ",
+    tooManyAttempts: "ລອງຫຼາຍເກີນໄປ. ກະລຸນາລອງໃໝ່ໃນອີກຈັກໜ່ອຍ.",
     linkCopied: "ຄັດລອກລິ້ງແລ້ວ!",
     share: "ແຊຣ໌",
     reportEvent: "ລາຍງານກິດຈະກຳ",
@@ -525,6 +528,83 @@ const getGalleryImages = (evt: LaoEvent) => {
   return unique;
 };
 
+/** schema.org Event for Google's event results. Only fields shown on the page. */
+function eventJsonLd(
+  event: LaoEvent,
+  description: string,
+  images: string[],
+  place: { province: string; district: string },
+) {
+  const pageUrl = `${SITE_ORIGIN}/event/${encodeURIComponent(String(event.slug || event.id))}`;
+  const at = (date?: string, time?: string) =>
+    date ? (time && /^\d{1,2}:\d{2}/.test(time) ? `${date}T${time.slice(0, 5)}:00+07:00` : date) : undefined;
+  const online = event.eventType === "online";
+  const statusMap: Record<string, string> = {
+    cancelled: "https://schema.org/EventCancelled",
+  };
+  const tiers = event.ticketTiers ?? [];
+  const absoluteImages = [event.image, ...images]
+    .filter((src): src is string => typeof src === "string" && /^https?:\/\//.test(src))
+    .filter((src, i, all) => all.indexOf(src) === i)
+    .slice(0, 5);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Event",
+    name: event.title,
+    ...(description ? { description: description.slice(0, 500) } : {}),
+    ...(at(event.date, event.time) ? { startDate: at(event.date, event.time) } : {}),
+    ...(at(event.endDate || event.date, event.endTime)
+      ? { endDate: at(event.endDate || event.date, event.endTime) }
+      : {}),
+    eventStatus: statusMap[String(event.status)] ?? "https://schema.org/EventScheduled",
+    eventAttendanceMode: online
+      ? "https://schema.org/OnlineEventAttendanceMode"
+      : "https://schema.org/OfflineEventAttendanceMode",
+    location: online
+      ? { "@type": "VirtualLocation", url: pageUrl }
+      : {
+          "@type": "Place",
+          name: event.venue || event.location || place.province || "Laos",
+          address: {
+            "@type": "PostalAddress",
+            ...(event.addressText ? { streetAddress: event.addressText } : {}),
+            ...(place.district ? { addressLocality: place.district } : {}),
+            ...(place.province ? { addressRegion: place.province } : {}),
+            addressCountry: "LA",
+          },
+          ...(event.latitude && event.longitude
+            ? {
+                geo: {
+                  "@type": "GeoCoordinates",
+                  latitude: Number(event.latitude),
+                  longitude: Number(event.longitude),
+                },
+              }
+            : {}),
+        },
+    ...(absoluteImages.length ? { image: absoluteImages } : {}),
+    ...(event.organizer
+      ? { organizer: { "@type": "Organization", name: event.organizer } }
+      : {}),
+    ...(tiers.length
+      ? {
+          offers: tiers.map((tier) => ({
+            "@type": "Offer",
+            name: tier.name,
+            price: tier.price ?? 0,
+            priceCurrency: "LAK",
+            availability:
+              event.status === "sold_out" || tier.available === 0
+                ? "https://schema.org/SoldOut"
+                : "https://schema.org/InStock",
+            url: pageUrl,
+          })),
+        }
+      : {}),
+    url: pageUrl,
+  };
+}
+
 const formatHtmlLinks = (html: string): string => {
   if (!html) return html;
 
@@ -666,7 +746,7 @@ export default function EventDetails({
     } else if (window.history.state && window.history.state.idx > 0) {
       navigate(-1);
     } else if (event?.category) {
-      navigate(`/category/${encodeURIComponent(event.category)}`);
+      navigate(`/category/${encodeURIComponent(event.category.toLowerCase())}`);
     } else {
       navigate("/");
     }
@@ -688,6 +768,7 @@ export default function EventDetails({
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [promoError, setPromoError] = useState("");
+  const [missing, setMissing] = useState(false);
   const [fullscreenImageIndex, setFullscreenImageIndex] = useState<
     number | null
   >(null);
@@ -803,22 +884,46 @@ export default function EventDetails({
     };
   }, [event]);
 
-  const handleApplyPromo = () => {
+  // Coupon codes are not sent with the public event. A signed-in buyer checks one
+  // code at a time; the order total is validated again on the server.
+  const handleApplyPromo = async () => {
     setPromoError("");
-    if (!promoCode.trim()) return;
-
-    const found = event.coupons?.some(
-      (c) =>
-        c.code.trim().toUpperCase() === promoCode.trim().toUpperCase() &&
-        c.isActive,
-    );
-    if (found) {
-      setAppliedPromo(promoCode.trim().toUpperCase());
-      setPromoCode("");
-    } else {
-      setPromoError(t.invalidCode);
-      setAppliedPromo(null);
+    const code = promoCode.trim();
+    if (!code || !event) return;
+    if (!isAuthenticated) {
+      setPromoError(
+        lang === "lo"
+          ? "ກະລຸນາເຂົ້າສູ່ລະບົບເພື່ອໃຊ້ລະຫັດສ່ວນຫຼຸດ"
+          : "Sign in to use a promo code",
+      );
+      return;
     }
+    const res = await api.get<{ coupon: Record<string, unknown> }>(
+      `/events/${encodeURIComponent(String(event.id))}/coupons/${encodeURIComponent(code)}`,
+    );
+    const coupon = res.data?.coupon
+      ? (fromBackendCoupon(res.data.coupon) as Coupon)
+      : undefined;
+    if (!coupon) {
+      setPromoError(res.status === 429 ? t.tooManyAttempts : t.invalidCode);
+      setAppliedPromo(null);
+      return;
+    }
+    setEvent((current) =>
+      current
+        ? {
+            ...current,
+            coupons: [
+              ...(current.coupons ?? []).filter(
+                (c) => c.code.toUpperCase() !== coupon.code.toUpperCase(),
+              ),
+              coupon,
+            ],
+          }
+        : current,
+    );
+    setAppliedPromo(coupon.code.toUpperCase());
+    setPromoCode("");
   };
 
   useEffect(() => {
@@ -900,6 +1005,8 @@ export default function EventDetails({
         );
         if (found) {
           applyEvent(fromBackendEvent(found));
+        } else if (res.status === 404 && !stateEvent) {
+          setMissing(true);
         }
       });
     }
@@ -1047,6 +1154,7 @@ export default function EventDetails({
   }, [selectedTier, event, maxAllowedTickets, quantity]);
 
   if (!event) {
+    if (missing) return <NotFound />;
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
         <DotsLoader />
@@ -1227,6 +1335,11 @@ export default function EventDetails({
           (galleryImages.length > 0 ? galleryImages[0] : undefined)
         }
         type="event"
+        url={`/event/${encodeURIComponent(String(event.slug || event.id))}`}
+        jsonLd={eventJsonLd(event, rawDescription, galleryImages, {
+          province: provinceDisplayName,
+          district: districtDisplayName,
+        })}
         keywords={[
           event.category,
           event.location,

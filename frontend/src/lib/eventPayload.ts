@@ -167,6 +167,24 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type BackendEvent = any;
 
+/** Backend coupon row -> the page-facing coupon shape (dates shown in Laos time). */
+export function fromBackendCoupon(c: BackendEvent) {
+  const laosDate = (value?: string | null) =>
+    value ? new Date(new Date(value).getTime() + 7 * 60 * 60_000).toISOString().slice(0, 10) : "";
+  return {
+    id: c.id,
+    code: c.code,
+    type: c.discountType === "fixed" ? "fixed" : "percentage",
+    discount: c.discountValue,
+    isActive: c.isActive,
+    maxUses: c.maxRedemptions ?? "",
+    maxUsesPerUser: c.maxUsesPerUser ?? "",
+    maxDiscountAmount: c.maxDiscountAmount ?? "",
+    validFrom: laosDate(c.startsAt),
+    validUntil: laosDate(c.expiresAt),
+  };
+}
+
 /** Backend `events` row (+ nested tiers/dates/coupons/organizer) -> the page-facing event shape. */
 export function fromBackendEvent(e: BackendEvent): FeEvent {
   const mediaReferences: Record<string, string> = {};
@@ -305,18 +323,7 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
       sold: t.quantitySold ?? 0,
       ...((e.ticketSaleWindows ?? e.privateDetails?.ticketSaleWindows)?.[index] ?? {}),
     })),
-    coupons: (e.coupons ?? []).map((c: BackendEvent) => ({
-      id: c.id,
-      code: c.code,
-      type: c.discountType === "fixed" ? "fixed" : "percentage",
-      discount: c.discountValue,
-      isActive: c.isActive,
-      maxUses: c.maxRedemptions ?? "",
-      maxUsesPerUser: c.maxUsesPerUser ?? "",
-      maxDiscountAmount: c.maxDiscountAmount ?? "",
-      validFrom: c.startsAt ? new Date(new Date(c.startsAt).getTime() + 7 * 60 * 60_000).toISOString().slice(0, 10) : "",
-      validUntil: c.expiresAt ? new Date(new Date(c.expiresAt).getTime() + 7 * 60 * 60_000).toISOString().slice(0, 10) : "",
-    })),
+    coupons: (e.coupons ?? []).map(fromBackendCoupon),
 
     createdAt: e.createdAt,
     views: e.viewsCount ?? 0,

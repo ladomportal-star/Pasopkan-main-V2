@@ -35,14 +35,31 @@ function publicRegistration<
     } | null;
   },
 >(event: T) {
-  const { privateDetails, ...row } = event;
+  const { privateDetails, coupons, organizer, ...row } = event as T & {
+    coupons?: unknown[];
+    organizer?: Record<string, unknown> | null;
+  };
   return {
     ...row,
+    // Payout details and the owning account never leave the server on public reads.
+    organizer: organizer ? publicOrganizer(organizer) : organizer,
+    // Coupon codes are secret: buyers look one up by code (see findEventCoupon).
+    hasCoupons: Array.isArray(coupons) && coupons.length > 0,
     attendeeQuestions: registrationQuestions(privateDetails?.attendeeQuestions),
     ticketSaleWindows: privateDetails?.ticketSaleWindows ?? [],
     bookingSlotCapacities: privateDetails?.bookingSlotCapacities ?? {},
     organizerSocialLinks: privateDetails?.organizerSocialLinks ?? {},
   };
+}
+function publicOrganizer(organizer: Record<string, unknown>) {
+  const {
+    bankName: _bank,
+    accountNumber: _account,
+    accountHolder: _holder,
+    userId: _user,
+    ...visible
+  } = organizer;
+  return visible;
 }
 const publicStates = ["published", "sold_out", "completed"] as const;
 /** Events that are on sale; an organizer's content change sends them back to review. */
@@ -467,4 +484,42 @@ export async function getEvent(ref: string, uid?: string) {
   });
   if (!host || host.isSuspended || host.deletedAt) return null;
   return publicRegistration(event);
+}
+
+/**
+ * Look up one active coupon of a public event by its exact code. The server
+ * still validates limits and dates again when the order is placed.
+ */
+export async function findEventCoupon(ref: string, code: string) {
+  const event = await db.event.findFirst({
+    where: {
+      ...refWhere(ref),
+      status: { in: [...liveStates] },
+      organizer: { user: { isSuspended: false, deletedAt: null } },
+    },
+    select: { id: true },
+  });
+  if (!event) return null;
+  const now = new Date();
+  return db.coupon.findFirst({
+    where: {
+      eventId: event.id,
+      code: { equals: code.trim(), mode: "insensitive" },
+      isActive: true,
+      AND: [
+        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+      ],
+    },
+    select: {
+      id: true,
+      code: true,
+      discountType: true,
+      discountValue: true,
+      maxDiscountAmount: true,
+      isActive: true,
+      startsAt: true,
+      expiresAt: true,
+    },
+  });
 }

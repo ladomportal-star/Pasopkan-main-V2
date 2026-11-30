@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, FileText } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
+import SEO from '../components/SEO';
 import { useTheme } from '../context/ThemeContext';
 import { getTermsSettings, TermsSettings, DEFAULT_TERMS_SETTINGS } from '../lib/siteSettings';
 
@@ -31,6 +32,14 @@ export default function Terms() {
 
   return (
     <div className={`min-h-screen ${theme === 'dark' ? 'bg-zinc-950 text-white' : 'bg-gray-50 text-gray-900'} py-6 sm:py-10 px-4`}>
+      <SEO
+        title={lang === 'lo' ? "ຂໍ້ກຳນົດ ແລະ ເງື່ອນໄຂ" : "Terms and Conditions"}
+        description={
+          lang === 'lo'
+            ? "ຂໍ້ກຳນົດການຊື້ປີ້ ແລະ ຈັດງານໃນ Pasopkan, ລວມທັງການຊຳລະເງິນ, ການຄືນເງິນ ແລະ ໜ້າທີ່ຂອງຜູ້ຈັດງານ."
+            : "The terms for buying tickets and hosting events on Pasopkan, including payments, refunds and organizer responsibilities."
+        }
+      />
       <div className="max-w-3xl mx-auto bg-white dark:bg-zinc-900 rounded-3xl p-6 sm:p-10 shadow-sm border border-gray-100 dark:border-zinc-800">
         <button 
           onClick={() => navigate(-1)}

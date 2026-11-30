@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     
     <!-- PWA & Icons -->
     <link rel="icon" type="image/png" sizes="64x64" href="/icon.png?v=e24633e3" />
@@ -18,10 +18,49 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://images.unsplash.com">
-    <title>Pasopkan</title>
-    <meta name="description" content="Platform selling experience." />
-    <meta property="og:title" content="Pasopkan" />
-    <meta property="og:description" content="Platform selling experience." />
+    <!-- Defaults every crawler and link preview sees before JavaScript runs.
+         Pages refine these with the SEO component (react-helmet-async). -->
+    <title>Pasopkan - Event Tickets &amp; Experiences in Laos</title>
+    <meta name="description" content="Buy tickets for festivals, concerts, sports, workshops and experiences across Laos. Pay with local banks and get your digital ticket instantly on Pasopkan." />
+    <link rel="canonical" href="https://pasopkan.la/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pasopkan" />
+    <meta property="og:title" content="Pasopkan - Event Tickets &amp; Experiences in Laos" />
+    <meta property="og:description" content="Buy tickets for festivals, concerts, sports, workshops and experiences across Laos. Pay with local banks and get your digital ticket instantly." />
+    <meta property="og:url" content="https://pasopkan.la/" />
+    <meta property="og:image" content="https://pasopkan.la/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="lo_LA" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Pasopkan - Event Tickets &amp; Experiences in Laos" />
+    <meta name="twitter:description" content="Buy tickets for festivals, concerts, sports, workshops and experiences across Laos." />
+    <meta name="twitter:image" content="https://pasopkan.la/og-image.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://pasopkan.la/#organization",
+            "name": "Pasopkan",
+            "alternateName": "ປະສົບການ",
+            "url": "https://pasopkan.la/",
+            "logo": "https://pasopkan.la/pasopkan_logo.png",
+            "areaServed": { "@type": "Country", "name": "Laos" }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://pasopkan.la/#website",
+            "name": "Pasopkan",
+            "url": "https://pasopkan.la/",
+            "inLanguage": ["en", "lo"],
+            "publisher": { "@id": "https://pasopkan.la/#organization" }
+          }
+        ]
+      }
+    </script>
     <script>
       window.addEventListener('error', function(e) {
         // Ignore cross-origin script errors (typically from browser extensions, translation services, or iframe host wrappers)
