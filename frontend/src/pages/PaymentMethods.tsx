@@ -460,7 +460,7 @@ export default function PaymentMethods() {
 
                 <button 
                   onClick={startEditing}
-                  className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-150 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
                   <span>{t.edit}</span>
@@ -702,10 +702,10 @@ export default function PaymentMethods() {
           </div>
 
           {/* Desktop Transactions Table (hidden sm:block) */}
-          <div className="hidden sm:block border border-gray-150 rounded-xl overflow-hidden">
+          <div className="hidden sm:block border border-gray-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[540px]">
-                <thead className="bg-gray-50/90 border-b border-gray-150">
+                <thead className="bg-gray-50/90 border-b border-gray-200">
                   <tr>
                     <th className="px-3 py-2 text-[10px] font-black text-gray-400 uppercase tracking-wider">{t.date}</th>
                     <th className="px-3 py-2 text-[10px] font-black text-gray-400 uppercase tracking-wider">{t.reference}</th>

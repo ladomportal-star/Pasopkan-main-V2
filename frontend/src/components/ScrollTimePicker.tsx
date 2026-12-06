@@ -121,7 +121,7 @@ export const ScrollTimePicker: React.FC<ScrollTimePickerProps> = ({
               {/* Hours Column */}
               <div
                 ref={hourColumnRef}
-                className="overflow-y-auto py-2 px-1 text-center scroll-smooth border-r border-gray-150 space-y-0.5 custom-scrollbar"
+                className="overflow-y-auto py-2 px-1 text-center scroll-smooth border-r border-gray-200 space-y-0.5 custom-scrollbar"
                 style={{ scrollbarWidth: 'thin' }}
               >
                 {hoursList.map((h) => {
@@ -170,7 +170,7 @@ export const ScrollTimePicker: React.FC<ScrollTimePickerProps> = ({
             </div>
 
             {/* Bottom Footer with OK Button matching screenshot */}
-            <div className="border-t border-gray-150 p-2 flex justify-end bg-gray-50/50">
+            <div className="border-t border-gray-200 p-2 flex justify-end bg-gray-50/50">
               <button
                 type="button"
                 onClick={handleConfirm}
