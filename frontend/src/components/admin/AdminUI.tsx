@@ -318,7 +318,7 @@ export function Field({
 }) {
   return (
     <label className={cx("block space-y-1.5", className)}>
-      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <span className="block text-sm font-medium text-slate-700">{label}</span>
       {children}
       {hint && <span className="block text-xs text-slate-500">{hint}</span>}
     </label>
