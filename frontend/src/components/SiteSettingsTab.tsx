@@ -4,6 +4,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   Mail,
   Phone,
+  Monitor,
+  Smartphone,
   MapPin,
   Facebook,
   Instagram,
@@ -70,6 +72,8 @@ import {
   HomeHeroSettings,
   HeroSlide,
   HeroImagePosition,
+  heroSlideImage,
+  heroObjectPosition,
   TicketSponsorSettings,
   SponsorItem,
   DEFAULT_HOME_HERO_SETTINGS,
@@ -121,6 +125,147 @@ type TicketPreview = {
   tierName: string;
   ticketCode: string;
 };
+
+/**
+ * One hero image (desktop or mobile) of a homepage slide: thumbnail cropped like
+ * the live hero box, URL field and upload. A mobile image is optional and falls
+ * back to the desktop image, shown dimmed with a note.
+ */
+function HeroSlideImageField({
+  lang,
+  mode,
+  value,
+  fallback,
+  position,
+  onUrlChange,
+  onFile,
+  onClear,
+  onPreview,
+}: {
+  lang: 'en' | 'lo';
+  mode: 'desktop' | 'mobile';
+  value: string;
+  fallback?: string;
+  position?: HeroImagePosition;
+  onUrlChange: (value: string) => void;
+  onFile: (file: File) => void;
+  onClear?: () => void;
+  onPreview: () => void;
+}) {
+  const en = lang === 'en';
+  const isDesktop = mode === 'desktop';
+  const shown = value || fallback || '';
+  const usingFallback = !value && !!fallback;
+  const pending = value.startsWith('data:');
+  const Icon = isDesktop ? Monitor : Smartphone;
+  const pickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) onFile(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon className="w-4 h-4 text-adv-orange" />
+          <span className="text-xs font-black text-adv-slate uppercase tracking-wider">
+            {isDesktop ? (en ? 'Desktop image' : 'ຮູບສຳລັບຄອມພິວເຕີ') : en ? 'Mobile image' : 'ຮູບສຳລັບມືຖື'}
+          </span>
+          {isDesktop ? (
+            <span className="text-red-500 text-xs">*</span>
+          ) : (
+            <span className="text-[10px] font-bold text-gray-400">{en ? '(optional)' : '(ບໍ່ບັງຄັບ)'}</span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onPreview}
+          disabled={!shown}
+          className="text-[11px] font-bold text-adv-orange hover:underline disabled:opacity-40 disabled:no-underline"
+        >
+          {en ? 'Preview & position' : 'ເບິ່ງຕົວຢ່າງ ແລະ ຈັດຕຳແໜ່ງ'}
+        </button>
+      </div>
+
+      <div
+        className={`relative w-full overflow-hidden rounded-xl border border-gray-300 bg-gray-200 group ${
+          isDesktop ? 'aspect-[1184/260]' : 'aspect-[350/220] max-w-[280px]'
+        }`}
+      >
+        {shown ? (
+          <img
+            src={shown}
+            alt=""
+            className={`w-full h-full object-cover ${usingFallback ? 'opacity-50' : ''}`}
+            style={{ objectPosition: heroObjectPosition(position) }}
+            onError={(e) => {
+              (e.target as HTMLElement).style.opacity = '0.3';
+            }}
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 p-2 text-center">
+            <ImageIcon className="w-5 h-5 mb-1 text-gray-300" />
+            <span className="text-[10px] font-bold">{en ? 'No image' : 'ບໍ່ມີຮູບ'}</span>
+          </div>
+        )}
+        {usingFallback && (
+          <span className="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
+            {en ? 'Using desktop image' : 'ໃຊ້ຮູບຄອມພິວເຕີ'}
+          </span>
+        )}
+        <label className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-black cursor-pointer transition-opacity">
+          <UploadCloud className="w-5 h-5 mb-1" />
+          <span>{en ? 'Upload image' : 'ອັບໂຫຼດຮູບ'}</span>
+          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={pickFile} />
+        </label>
+      </div>
+
+      <p className="text-[10px] font-semibold text-gray-400">
+        {isDesktop
+          ? en
+            ? 'Wide banner on computers. Recommended 1920 × 420 px or wider.'
+            : 'ແບນເນີກວ້າງສຳລັບຄອມພິວເຕີ. ແນະນຳ 1920 × 420 px ຂຶ້ນໄປ.'
+          : en
+            ? 'Shown on phones and tablets. Recommended 1280 × 800 px. Leave empty to use the desktop image.'
+            : 'ສະແດງໃນມືຖື ແລະ ແທັບເລັດ. ແນະນຳ 1280 × 800 px. ປະຫວ່າງໄວ້ເພື່ອໃຊ້ຮູບຄອມພິວເຕີ.'}
+      </p>
+
+      <div className="flex gap-2">
+        {pending ? (
+          <div className="flex-1 rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-xs font-bold text-orange-700">
+            {en ? 'New image selected. It uploads when you save.' : 'ເລືອກຮູບໃໝ່ແລ້ວ. ຈະອັບໂຫຼດເມື່ອກົດບັນທຶກ.'}
+          </div>
+        ) : (
+          <input
+            type="url"
+            required={isDesktop}
+            value={value}
+            onChange={(e) => onUrlChange(e.target.value)}
+            placeholder={isDesktop ? 'https://... ' + (en ? 'or upload' : 'ຫຼື ອັບໂຫຼດ') : en ? 'Empty = desktop image' : 'ຫວ່າງ = ໃຊ້ຮູບຄອມພິວເຕີ'}
+            aria-label={isDesktop ? (en ? 'Desktop image URL' : 'URL ຮູບຄອມພິວເຕີ') : en ? 'Mobile image URL' : 'URL ຮູບມືຖື'}
+            className="min-w-0 flex-1 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-mono text-adv-slate shadow-2xs focus:outline-none focus:border-adv-orange"
+          />
+        )}
+        <label className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-adv-slate rounded-xl text-xs font-bold cursor-pointer transition-all shadow-2xs focus-within:ring-2 focus-within:ring-adv-orange">
+          <UploadCloud className="w-3.5 h-3.5 text-adv-orange" />
+          <span>{en ? 'Upload' : 'ອັບໂຫຼດ'}</span>
+          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={pickFile} />
+        </label>
+        {onClear && value && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="shrink-0 px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-500 hover:text-red-600 hover:border-red-200"
+            title={en ? 'Remove mobile image (use desktop image)' : 'ລຶບຮູບມືຖື (ໃຊ້ຮູບຄອມພິວເຕີ)'}
+          >
+            {en ? 'Remove' : 'ລຶບ'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSettingsTabProps) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('home_hero');
@@ -245,11 +390,13 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
     try {
       setIsSaving(true);
       setErrorMessage(null);
-      await saveHomeHeroSettings(homeHeroForm);
+      setHomeHeroForm(await saveHomeHeroSettings(homeHeroForm));
       addActivityLog('Site settings updated', 'Updated Home Page slide images');
       triggerSuccess(lang === 'en' ? 'Home page slide images saved successfully!' : 'ບັນທຶກຮູບພາບສະໄລດ໌ໜ້າຫຼັກສຳເລັດແລ້ວ!');
     } catch (err) {
-      setErrorMessage(lang === 'en' ? 'Failed to save hero settings.' : 'ເກີດຂໍ້ຜິດພາດໃນການບັນທຶກ.');
+      // Usually an image upload problem (format, size or storage); show the reason.
+      const reason = err instanceof Error && err.message ? ` (${err.message})` : '';
+      setErrorMessage((lang === 'en' ? 'Failed to save hero settings.' : 'ເກີດຂໍ້ຜິດພາດໃນການບັນທຶກ.') + reason);
     } finally {
       setIsSaving(false);
     }
@@ -330,11 +477,16 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
     });
   };
 
-  const handleHeroSlideFileUpload = async (index: number, file: File) => {
+  const handleHeroSlideFileUpload = async (
+    index: number,
+    file: File,
+    field: 'imageUrl' | 'mobileImageUrl' = 'imageUrl',
+  ) => {
     if (!file) return;
+    const isMobileImage = field === 'mobileImageUrl';
 
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage(lang === 'en' ? 'Please upload a valid image file (JPG, PNG, WebP, SVG).' : 'ກະລຸນາເລືອກໄຟລ໌ຮູບພາບ (JPG, PNG, WebP, SVG).');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setErrorMessage(lang === 'en' ? 'Please upload a JPG, PNG or WebP image.' : 'ກະລຸນາເລືອກຮູບ JPG, PNG ຫຼື WebP.');
       return;
     }
 
@@ -348,18 +500,26 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
       setErrorMessage(null);
       // Compress to high definition hero landscape (1920x1080 resolution, quality 0.82)
       // This reduces 5-10MB phone camera / wallpaper photos down to ~150-300KB
-      const compressed = await compressImage(file, 1920, 1080, 0.82);
+      // The phone hero box is ~350x220, so mobile images need far fewer pixels.
+      const compressed = isMobileImage
+        ? await compressImage(file, 1280, 800, 0.82)
+        : await compressImage(file, 1920, 1080, 0.82);
       if (compressed) {
-        updateHeroSlide(index, 'imageUrl', compressed);
+        updateHeroSlide(index, field, compressed);
         setPreviewSlideIdx(index);
-        triggerSuccess(lang === 'en' ? `Slide #${index + 1} image uploaded successfully!` : `ອັບໂຫຼດຮູບສະໄລດ໌ #${index + 1} ສຳເລັດແລ້ວ!`);
+        setHeroPreviewMode(isMobileImage ? 'mobile' : 'desktop');
+        triggerSuccess(
+          lang === 'en'
+            ? `Slide #${index + 1} ${isMobileImage ? 'mobile' : 'desktop'} image ready. Save to publish it.`
+            : `ອັບໂຫຼດຮູບ${isMobileImage ? 'ມືຖື' : 'ຄອມພິວເຕີ'} ສະໄລດ໌ #${index + 1} ແລ້ວ. ກົດບັນທຶກເພື່ອເຜີຍແຜ່.`,
+        );
       } else {
         // Fallback to FileReader if compression returns empty
         const reader = new FileReader();
         reader.onload = (e) => {
           const result = e.target?.result as string;
           if (result) {
-            updateHeroSlide(index, 'imageUrl', result);
+            updateHeroSlide(index, field, result);
             setPreviewSlideIdx(index);
           }
         };
@@ -372,7 +532,7 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
       reader.onload = (e) => {
         const result = e.target?.result as string;
         if (result) {
-          updateHeroSlide(index, 'imageUrl', result);
+          updateHeroSlide(index, field, result);
           setPreviewSlideIdx(index);
         }
       };
@@ -1009,7 +1169,11 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
               <div className="p-4 sm:p-6">
                 <HeroImagePositionEditor
                   lang={lang}
-                  imageUrl={homeHeroForm.slides[previewSlideIdx]?.imageUrl ?? ''}
+                  imageUrl={
+                    homeHeroForm.slides[previewSlideIdx]
+                      ? heroSlideImage(homeHeroForm.slides[previewSlideIdx], heroPreviewMode)
+                      : ''
+                  }
                   mode={heroPreviewMode}
                   onModeChange={setHeroPreviewMode}
                   desktopPosition={homeHeroForm.slides[previewSlideIdx]?.desktopPosition}
@@ -1164,74 +1328,35 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                       </div>
                     </div>
 
-                    {/* Image Preview & URL Inputs */}
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                      {/* Thumbnail Preview */}
-                      <div className="md:col-span-4 lg:col-span-3">
-                        <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-gray-200 border border-gray-300 group">
-                          {slide.imageUrl ? (
-                            <img
-                              src={slide.imageUrl}
-                              alt={`Slide ${idx + 1}`}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                (e.target as HTMLElement).style.opacity = '0.3';
-                              }}
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 p-2 text-center">
-                              <ImageIcon className="w-6 h-6 mb-1 text-gray-300" />
-                              <span className="text-[10px] font-bold">No Image</span>
-                            </div>
-                          )}
-
-                          <label className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-black cursor-pointer transition-opacity">
-                            <UploadCloud className="w-5 h-5 mb-1" />
-                            <span>{lang === 'en' ? 'Upload Image' : 'ອັບໂຫຼດຮູບ'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) handleHeroSlideFileUpload(idx, file);
-                              }}
-                            />
-                          </label>
-                        </div>
-                      </div>
-
-                      {/* URL and Upload input */}
-                      <div className="md:col-span-8 lg:col-span-9 space-y-3">
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-1">
-                            {lang === 'en' ? 'Image URL or Uploaded Data' : 'URL ຮູບພາບ ຫຼື ໄຟລ໌ທີ່ອັບໂຫຼດ'} <span className="text-red-500">*</span>
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              required
-                              value={slide.imageUrl}
-                              onChange={(e) => updateHeroSlide(idx, 'imageUrl', e.target.value)}
-                              placeholder="https://images.unsplash.com/... or upload a file"
-                              className="flex-1 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-mono text-adv-slate shadow-2xs focus:outline-none focus:border-adv-orange"
-                            />
-                            <label className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-adv-slate rounded-xl text-xs font-bold cursor-pointer transition-all shadow-2xs">
-                              <UploadCloud className="w-3.5 h-3.5 text-adv-orange" />
-                              <span>{lang === 'en' ? 'Upload' : 'ອັບໂຫຼດ'}</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
-                                  if (file) handleHeroSlideFileUpload(idx, file);
-                                }}
-                              />
-                            </label>
-                          </div>
-                        </div>
-                      </div>
+                    {/* Desktop and mobile images. The mobile image is optional:
+                        when empty, phones show the desktop image. */}
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                      <HeroSlideImageField
+                        lang={lang}
+                        mode="desktop"
+                        value={slide.imageUrl}
+                        position={slide.desktopPosition}
+                        onUrlChange={(value) => updateHeroSlide(idx, 'imageUrl', value)}
+                        onFile={(file) => handleHeroSlideFileUpload(idx, file, 'imageUrl')}
+                        onPreview={() => {
+                          setPreviewSlideIdx(idx);
+                          setHeroPreviewMode('desktop');
+                        }}
+                      />
+                      <HeroSlideImageField
+                        lang={lang}
+                        mode="mobile"
+                        value={slide.mobileImageUrl ?? ''}
+                        fallback={slide.imageUrl}
+                        position={slide.mobilePosition}
+                        onUrlChange={(value) => updateHeroSlide(idx, 'mobileImageUrl', value)}
+                        onFile={(file) => handleHeroSlideFileUpload(idx, file, 'mobileImageUrl')}
+                        onClear={() => updateHeroSlide(idx, 'mobileImageUrl', '')}
+                        onPreview={() => {
+                          setPreviewSlideIdx(idx);
+                          setHeroPreviewMode('mobile');
+                        }}
+                      />
                     </div>
                   </div>
                 ))}
