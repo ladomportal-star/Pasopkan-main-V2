@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CreditCard, DollarSign, Download, RefreshCw, Search, UploadCloud } from "lucide-react";
+import { Banknote, CircleCheck, Clock, CreditCard, DollarSign, Download, Eye, RefreshCw, UploadCloud } from "lucide-react";
+import {
+  Alert,
+  Button,
+  Card,
+  EmptyState,
+  inputClass,
+  SearchInput,
+  Segmented,
+  Skeleton,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  Toolbar,
+} from "./admin/AdminUI";
 import { api } from "../lib/api";
 
 type Payout = {
@@ -169,8 +183,12 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     URL.revokeObjectURL(link.href);
   }
 
+  const pendingTotal = payouts.filter((p) => p.status === "pending").reduce((sum, p) => sum + p.payoutKip, 0);
+  const paidTotal = payouts.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.payoutKip, 0);
+  const pendingCount = payouts.filter((p) => p.status === "pending").length;
+
   return (
-    <section className="min-h-[420px] rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+    <div className="space-y-4">
       <input
         ref={fileInput}
         type="file"
@@ -183,87 +201,154 @@ export default function AdminPayouts({ token }: { token: string | null }) {
           if (file && target) void uploadBill(target, file);
         }}
       />
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <h2 className="text-xl font-black text-slate-950">ການເບີກຈ່າຍເງິນ</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-600 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> ຣີເຟຣຊ</button>
-          <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white"><Download className="h-4 w-4" /> ສົ່ງອອກ CSV</button>
-          <label className="relative min-w-52"><Search className="absolute left-3 top-3 h-4 w-4 text-orange-500" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ຄົ້ນຫາ..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-300" /></label>
-        </div>
-      </div>
 
-      {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
-      {message && !error && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{message}</p>}
+      {error && <Alert tone="error" onDismiss={() => setError("")}>{error}</Alert>}
+      {message && !error && <Alert tone="success" onDismiss={() => setMessage("")}>{message}</Alert>}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="grid h-12 w-12 place-items-center rounded-xl bg-orange-50 text-orange-500"><DollarSign className="h-6 w-6" /></span>
-          <div>
-            <p className="text-xs font-bold text-slate-500">ກຳໄລທັງໝົດ</p>
-            <p className="text-2xl font-black text-slate-950">{kip(totalProfitKip)}</p>
-          </div>
-        </div>
-        <div className="flex rounded-xl bg-slate-50 p-1" role="tablist" aria-label="Payout status">
-          {(["all", "pending", "paid"] as const).map((item) => (
-            <button key={item} type="button" role="tab" aria-selected={filter === item} onClick={() => setFilter(item)} className={`rounded-lg px-4 py-2 text-xs font-black uppercase tracking-wide ${filter === item ? "bg-white text-orange-600 shadow-sm" : "text-slate-400 hover:text-slate-600"}`}>{item}</button>
-          ))}
-        </div>
-      </div>
+      <StatGrid cols={3}>
+        <StatCard label="ລໍຖ້າໂອນ" value={kip(pendingTotal)} hint={`${pendingCount} ກິດຈະກຳ`} icon={<Clock />} tone={pendingCount ? "warning" : "neutral"} />
+        <StatCard label="ໂອນແລ້ວ" value={kip(paidTotal)} icon={<CircleCheck />} tone="success" />
+        <StatCard label="ຄ່າທຳນຽມລະບົບ" value={kip(totalProfitKip)} hint="ຕາມຕົວກັ່ນຕອງທີ່ເລືອກ" icon={<DollarSign />} />
+      </StatGrid>
 
-      {loading && payouts.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-dashed border-slate-200 px-6 py-12 text-center text-sm font-semibold text-slate-500">ກຳລັງໂຫຼດ...</p>
-      ) : visible.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-6 py-12 text-center text-sm font-semibold text-slate-500">ບໍ່ພົບຂໍ້ມູນການຈ່າຍເງິນ.</p>
-      ) : (
-        <div className="mt-4 space-y-4">
-          {visible.map((payout) => {
-            const paid = payout.status === "paid";
-            const editing = editingId === payout.eventId;
-            return (
-              <article key={payout.eventId} className="grid gap-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:grid-cols-[1fr_280px]">
-                <div className="min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-lg font-black text-slate-950">{payout.eventTitle}</h3>
-                      <p className="mt-1 text-xs font-bold text-slate-500">ຜູ້ຈັດງານ: <span className="text-orange-600">{payout.organizer.name}</span></p>
+      <Card padded={false}>
+        <div className="border-b border-slate-100 p-3 sm:p-4">
+          <Toolbar>
+            <SearchInput value={search} onChange={setSearch} placeholder="ຄົ້ນຫາກິດຈະກຳ ຫຼື ຜູ້ຈັດງານ" className="sm:flex-1" />
+            <Segmented
+              label="ສະຖານະການໂອນ"
+              value={filter}
+              onChange={(value) => setFilter(value as Filter)}
+              options={[
+                { value: "all", label: "ທັງໝົດ", count: payouts.length },
+                { value: "pending", label: "ລໍຖ້າໂອນ", count: pendingCount },
+                { value: "paid", label: "ໂອນແລ້ວ", count: payouts.length - pendingCount },
+              ]}
+            />
+            <div className="flex gap-2">
+              <Button onClick={() => void load()} disabled={loading} icon={<RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />}>
+                ໂຫຼດໃໝ່
+              </Button>
+              <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>ສົ່ງອອກ CSV</Button>
+            </div>
+          </Toolbar>
+        </div>
+
+        {loading && payouts.length === 0 ? (
+          <div className="space-y-3 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<Banknote />} title="ບໍ່ມີລາຍການເບີກຈ່າຍ" description="ກິດຈະກຳທີ່ມີຍອດຂາຍຈະປາກົດຢູ່ບ່ອນນີ້." />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {visible.map((payout) => {
+              const paid = payout.status === "paid";
+              const editing = editingId === payout.eventId;
+              const missingBank = !payout.organizer.bankName || !payout.organizer.accountNumber;
+              return (
+                <li key={payout.eventId} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="min-w-0 truncate font-semibold text-slate-900">{payout.eventTitle}</h3>
+                      <StatusBadge status={paid ? "paid" : "pending"} />
                     </div>
-                    <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-black ${paid ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-orange-200 bg-orange-50 text-orange-600"}`}>{paid ? "ຈ່າຍແລ້ວ" : "ລໍຖ້າຈ່າຍ"}</span>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      {payout.organizer.name}
+                      {paid && payout.paidAt ? ` · ໂອນເມື່ອ ${new Date(payout.paidAt).toLocaleDateString("en-GB")}` : ""}
+                    </p>
+                    <dl className="mt-3 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 text-sm sm:grid-cols-3">
+                      <div className="bg-white p-3">
+                        <dt className="text-xs text-slate-500">ຍອດຂາຍສຸດທິ</dt>
+                        <dd className="mt-0.5 font-medium tabular-nums text-slate-900">{kip(payout.grossKip)}</dd>
+                      </div>
+                      <div className="bg-white p-3">
+                        <dt className="flex items-center gap-1 text-xs text-slate-500">
+                          ຄ່າທຳນຽມ
+                          {!paid && !editing && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(payout.eventId);
+                                setFeeDraft(String(payout.feePercent));
+                              }}
+                              className="font-medium text-orange-600 hover:underline"
+                            >
+                              ແກ້ໄຂ
+                            </button>
+                          )}
+                        </dt>
+                        {editing ? (
+                          <dd className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <input
+                              aria-label="ຄ່າທຳນຽມ (%)"
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={feeDraft}
+                              onChange={(event) => setFeeDraft(event.target.value)}
+                              className={`${inputClass} h-8 w-16 px-2`}
+                            />
+                            <span className="text-xs text-slate-500">%</span>
+                            <Button size="sm" variant="primary" onClick={() => void saveFee(payout)} disabled={busyKey === `fee:${payout.eventId}`}>ບັນທຶກ</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>ຍົກເລີກ</Button>
+                          </dd>
+                        ) : (
+                          <dd className="mt-0.5 font-medium tabular-nums text-slate-900">
+                            −{kip(payout.feeKip)} <span className="text-xs font-normal text-slate-500">({payout.feePercent}%)</span>
+                          </dd>
+                        )}
+                      </div>
+                      <div className="bg-white p-3">
+                        <dt className="text-xs text-slate-500">ຍອດໂອນ</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums text-emerald-700">{kip(payout.payoutKip)}</dd>
+                      </div>
+                    </dl>
                   </div>
-                  <div className="mt-4 grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-3">
-                    <div><p className="text-[11px] font-bold text-slate-500">ລາຍຮັບທັງໝົດ</p><p className="mt-1 text-lg font-black text-slate-950">{kip(payout.grossKip)}</p></div>
-                    <div>
-                      <p className="text-[11px] font-bold text-slate-500">ຄ່າທຳນຽມລະບົບ (%) {!paid && !editing && <button type="button" onClick={() => { setEditingId(payout.eventId); setFeeDraft(String(payout.feePercent)); }} className="ml-1 font-black text-orange-600">Edit</button>}</p>
-                      {editing ? (
-                        <div className="mt-1 flex items-center gap-1.5">
-                          <input aria-label="Fee percent" type="number" min={0} max={100} step={1} value={feeDraft} onChange={(event) => setFeeDraft(event.target.value)} className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-sm font-bold" />
-                          <span className="text-sm font-bold text-slate-500">%</span>
-                          <button type="button" onClick={() => void saveFee(payout)} disabled={busyKey === `fee:${payout.eventId}`} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-black text-white disabled:opacity-50">ບັນທຶກ</button>
-                          <button type="button" onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-black text-slate-500">ຍົກເລີກ</button>
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-lg font-black text-red-500">-{kip(payout.feeKip)} ({payout.feePercent}%)</p>
+
+                  <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                      <CreditCard className="h-3.5 w-3.5" /> ບັນຊີຮັບເງິນ
+                    </p>
+                    {missingBank ? (
+                      <Alert tone="warning">ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ</Alert>
+                    ) : (
+                      <div className="text-sm">
+                        <p className="font-medium text-slate-900">{payout.organizer.accountHolder || "—"}</p>
+                        <p className="text-slate-600">
+                          {payout.organizer.bankName} · <span className="font-mono">{payout.organizer.accountNumber}</span>
+                        </p>
+                      </div>
+                    )}
+                    <div className="mt-auto flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant={paid ? "secondary" : "primary"}
+                        onClick={() => {
+                          uploadTarget.current = payout.eventId;
+                          fileInput.current?.click();
+                        }}
+                        disabled={busyKey === `bill:${payout.eventId}`}
+                        icon={<UploadCloud className="h-3.5 w-3.5" />}
+                      >
+                        {busyKey === `bill:${payout.eventId}`
+                          ? "ກຳລັງອັບໂຫຼດ…"
+                          : paid
+                            ? "ປ່ຽນບິນ"
+                            : "ອັບໂຫຼດບິນ ແລະ ໝາຍວ່າໂອນແລ້ວ"}
+                      </Button>
+                      {payout.hasBill && (
+                        <Button size="sm" variant="ghost" onClick={() => void viewBill(payout.eventId)} disabled={busyKey === `view:${payout.eventId}`} icon={<Eye className="h-3.5 w-3.5" />}>
+                          ເບິ່ງບິນ
+                        </Button>
                       )}
                     </div>
-                    <div><p className="text-[11px] font-bold uppercase text-orange-600">Payout amount</p><p className="mt-1 text-lg font-black text-emerald-600">{kip(payout.payoutKip)}</p></div>
                   </div>
-                </div>
-                <div className="border-t border-slate-100 pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-                  <p className="flex items-center gap-2 text-sm font-black text-slate-950"><CreditCard className="h-4 w-4 text-orange-500" /> ຂໍ້ມູນການຮັບເງິນ (Payout)</p>
-                  <dl className="mt-3 space-y-1.5 rounded-xl border border-orange-100 bg-orange-50/50 p-3 text-xs">
-                    <div className="flex justify-between gap-3"><dt className="text-slate-500">ຊື່ບັນຊີທະນາຄານ:</dt><dd className="font-black text-slate-900">{payout.organizer.bankName || "—"}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-slate-500">ຊື່:</dt><dd className="font-black text-slate-900">{payout.organizer.accountHolder || "—"}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-slate-500">ໝາຍເລກບັນຊີ:</dt><dd className="font-mono font-black text-slate-900">{payout.organizer.accountNumber || "—"}</dd></div>
-                  </dl>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <button type="button" onClick={() => { uploadTarget.current = payout.eventId; fileInput.current?.click(); }} disabled={busyKey === `bill:${payout.eventId}`} className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-orange-600 disabled:opacity-50"><UploadCloud className="h-4 w-4" /> {busyKey === `bill:${payout.eventId}` ? "Uploading..." : "Upload bill image"}</button>
-                    {payout.hasBill && <button type="button" onClick={() => void viewBill(payout.eventId)} disabled={busyKey === `view:${payout.eventId}`} className="text-[11px] font-black uppercase tracking-wide text-slate-500 underline disabled:opacity-50">ເບິ່ງບິນ</button>}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </section>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </div>
   );
 }

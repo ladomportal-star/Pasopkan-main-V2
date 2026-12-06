@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Download, RefreshCw, Search } from "lucide-react";
+import { Activity, Banknote, CalendarDays, Download, FileText, RefreshCw, Users } from "lucide-react";
+import { Alert, Button, Card, EmptyState, SearchInput, Segmented, Skeleton, Toolbar } from "./admin/AdminUI";
 import { api } from "../lib/api";
 
 export type AdminAuditLogItem = {
@@ -252,6 +253,7 @@ export default function AdminActivityLog({
   const [loading, setLoading] = useState(!initialLogs);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [kind, setKind] = useState<Kind>("all");
 
   const authOptions = useMemo(() => ({ token, throwOnError: true as const }), [token]);
 
@@ -339,114 +341,86 @@ export default function AdminActivityLog({
     URL.revokeObjectURL(link.href);
   }
 
+  const shownRows = rows.filter((row) => kind === "all" || kindOf(row.raw.entityType) === kind);
+
   return (
-    <section className="min-h-[420px] rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <h2 className="text-xl font-black text-slate-950">Activity Log</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-600 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> ຣີເຟຣຊ
-          </button>
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white"
-          >
-            <Download className="h-4 w-4" /> ສົ່ງອອກ CSV
-          </button>
-          <label className="relative min-w-52">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-orange-500" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="ຄົ້ນຫາ..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-300"
+    <div className="space-y-4">
+      {error && <Alert tone="error" onDismiss={() => setError("")}>{error}</Alert>}
+      <Card padded={false}>
+        <div className="border-b border-slate-100 p-3 sm:p-4">
+          <Toolbar>
+            <SearchInput value={search} onChange={setSearch} placeholder="ຄົ້ນຫາການກະທຳ, ລາຍລະອຽດ ຫຼື ຜູ້ດຳເນີນການ" className="sm:flex-1" />
+            <Segmented
+              label="ປະເພດ"
+              value={kind}
+              onChange={(value) => setKind(value as Kind)}
+              options={[
+                { value: "all", label: "ທັງໝົດ" },
+                { value: "events", label: "ກິດຈະກຳ" },
+                { value: "money", label: "ການເງິນ" },
+                { value: "people", label: "ຜູ້ໃຊ້" },
+                { value: "content", label: "ເນື້ອຫາ" },
+              ]}
             />
-          </label>
+            <div className="flex gap-2">
+              <Button onClick={() => void load()} disabled={loading} icon={<RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />}>
+                ໂຫຼດໃໝ່
+              </Button>
+              <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>CSV</Button>
+            </div>
+          </Toolbar>
         </div>
-      </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
-        >
-          {error}
-        </p>
-      )}
-
-      <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                <th className="px-5 py-3.5">ACTION</th>
-                <th className="px-5 py-3.5">DETAILS</th>
-                <th className="px-5 py-3.5">ADMIN/SYSTEM</th>
-                <th className="px-5 py-3.5 text-right">TIMESTAMP</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading && logs.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-5 py-10 text-center text-sm font-semibold text-slate-400"
-                  >
-                    ກຳລັງໂຫຼດ Activity Log...
-                  </td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-5 py-10 text-center text-sm font-semibold text-slate-400"
-                  >
-                    ຍັງບໍ່ມີ Activity Log.
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/60">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-orange-50 text-orange-600">
-                          <Activity className="h-4 w-4" />
-                        </span>
-                        <span className="font-black text-slate-950">{row.actionLabel}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 font-semibold text-slate-600">{row.details}</td>
-                    <td className="px-5 py-4 text-xs font-bold text-slate-500">
-                      {row.actorName}
-                    </td>
-                    <td className="px-5 py-4 text-right text-xs font-bold uppercase tracking-wide text-slate-400">
-                      {row.timestamp}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        {loading && logs.length === 0 ? (
+          <div className="space-y-2 p-4">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
+        ) : shownRows.length === 0 ? (
+          <EmptyState icon={<Activity />} title="ບໍ່ມີລາຍການ" description={search || kind !== "all" ? "ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ປະເພດ." : undefined} />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {shownRows.map((row) => {
+              const Icon = KIND_ICON[kindOf(row.raw.entityType)];
+              return (
+                <li key={row.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
+                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-slate-900">
+                      <span className="font-medium">{row.actionLabel}</span>
+                      {row.details && <span className="text-slate-600"> · {row.details}</span>}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">{row.actorName}</p>
+                  </div>
+                  <time dateTime={row.raw.createdAt} className="shrink-0 whitespace-nowrap pt-0.5 text-xs tabular-nums text-slate-500">
+                    {row.timestamp}
+                  </time>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         {nextCursor && (
-          <div className="flex justify-center border-t border-slate-100 p-4">
-            <button
-              type="button"
-              onClick={() => void load(nextCursor)}
-              disabled={loading}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:border-orange-200 hover:text-adv-orange disabled:opacity-50"
-            >
-              {loading ? "ກຳລັງໂຫຼດ..." : "ໂຫຼດເພີ່ມ"}
-            </button>
+          <div className="flex justify-center border-t border-slate-100 p-3">
+            <Button onClick={() => void load(nextCursor)} disabled={loading}>
+              {loading ? "ກຳລັງໂຫຼດ…" : "ໂຫຼດເພີ່ມ"}
+            </Button>
           </div>
         )}
-      </div>
-    </section>
+      </Card>
+    </div>
   );
 }
+
+type Kind = "all" | "events" | "money" | "people" | "content";
+function kindOf(entityType: string): Exclude<Kind, "all"> {
+  if (entityType === "Event" || entityType === "EventStaff") return "events";
+  if (entityType === "Refund" || entityType === "Order" || entityType === "Payment" || entityType === "EventPayout") return "money";
+  if (entityType === "User" || entityType === "Organizer" || entityType === "OrganizerApplication") return "people";
+  return "content";
+}
+const KIND_ICON: Record<Exclude<Kind, "all">, typeof Activity> = {
+  events: CalendarDays,
+  money: Banknote,
+  people: Users,
+  content: FileText,
+};

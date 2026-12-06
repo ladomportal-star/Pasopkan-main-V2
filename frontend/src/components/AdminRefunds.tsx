@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, CircleCheck, Clock, Copy, DollarSign, Download, Eye, Plus, RotateCcw, X } from "lucide-react";
 import {
-  AlertCircle,
-  Check,
-  CircleCheck,
-  Clock,
-  Copy,
-  CreditCard,
-  DollarSign,
-  Download,
-  Eye,
-  Plus,
-  RotateCcw,
-  Search,
-  Ticket,
-  X,
-} from "lucide-react";
+  Alert,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  IconButton,
+  inputClass,
+  Modal,
+  SearchInput,
+  Segmented,
+  Skeleton,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  table,
+  textareaClass,
+  Toolbar,
+} from "./admin/AdminUI";
 import { api } from "../lib/api";
 
 export type AdminRefundItem = {
@@ -383,611 +387,372 @@ export default function AdminRefunds({
   const allVisibleSelected =
     visible.length > 0 && visible.every((item) => selectedIds.includes(item.id));
 
+  const selectedPendingCount = refunds.filter(
+    (r) => selectedIds.includes(r.id) && r.status === "pending_approval",
+  ).length;
+
   return (
-    <section className="min-h-[420px] rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <h2 className="text-xl font-black text-slate-950">ຈັດການການຄືນເງິນ</h2>
-        <label className="relative min-w-60">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-orange-500" />
-          <input
-            value={topSearch}
-            onChange={(event) => setTopSearch(event.target.value)}
-            placeholder="ຄົ້ນຫາ..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-300"
-          />
-        </label>
-      </div>
+    <div className="space-y-4">
+      {error && <Alert tone="error" onDismiss={() => setError("")}>{error}</Alert>}
+      {message && !error && <Alert tone="success" onDismiss={() => setMessage("")}>{message}</Alert>}
 
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
-        >
-          {error}
-        </p>
-      )}
-      {message && !error && (
-        <p
-          role="status"
-          className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700"
-        >
-          {message}
-        </p>
-      )}
+      <StatGrid>
+        <StatCard
+          label="ລໍຖ້າອະນຸມັດ"
+          value={counts.pending}
+          hint={counts.pending ? "ຕ້ອງກວດສອບ" : "ບໍ່ມີລາຍການຄ້າງ"}
+          icon={<Clock />}
+          tone={counts.pending ? "warning" : "neutral"}
+          onClick={() => setFilter("pending")}
+        />
+        <StatCard label="ອະນຸມັດ / ຄືນແລ້ວ" value={counts.approved} icon={<CircleCheck />} tone="success" onClick={() => setFilter("approved")} />
+        <StatCard label="ປະຕິເສດ / ລົ້ມເຫຼວ" value={counts.rejected} icon={<X />} onClick={() => setFilter("rejected")} />
+        <StatCard label="ຍອດຄືນເງິນທີ່ອະນຸມັດ" value={kip(counts.approvedKip)} icon={<DollarSign />} />
+      </StatGrid>
 
-      {/* 4 Summary Cards */}
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold text-slate-500">ຄຳຮ້ອງຂໍທັງໝົດ</p>
-              <p className="mt-4 text-2xl font-black text-slate-950">{counts.total}</p>
-              <p className="mt-1 text-xs text-slate-400">ລວມທຸກສະຖານະ</p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-50 text-orange-600">
-              <RotateCcw className="h-5 w-5" />
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/20 p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold text-amber-700">ລໍຖ້າການອະນຸມັດ</p>
-              <p className="mt-4 text-2xl font-black text-amber-600">{counts.pending}</p>
-              <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
-                <AlertCircle className="h-3.5 w-3.5" /> ຕ້ອງການກວດສອບ
-              </p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-600">
-              <Clock className="h-5 w-5" />
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/20 p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold text-emerald-700">ຄືນເງິນສຳເລັດ</p>
-              <p className="mt-4 text-2xl font-black text-emerald-600">{counts.approved}</p>
-              <p className="mt-1 text-xs font-semibold text-emerald-600">ໂອນເງິນສຳເລັດ</p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-              <CircleCheck className="h-5 w-5" />
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold text-slate-500">ຍອດເງິນຄືນທັງໝົດ</p>
-              <p className="mt-4 text-2xl font-black text-slate-950">{kip(counts.approvedKip)}</p>
-              <p className="mt-1 text-xs text-slate-400">ຄິດໄລ່ຈາກທີ່ອະນຸມັດແລ້ວ</p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-600">
-              <DollarSign className="h-5 w-5" />
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter & Action Bar */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: "all", label: "ທັງໝົດ", count: counts.total },
-              { id: "pending", label: "ລໍຖ້າກວດສອບ", count: counts.pending },
-              { id: "approved", label: "ອະນຸມັດແລ້ວ", count: counts.approved },
-              { id: "rejected", label: "ປະຕິເສດ", count: counts.rejected },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-black transition ${
-                  active
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-56">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
+      <Card padded={false}>
+        <div className="border-b border-slate-100 p-3 sm:p-4">
+          <Toolbar>
+            <SearchInput
               value={tableSearch}
-              onChange={(event) => setTableSearch(event.target.value)}
-              placeholder="ຄົ້ນຫາຊື່, ລະຫັດປີ້, ເຫດຜົນ..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-xs font-semibold outline-none focus:border-orange-300"
+              onChange={setTableSearch}
+              placeholder="ຄົ້ນຫາຊື່, ລະຫັດປີ້, ກິດຈະກຳ, ເຫດຜົນ"
+              className="sm:flex-1"
             />
-          </label>
-
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
-          >
-            <Download className="h-3.5 w-3.5" /> CSV
-          </button>
-
-          <button
-            type="button"
-            disabled={pendingTargets.length === 0 || Boolean(busyKey)}
-            onClick={() => void handleBatchAction("approve")}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm disabled:opacity-50"
-          >
-            <CircleCheck className="h-3.5 w-3.5" /> ຄືນເງິນທັງໝົດ ({pendingTargets.length})
-          </button>
-
-          <button
-            type="button"
-            disabled={pendingTargets.length === 0 || Boolean(busyKey)}
-            onClick={() => void handleBatchAction("reject")}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-black text-red-600 disabled:opacity-50"
-          >
-            <X className="h-3.5 w-3.5" /> ປະຕິເສດທັງໝົດ ({pendingTargets.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-adv-orange px-3.5 py-2 text-xs font-black text-white shadow-sm"
-          >
-            <Plus className="h-3.5 w-3.5" /> ອອກຄືນເງິນໃໝ່
-          </button>
+            <Segmented
+              label="ສະຖານະ"
+              value={filter}
+              onChange={(value) => setFilter(value as FilterTab)}
+              options={[
+                { value: "all", label: "ທັງໝົດ", count: counts.total },
+                { value: "pending", label: "ລໍຖ້າ", count: counts.pending },
+                { value: "approved", label: "ອະນຸມັດ", count: counts.approved },
+                { value: "rejected", label: "ປະຕິເສດ", count: counts.rejected },
+              ]}
+            />
+            <div className="flex gap-2">
+              <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>CSV</Button>
+              <Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="h-4 w-4" />}>
+                ສ້າງການຄືນເງິນ
+              </Button>
+            </div>
+          </Toolbar>
         </div>
-      </div>
 
-      {/* Table */}
-      <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-bold text-slate-500">
-                <th className="w-10 px-4 py-3.5">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all refunds"
-                    checked={allVisibleSelected}
-                    onChange={(event) => {
-                      if (event.target.checked) {
-                        setSelectedIds(visible.map((item) => item.id));
-                      } else {
-                        setSelectedIds([]);
-                      }
-                    }}
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                </th>
-                <th className="px-4 py-3.5">ລະຫັດ / ວັນທີ</th>
-                <th className="px-4 py-3.5">ຜູ້ຊື້ປີ້</th>
-                <th className="px-4 py-3.5">ກິດຈະກຳ & ປີ້</th>
-                <th className="px-4 py-3.5">ຍອດເງິນຄືນ</th>
-                <th className="px-4 py-3.5">ສະຖານະ</th>
-                <th className="px-4 py-3.5 text-right">ການຈັດການ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading && refunds.length === 0 ? (
+        {pendingTargets.length > 0 && (
+          <div className="flex flex-col gap-2 border-b border-slate-100 bg-amber-50/50 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-amber-900">
+              {selectedPendingCount > 0
+                ? `ເລືອກ ${selectedPendingCount} ລາຍການທີ່ລໍຖ້າອະນຸມັດ`
+                : `${pendingTargets.length} ລາຍການລໍຖ້າອະນຸມັດ`}
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleBatchAction("reject")} icon={<X className="h-3.5 w-3.5" />}>
+                {selectedPendingCount > 0 ? "ປະຕິເສດທີ່ເລືອກ" : "ປະຕິເສດທັງໝົດ"}
+              </Button>
+              <Button size="sm" variant="primary" disabled={Boolean(busyKey)} onClick={() => void handleBatchAction("approve")} icon={<Check className="h-3.5 w-3.5" />}>
+                {selectedPendingCount > 0 ? "ອະນຸມັດທີ່ເລືອກ" : "ອະນຸມັດທັງໝົດ"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {loading && refunds.length === 0 ? (
+          <div className="space-y-2 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<RotateCcw />} title="ບໍ່ມີລາຍການຄືນເງິນ" description={filter === "all" ? undefined : "ລອງເລືອກສະຖານະອື່ນ."} />
+        ) : (
+          <>
+          <ul className="divide-y divide-slate-100 md:hidden">
+            {visible.map((refund) => {
+              const pending = refund.status === "pending_approval";
+              return (
+                <li key={refund.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-slate-900">{refund.payment.order.eventTitle}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {buyerDisplayName(refund)} · {refundCode(refund)}
+                      </p>
+                    </div>
+                    <p className="shrink-0 font-medium tabular-nums text-slate-900">{kip(refund.amountKip)}</p>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-500">“{refund.reason}”</p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <StatusBadge status={refund.status} />
+                    <div className="flex items-center gap-1">
+                      {pending && (
+                        <>
+                          <Button size="sm" variant="ghost" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "reject")}>
+                            ປະຕິເສດ
+                          </Button>
+                          <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "approve")}>
+                            ອະນຸມັດ
+                          </Button>
+                        </>
+                      )}
+                      <IconButton label="ເບິ່ງລາຍລະອຽດ" onClick={() => setViewing(refund)}>
+                        <Eye className="h-4 w-4" />
+                      </IconButton>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className={`hidden md:block ${table.wrap}`}>
+            <table className={`${table.table} min-w-[860px]`}>
+              <thead className={table.thead}>
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-sm font-semibold text-slate-400">
-                    ກຳລັງໂຫຼດຂໍ້ມູນການຄືນເງິນ...
-                  </td>
+                  <th className={`${table.th} w-10`}>
+                    <input
+                      type="checkbox"
+                      aria-label="ເລືອກທັງໝົດ"
+                      checked={allVisibleSelected}
+                      onChange={(event) => setSelectedIds(event.target.checked ? visible.map((item) => item.id) : [])}
+                      className="h-4 w-4 rounded border-slate-300 accent-orange-600"
+                    />
+                  </th>
+                  <th className={table.th}>ຄຳຂໍ</th>
+                  <th className={table.th}>ຜູ້ຊື້</th>
+                  <th className={table.th}>ກິດຈະກຳ</th>
+                  <th className={`${table.th} text-right`}>ຍອດເງິນ</th>
+                  <th className={table.th}>ສະຖານະ</th>
+                  <th className={`${table.th} w-44`}><span className="sr-only">ຈັດການ</span></th>
                 </tr>
-              ) : visible.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-sm font-semibold text-slate-400">
-                    ບໍ່ພົບລາຍການຄືນເງິນໃນສະຖານະນີ້.
-                  </td>
-                </tr>
-              ) : (
-                visible.map((refund) => {
+              </thead>
+              <tbody className={table.tbody}>
+                {visible.map((refund) => {
                   const code = refundCode(refund);
                   const tier = tierSummary(refund);
-                  const buyerName = buyerDisplayName(refund);
-                  const buyerEmail =
-                    refund.payment.order.buyerEmail || refund.payment.order.user.email;
-                  const buyerPhone =
-                    refund.payment.order.buyerPhone || refund.payment.order.user.phone;
-                  const approved = isApprovedStatus(refund.status);
-                  const rejected = isRejectedStatus(refund.status);
+                  const buyerEmail = refund.payment.order.buyerEmail || refund.payment.order.user.email;
                   const pending = refund.status === "pending_approval";
-
+                  const canExecute = refund.status === "approved" && Boolean(refund.payment.providerTransactionId);
+                  const canSync =
+                    (refund.status === "processing" || Boolean(refund.providerRefundId)) && refund.status !== "succeeded";
                   return (
-                    <tr key={refund.id} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-4 align-top">
+                    <tr key={refund.id} className={table.tr}>
+                      <td className={table.td}>
                         <input
                           type="checkbox"
-                          aria-label={`Select ${code}`}
+                          aria-label={`ເລືອກ ${code}`}
                           checked={selectedIds.includes(refund.id)}
-                          onChange={(event) => {
+                          onChange={(event) =>
                             setSelectedIds((prev) =>
-                              event.target.checked
-                                ? [...prev, refund.id]
-                                : prev.filter((id) => id !== refund.id),
-                            );
-                          }}
-                          className="mt-1 h-4 w-4 rounded border-slate-300"
+                              event.target.checked ? [...prev, refund.id] : prev.filter((id) => id !== refund.id),
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 accent-orange-600"
                         />
                       </td>
-                      <td className="px-4 py-4 align-top">
-                        <div className="flex items-center gap-1.5 font-black text-slate-900">
-                          <span>{code}</span>
+                      <td className={table.td}>
+                        <div className="flex items-center gap-1 font-medium text-slate-900">
+                          {code}
                           <button
                             type="button"
-                            title="Copy code"
+                            title="ສຳເນົາລະຫັດ"
+                            aria-label="ສຳເນົາລະຫັດ"
                             onClick={() => void navigator.clipboard?.writeText(code)}
                             className="text-slate-300 hover:text-slate-600"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-400">
-                          {formatDateTime(refund.createdAt)}
-                        </p>
-                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                          <Ticket className="h-3 w-3" /> {tier.ticketCode.slice(0, 16)}
-                        </p>
+                        <p className="text-xs text-slate-500">{formatDateTime(refund.createdAt)}</p>
                       </td>
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-black text-slate-900">{buyerName}</p>
-                        <p className="mt-0.5 text-xs text-slate-400">{buyerEmail}</p>
-                        {buyerPhone && (
-                          <p className="mt-0.5 text-xs text-slate-400">{buyerPhone}</p>
-                        )}
-                        <span className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                          <CreditCard className="h-3 w-3 text-slate-400" />
-                          {refund.payment.provider || "Bank Transfer"}
-                        </span>
+                      <td className={table.td}>
+                        <p className="font-medium text-slate-900">{buyerDisplayName(refund)}</p>
+                        <p className="max-w-[200px] truncate text-xs text-slate-500">{buyerEmail}</p>
                       </td>
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-black text-slate-900">
-                          {refund.payment.order.eventTitle}
-                        </p>
-                        <p className="mt-0.5 text-xs font-extrabold text-orange-600">
-                          {tier.label}
-                        </p>
-                        <p className="mt-1 text-xs italic text-slate-400">
-                          "{refund.reason}"
+                      <td className={table.td}>
+                        <p className="max-w-[260px] truncate font-medium text-slate-900">{refund.payment.order.eventTitle}</p>
+                        <p className="max-w-[260px] truncate text-xs text-slate-500" title={refund.reason}>
+                          {tier.label} · “{refund.reason}”
                         </p>
                       </td>
-                      <td className="px-4 py-4 align-top">
-                        <p className="font-black text-slate-950">{kip(refund.amountKip)}</p>
-                        <p className="mt-0.5 text-xs text-slate-400">{tier.count} ປີ້</p>
+                      <td className={`${table.td} whitespace-nowrap text-right`}>
+                        <p className="font-medium tabular-nums text-slate-900">{kip(refund.amountKip)}</p>
+                        <p className="text-xs text-slate-500">{tier.count} ປີ້</p>
                       </td>
-                      <td className="px-4 py-4 align-top">
-                        {refund.status === "succeeded" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-600">
-                            <CircleCheck className="h-3.5 w-3.5" /> ຄືນເງິນແລ້ວ
-                          </span>
-                        ) : refund.status === "processing" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-black text-blue-600">
-                            <RotateCcw className="h-3.5 w-3.5 animate-spin" /> ກຳລັງໂອນຄືນ PhaJay
-                          </span>
-                        ) : approved ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-600">
-                            <CircleCheck className="h-3.5 w-3.5" /> ອະນຸມັດແລ້ວ
-                          </span>
-                        ) : rejected ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-black text-red-600">
-                            <X className="h-3.5 w-3.5" /> {refund.status === "failed" ? "ໂອນຄືນລົ້ມເຫຼວ" : "ປະຕິເສດ"}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-black text-amber-700">
-                            <Clock className="h-3.5 w-3.5" /> ລໍຖ້າກວດສອບ
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-4 align-top text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                      <td className={table.td}><StatusBadge status={refund.status} /></td>
+                      <td className={table.td}>
+                        <div className="flex items-center justify-end gap-1">
                           {pending && (
                             <>
-                              <button
-                                type="button"
-                                title="ອະນຸມັດຄືນເງິນ"
-                                disabled={Boolean(busyKey)}
-                                onClick={() => void handleSingleAction(refund, "approve")}
-                                className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 disabled:opacity-50"
-                              >
-                                <Check className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                title="ປະຕິເສດ"
-                                disabled={Boolean(busyKey)}
-                                onClick={() => void handleSingleAction(refund, "reject")}
-                                className="grid h-8 w-8 place-items-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50"
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
+                              <Button size="sm" variant="ghost" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "reject")}>
+                                ປະຕິເສດ
+                              </Button>
+                              <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "approve")}>
+                                ອະນຸມັດ
+                              </Button>
                             </>
                           )}
-                          {refund.status === "approved" &&
-                            Boolean(refund.payment.providerTransactionId) && (
-                              <button
-                                type="button"
-                                title="ສົ່ງຄຳສັ່ງຄືນເງິນໄປຫາ PhaJay"
-                                disabled={Boolean(busyKey)}
-                                onClick={() => void handleProviderRefundAction(refund, "execute")}
-                                className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-black text-orange-600 hover:bg-orange-100 disabled:opacity-50"
-                              >
-                                ໂອນຄືນ PhaJay
-                              </button>
-                            )}
-                          {(refund.status === "processing" ||
-                            Boolean(refund.providerRefundId)) &&
-                            refund.status !== "succeeded" && (
-                              <button
-                                type="button"
-                                title="ກວດສະຖານະການຄືນເງິນຈາກ PhaJay"
-                                disabled={Boolean(busyKey)}
-                                onClick={() => void handleProviderRefundAction(refund, "sync")}
-                                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-black text-blue-600 hover:bg-blue-100 disabled:opacity-50"
-                              >
-                                Sync PhaJay
-                              </button>
-                            )}
-                          <button
-                            type="button"
-                            title="ເບິ່ງລາຍລະອຽດ"
-                            onClick={() => setViewing(refund)}
-                            className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                          >
+                          {canExecute && (
+                            <Button size="sm" variant="primary" disabled={Boolean(busyKey)} onClick={() => void handleProviderRefundAction(refund, "execute")}>
+                              ໂອນຄືນ
+                            </Button>
+                          )}
+                          {canSync && (
+                            <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleProviderRefundAction(refund, "sync")}>
+                              ກວດສະຖານະ
+                            </Button>
+                          )}
+                          <IconButton label="ເບິ່ງລາຍລະອຽດ" onClick={() => setViewing(refund)}>
                             <Eye className="h-4 w-4" />
-                          </button>
+                          </IconButton>
                         </div>
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+          </>
+        )}
         {nextCursor && (
-          <div className="flex justify-center border-t border-slate-100 p-4">
-            <button
-              type="button"
-              onClick={() => void load(nextCursor)}
-              disabled={loading}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:border-orange-200 hover:text-adv-orange disabled:opacity-50"
-            >
-              {loading ? "ກຳລັງໂຫຼດ..." : "ໂຫຼດເພີ່ມ"}
-            </button>
+          <div className="flex justify-center border-t border-slate-100 p-3">
+            <Button onClick={() => void load(nextCursor)} disabled={loading}>
+              {loading ? "ກຳລັງໂຫຼດ…" : "ໂຫຼດເພີ່ມ"}
+            </Button>
           </div>
         )}
-      </div>
+      </Card>
 
-      {/* View Refund Details Modal */}
       {viewing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <div>
-                <h3 className="text-lg font-black text-slate-950">
-                  ລາຍລະອຽດການຄືນເງິນ · {refundCode(viewing)}
-                </h3>
-                <p className="text-xs text-slate-500">{formatDateTime(viewing.createdAt)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewing(null)}
-                className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-3 p-6 text-sm">
-              <div className="grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4">
-                <div>
-                  <p className="text-xs font-bold text-slate-400">ຜູ້ຊື້ປີ້</p>
-                  <p className="mt-1 font-black text-slate-900">{buyerDisplayName(viewing)}</p>
-                  <p className="text-xs text-slate-500">
-                    {viewing.payment.order.buyerEmail || viewing.payment.order.user.email}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-400">ຍອດເງິນຄືນ</p>
-                  <p className="mt-1 text-lg font-black text-emerald-600">
-                    {kip(viewing.amountKip)}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Provider: {viewing.payment.provider}
-                  </p>
-                </div>
-              </div>
-              <div className="rounded-2xl border border-slate-200 p-4">
-                <p className="text-xs font-bold text-slate-400">ກິດຈະກຳ & ລະຫັດສັ່ງຊື້</p>
-                <p className="mt-1 font-black text-slate-900">
-                  {viewing.payment.order.eventTitle}
-                </p>
-                <p className="mt-0.5 text-xs font-bold text-orange-600">
-                  {tierSummary(viewing).label}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Order: {viewing.payment.order.orderNumber}
-                </p>
-                {viewing.payment.providerTransactionId && (
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Transaction ID: {viewing.payment.providerTransactionId}
-                  </p>
-                )}
-                {viewing.providerRefundId && (
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    PhaJay Refund ID: {viewing.providerRefundId}
-                  </p>
-                )}
-                <p className="mt-2 text-xs italic text-slate-600">
-                  ເຫດຜົນ: "{viewing.reason}"
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-6 py-4">
-              {viewing.status === "approved" &&
-                Boolean(viewing.payment.providerTransactionId) && (
-                  <button
-                    type="button"
-                    disabled={Boolean(busyKey)}
-                    onClick={() => {
-                      const target = viewing;
-                      setViewing(null);
-                      void handleProviderRefundAction(target, "execute");
-                    }}
-                    className="rounded-xl bg-adv-orange px-4 py-2 text-xs font-black text-white"
-                  >
-                    ສົ່ງຄືນເງິນຜ່ານ PhaJay
-                  </button>
-                )}
-              {(viewing.status === "processing" ||
-                Boolean(viewing.providerRefundId)) &&
-                viewing.status !== "succeeded" && (
-                  <button
-                    type="button"
-                    disabled={Boolean(busyKey)}
-                    onClick={() => {
-                      const target = viewing;
-                      setViewing(null);
-                      void handleProviderRefundAction(target, "sync");
-                    }}
-                    className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-black text-white"
-                  >
-                    ກວດສະຖານະຈາກ PhaJay
-                  </button>
-                )}
+        <Modal
+          title={`ຄຳຂໍຄືນເງິນ ${refundCode(viewing)}`}
+          subtitle={formatDateTime(viewing.createdAt)}
+          icon={<RotateCcw />}
+          size="lg"
+          onClose={() => setViewing(null)}
+          footer={
+            <>
+              <Button onClick={() => setViewing(null)}>ປິດ</Button>
               {viewing.status === "pending_approval" && (
                 <>
-                  <button
-                    type="button"
+                  <Button
                     disabled={Boolean(busyKey)}
                     onClick={() => {
                       const target = viewing;
                       setViewing(null);
                       void handleSingleAction(target, "reject");
                     }}
-                    className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-black text-red-600"
                   >
                     ປະຕິເສດ
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="primary"
                     disabled={Boolean(busyKey)}
                     onClick={() => {
                       const target = viewing;
                       setViewing(null);
                       void handleSingleAction(target, "approve");
                     }}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white"
                   >
-                    ອະນຸມັດຄືນເງິນ
-                  </button>
+                    ອະນຸມັດການຄືນເງິນ
+                  </Button>
                 </>
               )}
-              <button
-                type="button"
-                onClick={() => setViewing(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-black text-slate-600"
-              >
-                ປິດ
-              </button>
+              {viewing.status === "approved" && Boolean(viewing.payment.providerTransactionId) && (
+                <Button
+                  variant="primary"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => {
+                    const target = viewing;
+                    setViewing(null);
+                    void handleProviderRefundAction(target, "execute");
+                  }}
+                >
+                  ໂອນຄືນຜ່ານ PhaJay
+                </Button>
+              )}
+              {(viewing.status === "processing" || Boolean(viewing.providerRefundId)) && viewing.status !== "succeeded" && (
+                <Button
+                  disabled={Boolean(busyKey)}
+                  onClick={() => {
+                    const target = viewing;
+                    setViewing(null);
+                    void handleProviderRefundAction(target, "sync");
+                  }}
+                >
+                  ກວດສະຖານະຈາກ PhaJay
+                </Button>
+              )}
+            </>
+          }
+        >
+          <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-slate-500">ສະຖານະ</dt>
+              <dd className="mt-1"><StatusBadge status={viewing.status} /></dd>
             </div>
-          </div>
-        </div>
+            <div>
+              <dt className="text-xs text-slate-500">ຍອດຄືນ</dt>
+              <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{kip(viewing.amountKip)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">ຜູ້ຊື້</dt>
+              <dd className="mt-0.5 font-medium text-slate-900">{buyerDisplayName(viewing)}</dd>
+              <dd className="text-slate-500">{viewing.payment.order.buyerEmail || viewing.payment.order.user.email}</dd>
+              {(viewing.payment.order.buyerPhone || viewing.payment.order.user.phone) && (
+                <dd className="text-slate-500">{viewing.payment.order.buyerPhone || viewing.payment.order.user.phone}</dd>
+              )}
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">ກິດຈະກຳ</dt>
+              <dd className="mt-0.5 font-medium text-slate-900">{viewing.payment.order.eventTitle}</dd>
+              <dd className="text-slate-500">{tierSummary(viewing).label}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-slate-500">ເຫດຜົນ</dt>
+              <dd className="mt-0.5 text-slate-700">{viewing.reason}</dd>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3 font-mono text-xs text-slate-600 sm:col-span-2">
+              <p>Order: {viewing.payment.order.orderNumber}</p>
+              <p>Provider: {viewing.payment.provider}</p>
+              {viewing.payment.providerTransactionId && <p>Transaction: {viewing.payment.providerTransactionId}</p>}
+              {viewing.providerRefundId && <p>PhaJay refund: {viewing.providerRefundId}</p>}
+            </div>
+          </dl>
+        </Modal>
       )}
 
-      {/* Create New Refund Modal */}
       {creating && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-        >
-          <form
-            onSubmit={(event) => void handleCreateRefund(event)}
-            className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <div>
-                <h3 className="text-lg font-black text-slate-950">ອອກຄືນເງິນໃໝ່</h3>
-                <p className="text-xs text-slate-500">ສ້າງຄຳຮ້ອງຂໍຄືນເງິນໃນລະບົບ Backend</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-4 p-6">
-              <label className="block">
-                <span className="text-xs font-bold text-slate-700">
-                  ລະຫັດສັ່ງຊື້ (Order Number) ຫຼື ລະຫັດປີ້ (Ticket Code) *
-                </span>
+        <Modal title="ສ້າງການຄືນເງິນ" subtitle="ສ້າງຄຳຂໍທີ່ຕ້ອງອະນຸມັດອີກຄັ້ງ" icon={<Plus />} onClose={() => setCreating(false)}>
+          <form onSubmit={(event) => void handleCreateRefund(event)}>
+            <div className="space-y-4 p-5">
+              <Field label="ລະຫັດຄຳສັ່ງຊື້ ຫຼື ລະຫັດປີ້">
                 <input
                   required
                   value={newReference}
                   onChange={(event) => setNewReference(event.target.value)}
-                  placeholder="ເຊັ່ນ PSK-..."
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-400"
+                  placeholder="ເຊັ່ນ ORD-… ຫຼື PSK-…"
+                  className={inputClass}
                 />
-              </label>
-              {/* PhaJay refunds whole transactions only, so there is no amount field. */}
-              <p className="rounded-xl bg-orange-50 px-3.5 py-2.5 text-xs font-semibold text-orange-700">
-                ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ (PhaJay ບໍ່ຮອງຮັບການຄືນເງິນບາງສ່ວນ)
-              </p>
-              <label className="block">
-                <span className="text-xs font-bold text-slate-700">ເຫດຜົນການຄືນເງິນ *</span>
+              </Field>
+              <Field label="ເຫດຜົນ">
                 <textarea
                   required
                   rows={3}
                   value={newReason}
                   onChange={(event) => setNewReason(event.target.value)}
-                  placeholder="ລະບຸເຫດຜົນການຄືນເງິນ..."
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-400"
+                  placeholder="ເປັນຫຍັງຈຶ່ງຄືນເງິນ"
+                  className={textareaClass}
                 />
-              </label>
+              </Field>
+              {/* PhaJay refunds whole transactions only, so there is no amount field. */}
+              <Alert tone="info">ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ. PhaJay ບໍ່ຮອງຮັບການຄືນເງິນບາງສ່ວນ.</Alert>
             </div>
-            <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-black text-slate-600"
-              >
-                ຍົກເລີກ
-              </button>
-              <button
-                type="submit"
-                disabled={busyKey === "create"}
-                className="rounded-xl bg-adv-orange px-4 py-2 text-xs font-black text-white disabled:opacity-50"
-              >
-                {busyKey === "create" ? "ກຳລັງບັນທຶກ..." : "ສ້າງລາຍການຄືນເງິນ"}
-              </button>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setCreating(false)}>ຍົກເລີກ</Button>
+              <Button type="submit" variant="primary" disabled={busyKey === "create"}>
+                {busyKey === "create" ? "ກຳລັງບັນທຶກ…" : "ສ້າງ"}
+              </Button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
-    </section>
+    </div>
   );
 }
