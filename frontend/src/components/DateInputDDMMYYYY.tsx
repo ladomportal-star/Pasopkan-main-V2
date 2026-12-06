@@ -456,7 +456,7 @@ export function DateInputDDMMYYYY({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: 15 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
-                  className="w-full max-w-[340px] max-h-[90vh] bg-white border border-gray-150 rounded-2xl shadow-2xl overflow-hidden drop-shadow-2xl flex flex-col pointer-events-auto"
+                  className="w-full max-w-[340px] max-h-[90vh] bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden drop-shadow-2xl flex flex-col pointer-events-auto"
                 >
                   {/* Header Overview Banner */}
                   <div className="bg-gradient-to-r from-orange-500 via-orange-600 to-adv-orange text-white px-4 py-3.5 shadow-sm shrink-0">
@@ -709,7 +709,7 @@ export function DateInputDDMMYYYY({
                   width: '320px',
                   zIndex: 99999,
                 }}
-                className="bg-white border border-gray-150 rounded-2xl shadow-2xl overflow-hidden drop-shadow-2xl flex flex-col pointer-events-auto"
+                className="bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden drop-shadow-2xl flex flex-col pointer-events-auto"
               >
                 {/* Header Overview Banner */}
                 <div className="bg-gradient-to-r from-orange-500 via-orange-600 to-adv-orange text-white px-4 py-3.5 shadow-sm shrink-0">

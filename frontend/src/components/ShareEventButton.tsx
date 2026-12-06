@@ -153,7 +153,7 @@ export default function ShareEventButton({
             exit={{ opacity: 0, scale: 0.9, y: 5 }}
             transition={{ duration: 0.15 }}
             onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
-            className="absolute top-full right-0 mt-2 z-50 w-52 p-2.5 bg-white rounded-2xl shadow-xl border border-gray-150 text-left text-adv-slate overflow-hidden"
+            className="absolute top-full right-0 mt-2 z-50 w-52 p-2.5 bg-white rounded-2xl shadow-xl border border-gray-200 text-left text-adv-slate overflow-hidden"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 px-1">

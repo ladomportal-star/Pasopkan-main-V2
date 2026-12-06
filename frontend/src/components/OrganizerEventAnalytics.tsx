@@ -386,7 +386,7 @@ export const OrganizerEventAnalytics: React.FC<
       </AnimatePresence>
 
       {/* Top Filter & Selector Bar */}
-      <div className="bg-white border border-gray-150 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -465,7 +465,7 @@ export const OrganizerEventAnalytics: React.FC<
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.2 }}
-          className="bg-white border border-gray-150 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
+          className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
@@ -494,7 +494,7 @@ export const OrganizerEventAnalytics: React.FC<
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.3 }}
-          className="bg-white border border-gray-150 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
+          className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
@@ -533,7 +533,7 @@ export const OrganizerEventAnalytics: React.FC<
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.4 }}
-          className="bg-white border border-gray-150 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
+          className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
@@ -571,7 +571,7 @@ export const OrganizerEventAnalytics: React.FC<
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.5, delay: 0.6 }}
-          className="lg:col-span-8 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
+          className="lg:col-span-8 bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4 mb-4">
             <div>
@@ -865,7 +865,7 @@ export const OrganizerEventAnalytics: React.FC<
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.5, delay: 0.7 }}
-          className="lg:col-span-4 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
+          className="lg:col-span-4 bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
         >
           <div>
             <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-3">
@@ -952,7 +952,7 @@ export const OrganizerEventAnalytics: React.FC<
                       <span className="font-black text-adv-slate">
                         {tier.value.toLocaleString()}
                       </span>
-                      <span className="text-[10px] font-bold text-gray-400 bg-white px-1.5 py-0.5 rounded border border-gray-150">
+                      <span className="text-[10px] font-bold text-gray-400 bg-white px-1.5 py-0.5 rounded border border-gray-200">
                         {pct}%
                       </span>
                     </div>
@@ -972,7 +972,7 @@ export const OrganizerEventAnalytics: React.FC<
         className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6"
       >
         {/* Age Demographics (8 cols) */}
-        <div className="lg:col-span-8 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-8 bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
             <div>
               <h4 className="text-sm font-black text-adv-slate flex items-center gap-2">
@@ -1042,7 +1042,7 @@ export const OrganizerEventAnalytics: React.FC<
         </div>
 
         {/* Gender Distribution (4 cols) */}
-        <div className="lg:col-span-4 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
             <div>
               <h4 className="text-sm font-black text-adv-slate flex items-center gap-2">

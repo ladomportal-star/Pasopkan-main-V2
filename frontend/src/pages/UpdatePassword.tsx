@@ -169,7 +169,7 @@ export default function UpdatePassword() {
               </div>
 
               {/* Backup Codes */}
-              <div className="p-6 bg-gray-50 border border-gray-150 rounded-3xl space-y-4">
+              <div className="p-6 bg-gray-50 border border-gray-200 rounded-3xl space-y-4">
                 <div>
                   <h4 className="text-sm font-extrabold text-adv-slate">
                     {t.backupCodes}

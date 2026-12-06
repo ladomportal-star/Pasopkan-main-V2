@@ -28,7 +28,7 @@ import LandscapeEventCard from '../components/LandscapeEventCard';
 import HomeBlogSection from '../components/HomeBlogSection';
 import { listAllPublicEvents } from '../lib/publicEvents';
 import { fromBackendEvent } from '../lib/eventPayload';
-import { getHomeHeroSettings, heroObjectPosition, type HomeHeroSettings } from '../lib/siteSettings';
+import { getHomeHeroSettings, heroObjectPosition, heroSlideImage, type HomeHeroSettings } from '../lib/siteSettings';
 import SEO from '../components/SEO';
 
 const translations = {
@@ -87,28 +87,28 @@ export const getEventTicketsSold = (event: LaoEvent): number =>
 
 const LandscapeEventCardSkeleton: React.FC = () => {
   return (
-    <div className="relative flex flex-col bg-white border border-gray-150/60 rounded-2xl sm:rounded-[2rem] shadow-xs shrink-0 w-[200px] sm:w-[240px] md:w-[280px] overflow-hidden">
+    <div className="relative flex flex-col bg-white border border-gray-200/60 rounded-2xl sm:rounded-[2rem] shadow-xs shrink-0 w-[200px] sm:w-[240px] md:w-[280px] overflow-hidden">
       {/* Image header skeleton */}
       <div className="aspect-[4/5] bg-gray-100 animate-pulse" />
 
       {/* Body container */}
       <div className="p-3 sm:p-4 flex flex-col flex-1">
         {/* Location skeleton */}
-        <div className="w-1/3 h-3 bg-gray-150 rounded-md animate-pulse mb-2" />
+        <div className="w-1/3 h-3 bg-gray-200 rounded-md animate-pulse mb-2" />
 
         {/* Title skeleton */}
         <div className="space-y-1.5 mb-3 h-9 sm:h-11 md:h-12">
-          <div className="w-11/12 h-3.5 bg-gray-150 rounded-md animate-pulse" />
-          <div className="w-2/3 h-3.5 bg-gray-150 rounded-md animate-pulse" />
+          <div className="w-11/12 h-3.5 bg-gray-200 rounded-md animate-pulse" />
+          <div className="w-2/3 h-3.5 bg-gray-200 rounded-md animate-pulse" />
         </div>
 
         {/* Footer skeleton */}
-        <div className="mt-auto pt-2 sm:pt-3 border-t border-gray-150 flex items-center justify-between">
+        <div className="mt-auto pt-2 sm:pt-3 border-t border-gray-200 flex items-center justify-between">
           <div className="space-y-1">
-            <div className="w-10 h-2 bg-gray-150 rounded-md animate-pulse" />
-            <div className="w-20 h-4 bg-gray-150 rounded-md animate-pulse" />
+            <div className="w-10 h-2 bg-gray-200 rounded-md animate-pulse" />
+            <div className="w-20 h-4 bg-gray-200 rounded-md animate-pulse" />
           </div>
-          <div className="w-14 sm:w-20 h-6 sm:h-8 bg-gray-150 rounded-lg sm:rounded-xl animate-pulse" />
+          <div className="w-14 sm:w-20 h-6 sm:h-8 bg-gray-200 rounded-lg sm:rounded-xl animate-pulse" />
         </div>
       </div>
     </div>
@@ -125,7 +125,7 @@ const CategoryRowSkeleton: React.FC<{ title: string }> = ({ title }) => {
         </h3>
         {/* Actions */}
         <div className="flex items-center gap-2 sm:gap-6 shrink-0">
-          <div className="w-16 sm:w-20 h-3.5 sm:h-4 bg-gray-150 rounded-md animate-pulse" />
+          <div className="w-16 sm:w-20 h-3.5 sm:h-4 bg-gray-200 rounded-md animate-pulse" />
           <div className="flex items-center gap-2 hidden">
             {/* Nav buttons removed from skeleton header, they appear inside carousel area now */}
           </div>
@@ -371,17 +371,29 @@ export default function Home() {
   const [failedHeroImage, setFailedHeroImage] = useState<string | null>(null);
   // The homepage hero is managed in PskAdmin Site Settings. Event cover images
   // belong to event cards and must never be used as hero slides.
+  // Desktop = lg (1024px) and up, the same breakpoint as the hero focal points.
+  const [isDesktopHero, setIsDesktopHero] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktopHero(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const heroSlides = React.useMemo(
     () => (homeHeroSettings?.slides ?? [])
       .filter((slide) => typeof slide.imageUrl === 'string' && slide.imageUrl.trim().length > 0)
       .map((slide) => ({
         id: slide.id,
-        image: slide.imageUrl.trim(),
+        // Admins can set a separate phone image; phones fall back to the desktop one.
+        image: heroSlideImage(slide, isDesktopHero ? 'desktop' : 'mobile'),
         desktopPosition: heroObjectPosition(slide.desktopPosition),
         mobilePosition: heroObjectPosition(slide.mobilePosition),
         title: lang === 'lo' ? (slide.title_lo || slide.title_en || 'Pasopkan') : (slide.title_en || slide.title_lo || 'Pasopkan'),
       })),
-    [homeHeroSettings?.slides, lang],
+    [homeHeroSettings?.slides, lang, isDesktopHero],
   );
 
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
@@ -561,7 +573,7 @@ export default function Home() {
           <div className="absolute inset-0 bg-gray-100 pointer-events-none">
             <AnimatePresence mode="wait">
               {currentSlide && failedHeroImage !== currentSlide.image && <motion.img
-                key={currentSlide.id}
+                key={`${currentSlide.id}-${isDesktopHero ? 'd' : 'm'}`}
                 src={isUnsplash ? `${currentSlide.image}&w=1200` : currentSlide.image}
                 srcSet={isUnsplash ? `${currentSlide.image}&w=600 600w,
                          ${currentSlide.image}&w=1200 1200w,

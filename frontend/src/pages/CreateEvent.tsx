@@ -3488,7 +3488,7 @@ export default function CreateEvent() {
                       </div>
 
                       {/* Redesigned Image Upload Section */}
-                      <div className="bg-white rounded-2xl p-6 sm:p-7 shadow-xs border border-gray-150/80 space-y-7">
+                      <div className="bg-white rounded-2xl p-6 sm:p-7 shadow-xs border border-gray-200/80 space-y-7">
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
                           <div>
@@ -3686,7 +3686,7 @@ export default function CreateEvent() {
                         </div>
 
                         {/* 2. SLIDESHOW / GALLERY IMAGES SECTION (MAX 10) */}
-                        <div className="pt-5 border-t border-gray-150/70 space-y-4">
+                        <div className="pt-5 border-t border-gray-200/70 space-y-4">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
                               <label className="text-xs font-extrabold text-adv-slate uppercase tracking-wider flex items-center gap-2">
@@ -4312,7 +4312,7 @@ export default function CreateEvent() {
                                 <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
                               </button>
                               {showFontSizeMenu && (
-                                <div className="absolute top-full left-0 mt-1 w-24 bg-white rounded-xl shadow-xl border border-gray-150 py-1 z-50 max-h-52 overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-100">
+                                <div className="absolute top-full left-0 mt-1 w-24 bg-white rounded-xl shadow-xl border border-gray-200 py-1 z-50 max-h-52 overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-100">
                                   <div className="px-3 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider border-b border-gray-100 mb-0.5">
                                     {lang === "lo" ? "ຂະໜາດ" : "Size"}
                                   </div>
@@ -4767,7 +4767,7 @@ export default function CreateEvent() {
                             <div className="h-8 bg-[#EAE8E2] rounded-xl p-0.5 flex items-center gap-0.5 shadow-xs border border-black/5 relative">
                               {/* Link Modal Popup inside the group */}
                               {showToolbarLinkModal && (
-                                <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-150 p-2.5 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-2">
+                                <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-200 p-2.5 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-2">
                                   <input
                                     type="text"
                                     value={toolbarLinkText}
@@ -6512,7 +6512,7 @@ export default function CreateEvent() {
                               return (
                                 <div
                                   key={tier.id}
-                                  className="flex flex-col lg:flex-row items-stretch lg:items-end gap-3 p-4 bg-gray-50/90 rounded-2xl border border-gray-150 relative shadow-sm hover:z-30 focus-within:z-40"
+                                  className="flex flex-col lg:flex-row items-stretch lg:items-end gap-3 p-4 bg-gray-50/90 rounded-2xl border border-gray-200 relative shadow-sm hover:z-30 focus-within:z-40"
                                 >
                                   <div className="flex-1 min-w-[130px]">
                                     <label
@@ -7883,7 +7883,7 @@ export default function CreateEvent() {
                                 return (
                                   <div
                                     key={tier.id || idx}
-                                    className="p-4 bg-white border border-gray-150 rounded-2xl flex flex-col justify-between gap-2 shadow-sm hover:border-orange-200 transition-all"
+                                    className="p-4 bg-white border border-gray-200 rounded-2xl flex flex-col justify-between gap-2 shadow-sm hover:border-orange-200 transition-all"
                                   >
                                     <div className="flex items-start justify-between gap-2">
                                       <div>

@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, Bell, CalendarDays, Clock, Send, ShieldCheck, Upload, Users, X } from "lucide-react";
 import {
-  Activity,
-  AlertCircle,
-  Bell,
-  CalendarDays,
-  CircleCheck,
-  Search,
-  ShieldCheck,
-  Upload,
-  User,
-  Users,
-  X,
-} from "lucide-react";
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Field,
+  IconButton,
+  inputClass,
+  SearchInput,
+  Segmented,
+  Skeleton,
+  textareaClass,
+} from "./admin/AdminUI";
 import { api } from "../lib/api";
 
 export type AdminBroadcastItem = {
@@ -165,284 +168,198 @@ export default function AdminNotifications({ token }: { token: string | null }) 
     }
   }
 
+  const fmtWhen = (iso: string) =>
+    new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
   return (
-    <section className="min-h-[420px] rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <h2 className="text-xl font-black text-slate-950">ການແຈ້ງເຕືອນ</h2>
-        <label className="relative min-w-60">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-orange-500" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="ຄົ້ນຫາ..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-300"
-          />
-        </label>
-      </div>
+    <div className="space-y-4">
+      {error && <Alert tone="error" onDismiss={() => setError("")}>{error}</Alert>}
+      {messageText && !error && <Alert tone="success" onDismiss={() => setMessageText("")}>{messageText}</Alert>}
 
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
-        >
-          {error}
-        </p>
-      )}
-      {messageText && !error && (
-        <p
-          role="status"
-          className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700"
-        >
-          {messageText}
-        </p>
-      )}
-
-      <div className="mt-6 grid items-start gap-8 lg:grid-cols-[1.15fr_0.85fr]">
-        {/* Left: Send Notification Form */}
-        <form
-          onSubmit={(event) => void handleSubmit(event)}
-          className="space-y-5 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs"
-        >
-          <div className="flex items-center gap-2 text-base font-black text-slate-950">
-            <Bell className="h-4 w-4 text-orange-500" />
-            <span>ສົ່ງການແຈ້ງເຕືອນ</span>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+        <Card padded={false}>
+          <div className="border-b border-slate-100 p-4 sm:p-5">
+            <CardHeader title="ສົ່ງການແຈ້ງເຕືອນໃໝ່" description="ສະແດງໃນໜ້າການແຈ້ງເຕືອນ ແລະ ໄອຄອນກະດິ່ງຂອງຜູ້ຮັບ" icon={<Bell className="h-4 w-4" />} />
           </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-500">
-              ຫົວຂໍ້ການແຈ້ງເຕືອນ
-            </label>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="ຕົວຢ່າງ: ປີ້ໃກ້ຈະໝົດແລ້ວ!"
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
-            />
-          </div>
-
-          <div>
-            <p className="text-xs font-bold text-slate-500">ປະເພດ</p>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setCategory("new_event")}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-black transition ${
-                  category === "new_event"
-                    ? "border-blue-300 bg-blue-50/70 text-blue-600"
-                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                }`}
-              >
-                <CalendarDays className="h-3.5 w-3.5" />
-                <span>ກິດຈະກຳໃໝ່</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCategory("urgent")}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-black transition ${
-                  category === "urgent"
-                    ? "border-orange-300 bg-orange-50/70 text-orange-600"
-                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                }`}
-              >
-                <AlertCircle className="h-3.5 w-3.5" />
-                <span>ບັນຫາດ່ວນ</span>
-              </button>
+          <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4 p-4 sm:p-5">
+            <Field label="ຫົວຂໍ້">
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="ເຊັ່ນ: ປີ້ງານບຸນທາດຫຼວງເປີດຂາຍແລ້ວ"
+                maxLength={200}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="ຂໍ້ຄວາມ" hint={`${bodyMessage.length}/2000`}>
+              <textarea
+                rows={4}
+                value={bodyMessage}
+                onChange={(event) => setBodyMessage(event.target.value)}
+                placeholder="ຂໍ້ຄວາມທີ່ຜູ້ຮັບຈະເຫັນ"
+                maxLength={2000}
+                className={textareaClass}
+              />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-slate-700">ປະເພດ</p>
+                <Segmented
+                  label="ປະເພດ"
+                  value={category}
+                  onChange={(value) => setCategory(value as typeof category)}
+                  options={[
+                    { value: "new_event", label: <><CalendarDays className="h-3.5 w-3.5" /> ກິດຈະກຳໃໝ່</> },
+                    { value: "urgent", label: <><AlertCircle className="h-3.5 w-3.5" /> ດ່ວນ</> },
+                  ]}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-slate-700">ສົ່ງຫາ</p>
+                <Segmented
+                  label="ສົ່ງຫາ"
+                  value={audience}
+                  onChange={(value) => setAudience(value as typeof audience)}
+                  options={[
+                    { value: "all", label: <><Users className="h-3.5 w-3.5" /> ຜູ້ໃຊ້ທັງໝົດ</> },
+                    { value: "organizers", label: <><ShieldCheck className="h-3.5 w-3.5" /> ຜູ້ຈັດງານ</> },
+                  ]}
+                />
+              </div>
             </div>
-          </div>
 
-          <div>
-            <p className="text-xs font-bold text-slate-500">ກຸ່ມເປົ້າໝາຍ</p>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setAudience("all")}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-black transition ${
-                  audience === "all"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                }`}
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span>ຜູ້ໃຊ້ທັງໝົດ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAudience("organizers")}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-black transition ${
-                  audience === "organizers"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>ຜູ້ຈັດງານເທົ່ານັ້ນ</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-500">ຂໍ້ຄວາມ</label>
-            <textarea
-              rows={4}
-              value={bodyMessage}
-              onChange={(event) => setBodyMessage(event.target.value)}
-              placeholder="ພິມຂໍ້ຄວາມການແຈ້ງເຕືອນຂອງທ່ານຢູ່ນີ້..."
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
-            />
-          </div>
-
-          <div>
-            <p className="text-xs font-bold text-slate-500">ຮູບພາບການແຈ້ງເຕືອນ (URL)</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void handleFileSelect(file);
-              }}
-            />
-            {imageDataUrl ? (
-              <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={imageDataUrl}
-                    alt="Notification preview"
-                    className="h-12 w-12 shrink-0 rounded-xl object-cover"
-                  />
-                  <span className="truncate text-xs font-bold text-slate-700">
-                    {imageName || "Uploaded image"}
-                  </span>
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium text-slate-700">ຮູບ <span className="font-normal text-slate-400">(ບໍ່ບັງຄັບ)</span></p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void handleFileSelect(file);
+                }}
+              />
+              {imageDataUrl ? (
+                <div className="flex items-center gap-3 rounded-lg border border-slate-200 p-2">
+                  <img src={imageDataUrl} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+                  <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{imageName || "ຮູບທີ່ເລືອກ"}</span>
+                  <IconButton
+                    label="ລຶບຮູບ"
+                    onClick={() => {
+                      setImageDataUrl(null);
+                      setImageName("");
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </IconButton>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImageDataUrl(null);
-                    setImageName("");
-                  }}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+              ) : (
+                <Button onClick={() => fileInputRef.current?.click()} icon={<Upload className="h-4 w-4" />}>
+                  ເລືອກຮູບ (JPG, PNG, WebP · ສູງສຸດ 5 MB)
+                </Button>
+              )}
+            </div>
+
+            <Field label="ເວລາສົ່ງ" hint="ປະຫວ່າງໄວ້ເພື່ອສົ່ງທັນທີ. ເວລາຕາມເຄື່ອງຂອງທ່ານ.">
+              <input
+                type="datetime-local"
+                value={scheduledAt}
+                onChange={(event) => setScheduledAt(event.target.value)}
+                className={`${inputClass} sm:w-64`}
+              />
+            </Field>
+
+            {/* What the recipient will see */}
+            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-3">
+              <p className="mb-2 text-xs font-medium text-slate-500">ຕົວຢ່າງ</p>
+              <div className="flex gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                <span
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                    category === "urgent" ? "bg-rose-50 text-rose-600" : "bg-orange-50 text-orange-600"
+                  }`}
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="mt-2 flex min-h-28 w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/30 p-4 text-center transition hover:border-orange-300 hover:bg-orange-50/20"
-              >
-                <Upload className="h-5 w-5 text-slate-400" />
-                <span className="mt-2 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  CLICK TO UPLOAD IMAGE
+                  {category === "urgent" ? <AlertCircle className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
                 </span>
-              </button>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-500">
-              ເວລາສົ່ງ (ຖ້າຕ້ອງການ)
-            </label>
-            <input
-              type="datetime-local"
-              value={scheduledAt}
-              onChange={(event) => setScheduledAt(event.target.value)}
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none focus:border-orange-300"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={sending}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-adv-orange px-5 py-3.5 text-sm font-black text-white shadow-md shadow-orange-100 transition hover:bg-orange-600 disabled:opacity-60"
-          >
-            <Bell className="h-4 w-4" />
-            <span>{sending ? "ກຳລັງສົ່ງ..." : "ສົ່ງການແຈ້ງເຕືອນ"}</span>
-          </button>
-        </form>
-
-        {/* Right: Notification Broadcast History */}
-        <div>
-          <div className="flex items-center gap-2 text-base font-black text-slate-950">
-            <Activity className="h-4 w-4 text-slate-400" />
-            <span>ປະຫວັດການແຈ້ງເຕືອນ</span>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {loading && broadcasts.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 px-6 py-10 text-center text-sm font-semibold text-slate-400">
-                ກຳລັງໂຫຼດປະຫວັດການແຈ້ງເຕືອນ...
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">{title.trim() || "ຫົວຂໍ້ການແຈ້ງເຕືອນ"}</p>
+                  <p className="line-clamp-2 text-sm text-slate-500">{bodyMessage.trim() || "ຂໍ້ຄວາມຈະສະແດງຢູ່ບ່ອນນີ້"}</p>
+                </div>
+                {imageDataUrl && <img src={imageDataUrl} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />}
               </div>
-            ) : visibleBroadcasts.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 px-6 py-10 text-center text-sm font-semibold text-slate-400">
-                ຍັງບໍ່ມີປະຫວັດການແຈ້ງເຕືອນ.
-              </div>
-            ) : (
-              visibleBroadcasts.map((item) => (
-                <article
-                  key={item.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    {item.category === "urgent" ? (
-                      <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-600">
-                        ບັນຫາດ່ວນ
-                      </span>
-                    ) : (
-                      <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-black text-blue-600">
-                        ກິດຈະກຳໃໝ່
-                      </span>
-                    )}
-                    <div className="flex items-center gap-2">
-                      {item.imageUrl && (
-                        <img
-                          src={item.imageUrl}
-                          alt=""
-                          className="h-6 w-6 rounded-md border border-slate-200 object-cover"
-                        />
-                      )}
-                      {item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() ? (
-                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
-                          ຕັ້ງເວລາສົ່ງ{" "}
-                          {new Date(item.scheduledAt).toLocaleString("en-GB", {
-                            day: "2-digit",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
+            </div>
+
+            <div className="flex flex-col-reverse items-stretch gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500">
+                {audience === "organizers" ? "ສົ່ງຫາຜູ້ຈັດງານທຸກຄົນ" : "ສົ່ງຫາຜູ້ໃຊ້ທຸກຄົນ"}
+                {scheduledAt ? ` · ${fmtWhen(new Date(scheduledAt).toISOString())}` : " · ທັນທີ"}
+              </p>
+              <Button type="submit" variant="primary" disabled={sending || !title.trim() || !bodyMessage.trim()} icon={<Send className="h-4 w-4" />}>
+                {sending ? "ກຳລັງສົ່ງ…" : scheduledAt ? "ຕັ້ງເວລາສົ່ງ" : "ສົ່ງດຽວນີ້"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+
+        <Card padded={false}>
+          <div className="space-y-3 border-b border-slate-100 p-4 sm:p-5">
+            <CardHeader title="ປະຫວັດການສົ່ງ" description={`${broadcasts.length} ລາຍການລ່າສຸດ`} />
+            <SearchInput value={search} onChange={setSearch} placeholder="ຄົ້ນຫາຫົວຂໍ້ ຫຼື ຂໍ້ຄວາມ" />
+          </div>
+          {loading && broadcasts.length === 0 ? (
+            <div className="space-y-2 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div>
+          ) : visibleBroadcasts.length === 0 ? (
+            <EmptyState icon={<Bell />} title={search ? "ບໍ່ພົບລາຍການ" : "ຍັງບໍ່ໄດ້ສົ່ງການແຈ້ງເຕືອນ"} />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {visibleBroadcasts.map((item) => {
+                const scheduled = !!item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now();
+                const readRate = item.recipientCount ? Math.round((item.readCount / item.recipientCount) * 100) : 0;
+                return (
+                  <li key={item.id} className="p-4 sm:px-5">
+                    <div className="flex items-start gap-3">
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
                       ) : (
-                        <span className="text-[11px] font-bold uppercase text-slate-400">
-                          {shortDate(item.scheduledAt ?? item.createdAt)}
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-400">
+                          {item.category === "urgent" ? <AlertCircle className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
                         </span>
                       )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="min-w-0 truncate text-sm font-medium text-slate-900">{item.title}</p>
+                          {item.category === "urgent" && <Badge tone="danger">ດ່ວນ</Badge>}
+                        </div>
+                        {item.message && <p className="mt-0.5 line-clamp-1 text-sm text-slate-500">{item.message}</p>}
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                          {scheduled ? (
+                            <Badge tone="warning"><Clock className="h-3 w-3" /> ຕັ້ງເວລາ {fmtWhen(item.scheduledAt!)}</Badge>
+                          ) : (
+                            <Badge tone="success" dot>ສົ່ງແລ້ວ {shortDate(item.scheduledAt ?? item.createdAt)}</Badge>
+                          )}
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="h-3 w-3" />
+                            {item.audience === "organizers" ? "ຜູ້ຈັດງານ" : "ທຸກຄົນ"} · {item.recipientCount.toLocaleString()} ຄົນ
+                          </span>
+                        </div>
+                        {!scheduled && item.recipientCount > 0 && (
+                          <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                            <span className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                              <span className="block h-full rounded-full bg-orange-500" style={{ width: `${readRate}%` }} />
+                            </span>
+                            <span className="tabular-nums">ອ່ານແລ້ວ {item.readCount.toLocaleString()} ({readRate}%)</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-
-                  <h3 className="mt-2.5 text-sm font-black text-slate-950">{item.title}</h3>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3 w-3" />
-                        {item.audience === "organizers" ? "ຜູ້ຈັດງານເທົ່ານັ້ນ" : "ຜູ້ໃຊ້ທັງໝົດ"}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-black text-emerald-600">
-                        <CircleCheck className="h-3 w-3" /> SENT
-                      </span>
-                    </div>
-                    <span className="inline-flex items-center gap-1">
-                      <User className="h-3 w-3" /> ອ່ານແລ້ວໂດຍ {item.readCount} ຜູ້ໃຊ້
-                    </span>
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-        </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
-    </section>
+    </div>
   );
 }

@@ -831,7 +831,7 @@ export default function Checkout() {
   };
 
   const renderActivitySummary = () => (
-    <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-gray-150/60 space-y-4">
+    <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-gray-200/60 space-y-4">
       <div className="flex justify-between items-center pb-2 border-b border-gray-100">
         <h2 className="text-xs font-black text-gray-400 uppercase tracking-widest">
           {t.orderSummary}
@@ -945,7 +945,7 @@ export default function Checkout() {
           </div>
         )}
 
-        <div className="border-t border-gray-150/50 pt-3 flex justify-between items-baseline">
+        <div className="border-t border-gray-200/50 pt-3 flex justify-between items-baseline">
           <span className="text-xs font-black text-adv-slate uppercase tracking-wider">
             {t.total}
           </span>
@@ -1186,7 +1186,7 @@ export default function Checkout() {
             <>
               {/* 1. Guest Information (Mobile: 1st, Desktop: Left Column Top) */}
               <div className="order-1 lg:order-none lg:col-span-7 lg:col-start-1 lg:row-start-1">
-                <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-150/60">
+                <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-200/60">
                   <div className="mb-4">
                     <h3 className="text-lg sm:text-xl font-bold text-adv-slate mb-0.5">
                       {t.ticketOwnerInfo}
@@ -1525,7 +1525,7 @@ export default function Checkout() {
               {/* 3. Payment Method (Mobile: 3rd, Desktop: Left Column Bottom) */}
               <div className="order-3 lg:order-none lg:col-span-7 lg:col-start-1 lg:row-start-2 space-y-4">
                 {total > 0 && (
-                  <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-150/60">
+                  <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-200/60">
                     <h3 className="text-lg sm:text-xl font-bold text-adv-slate mb-3 sm:mb-4">
                       {lang === "en" ? "Payment Method" : "ວິທີການຊຳລະເງິນ"}
                     </h3>

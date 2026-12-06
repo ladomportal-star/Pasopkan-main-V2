@@ -236,7 +236,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                       : 'bg-white border-gray-200/90 hover:border-gray-300 shadow-sm'
                     : theme === 'dark'
                       ? 'bg-zinc-950/20 border-zinc-850 opacity-75'
-                      : 'bg-gray-50/70 border-gray-150 opacity-80'
+                      : 'bg-gray-50/70 border-gray-200 opacity-80'
                 }`}
               >
                 {/* Left side: Details, Code, Stats */}

@@ -204,7 +204,7 @@ export default function ShareArticleButton({
             onClick={e => e.stopPropagation()}
             className={`absolute ${
               dropUp ? 'bottom-full mb-2' : 'top-full mt-2'
-            } right-0 z-[120] w-72 p-3 bg-white rounded-2xl shadow-2xl border border-gray-150 text-left text-adv-slate`}
+            } right-0 z-[120] w-72 p-3 bg-white rounded-2xl shadow-2xl border border-gray-200 text-left text-adv-slate`}
           >
             {/* Dropdown Header */}
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 px-1">

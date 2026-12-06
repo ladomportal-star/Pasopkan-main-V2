@@ -1602,16 +1602,10 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
             {activeTab === "notifications" && <AdminNotifications token={token} />}
 
             {activeTab === "settings" && (
-              <Card>
-                <SiteSettingsTab lang="lo" t={{}} addActivityLog={() => void refresh(true)} />
-              </Card>
+              <SiteSettingsTab lang="lo" t={{}} addActivityLog={() => void refresh(true)} />
             )}
 
-            {activeTab === "blogs" && (
-              <Card>
-                <AdminBlogsTab onChanged={() => void refresh(true)} />
-              </Card>
-            )}
+            {activeTab === "blogs" && <AdminBlogsTab onChanged={() => void refresh(true)} />}
           </>
         )}
 

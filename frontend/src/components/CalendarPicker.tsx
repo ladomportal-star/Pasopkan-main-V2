@@ -235,7 +235,7 @@ export function CalendarPicker({ value, onChange, lang, theme = 'light', minDate
                   transition={{ duration: 0.18, ease: 'easeOut' }}
                   className={`
                     w-full max-w-[340px] max-h-[90vh] flex flex-col rounded-2xl shadow-2xl overflow-hidden drop-shadow-2xl pointer-events-auto
-                    ${theme === 'dark' ? 'bg-[#2B303A] border border-zinc-700 text-white' : 'bg-white border border-gray-150 text-adv-slate'}
+                    ${theme === 'dark' ? 'bg-[#2B303A] border border-zinc-700 text-white' : 'bg-white border border-gray-200 text-adv-slate'}
                   `}
                 >
                   {/* Header Overview Banner */}
@@ -397,7 +397,7 @@ export function CalendarPicker({ value, onChange, lang, theme = 'light', minDate
                 }}
                 className={`
                   rounded-2xl shadow-2xl overflow-hidden drop-shadow-2xl flex flex-col pointer-events-auto
-                  ${theme === 'dark' ? 'bg-[#2B303A] border border-zinc-700 text-white' : 'bg-white border border-gray-150 text-adv-slate'}
+                  ${theme === 'dark' ? 'bg-[#2B303A] border border-zinc-700 text-white' : 'bg-white border border-gray-200 text-adv-slate'}
                 `}
               >
                 {/* Header Overview Banner */}

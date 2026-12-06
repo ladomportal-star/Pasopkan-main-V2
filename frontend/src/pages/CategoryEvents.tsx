@@ -284,7 +284,7 @@ export default function CategoryEvents() {
         </div>
 
         {displayedEvents.length > 0 ? (
-          <div className="border-t border-gray-150/60 pt-5 sm:pt-8 space-y-10 sm:space-y-12">
+          <div className="border-t border-gray-200/60 pt-5 sm:pt-8 space-y-10 sm:space-y-12">
             {/* Active & Upcoming Events Section */}
             {upcomingEvents.length > 0 && (
               <div>
@@ -338,7 +338,7 @@ export default function CategoryEvents() {
             )}
           </div>
         ) : (
-          <div className="text-center py-16 border-t border-gray-150/60 mt-5">
+          <div className="text-center py-16 border-t border-gray-200/60 mt-5">
             <div className="w-14 h-14 rounded-full bg-white flex items-center justify-center mx-auto mb-3 border border-gray-100">
               <Filter className="w-6 h-6 text-gray-300" />
             </div>

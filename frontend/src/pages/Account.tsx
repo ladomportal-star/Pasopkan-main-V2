@@ -1795,7 +1795,7 @@ export default function Account() {
                   className={`w-full border rounded-2xl px-5 py-3.5 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 shadow-sm appearance-none pr-12 transition-colors cursor-pointer ${
                     theme === "dark"
                       ? "bg-zinc-900 border-zinc-800 text-white focus:border-adv-orange"
-                      : "bg-white border-gray-150 text-adv-slate focus:border-adv-orange"
+                      : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
                   }`}
                 >
                   {myEvents.map((event) => (
@@ -1830,7 +1830,7 @@ export default function Account() {
             {selectedEvent.id && (
               <>
                 {/* Event Management Sub-Tabs */}
-                <div className="flex items-center gap-2 border-b border-gray-150 dark:border-zinc-800 pb-3 mb-6 sm:mb-8 overflow-x-auto">
+                <div className="flex items-center gap-2 border-b border-gray-200 dark:border-zinc-800 pb-3 mb-6 sm:mb-8 overflow-x-auto">
                   <button
                     type="button"
                     onClick={() => setManageEventSubTab("overview")}
@@ -2579,7 +2579,7 @@ export default function Account() {
                                         className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border transition-all ${
                                           theme === "dark"
                                             ? "bg-zinc-950/50 border-zinc-850 hover:border-orange-500/20"
-                                            : "bg-[#F9FAFB] border-gray-150 hover:border-orange-200 hover:shadow-xs"
+                                            : "bg-[#F9FAFB] border-gray-200 hover:border-orange-200 hover:shadow-xs"
                                         }`}
                                       >
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -2825,7 +2825,7 @@ export default function Account() {
                     className={`lg:col-span-7 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border shadow-sm space-y-6 transition-all ${
                       theme === "dark"
                         ? "bg-zinc-900 border-zinc-800 text-white"
-                        : "bg-white border-gray-150 text-adv-slate"
+                        : "bg-white border-gray-200 text-adv-slate"
                     }`}
                   >
                     <div>

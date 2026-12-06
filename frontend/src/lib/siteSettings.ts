@@ -95,7 +95,11 @@ export interface PrivacySettings {
 export interface HeroSlide {
   id: string;
 
+  /** Image shown on desktop screens (lg and up); also the fallback on phones. */
   imageUrl: string;
+
+  /** Optional separate image for phones and tablets. Empty = use imageUrl. */
+  mobileImageUrl?: string;
 
   title_en?: string;
 
@@ -123,6 +127,12 @@ export function normalizeHeroImagePosition(value: unknown): HeroImagePosition {
       ? Math.min(100, Math.max(0, Math.round(n * 10) / 10))
       : 50;
   return { x: clamp(source.x), y: clamp(source.y) };
+}
+
+/** The image a slide shows in a given mode: phones fall back to the desktop image. */
+export function heroSlideImage(slide: Pick<HeroSlide, 'imageUrl' | 'mobileImageUrl'>, mode: 'desktop' | 'mobile'): string {
+  const desktop = (slide.imageUrl ?? '').trim();
+  return mode === 'mobile' ? (slide.mobileImageUrl ?? '').trim() || desktop : desktop;
 }
 
 export function heroObjectPosition(value: unknown): string {
@@ -1008,9 +1018,39 @@ export async function getHomeHeroSettings(): Promise<HomeHeroSettings> {
   return getSettings<HomeHeroSettings>("home_hero", DEFAULT_HOME_HERO_SETTINGS);
 }
 
+/**
+ * Upload a freshly picked image (data: URL) to public Storage and return its
+ * permanent public URL. Stored settings then hold a short URL instead of the
+ * whole image, so the homepage stays small even with two images per slide.
+ */
+async function storeHeroImage(value: string | undefined): Promise<string | undefined> {
+  if (!value || !value.startsWith("data:")) return value;
+  const uploaded = await api.post<{ reference: string }>(
+    "/media",
+    { dataUrl: value, visibility: "public" },
+    { throwOnError: true },
+  );
+  const reference = uploaded.data?.reference;
+  if (!reference) throw new Error("Image upload returned no reference");
+  const resolved = await api.get<{ url: string }>(
+    `/media/url?reference=${encodeURIComponent(reference)}`,
+    { throwOnError: true },
+  );
+  if (!resolved.data?.url) throw new Error("Could not resolve the uploaded image");
+  return resolved.data.url;
+}
+
 export async function saveHomeHeroSettings(
   settings: HomeHeroSettings,
-): Promise<void> {
+): Promise<HomeHeroSettings> {
+  const slides = await Promise.all(
+    settings.slides.map(async (slide) => ({
+      ...slide,
+      imageUrl: (await storeHeroImage(slide.imageUrl)) ?? "",
+      mobileImageUrl: (await storeHeroImage(slide.mobileImageUrl?.trim() || undefined)) ?? "",
+    })),
+  );
+  settings = { ...settings, slides };
   await saveSettings<HomeHeroSettings>("home_hero", settings);
 
   if (typeof window !== "undefined") {
@@ -1018,6 +1058,7 @@ export async function saveHomeHeroSettings(
       new CustomEvent("pasopkan_home_hero_updated", { detail: settings }),
     );
   }
+  return settings;
 }
 
 // Ticket Sponsors Settings

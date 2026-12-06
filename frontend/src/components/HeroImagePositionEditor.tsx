@@ -27,8 +27,8 @@ interface HeroImagePositionEditorProps {
  * rule overrides `lg:h-[1080px]` on desktop screens; phone portrait is 350px x 220px.
  */
 const FRAME_CLASS: Record<HeroPreviewMode, string> = {
-  desktop: 'w-full aspect-[1184/260] rounded-[2rem]',
-  mobile: 'w-full max-w-[320px] aspect-[350/220] rounded-[1.5rem]',
+  desktop: 'w-full aspect-[1184/260] rounded-xl',
+  mobile: 'w-full max-w-[320px] aspect-[350/220] rounded-xl',
 };
 
 export default function HeroImagePositionEditor({
@@ -111,8 +111,8 @@ export default function HeroImagePositionEditor({
                 key={m}
                 type="button"
                 onClick={() => onModeChange(m)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black transition-all ${
-                  mode === m ? 'bg-adv-orange text-white' : 'text-gray-300 hover:text-white'
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  mode === m ? 'bg-adv-orange text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -122,7 +122,7 @@ export default function HeroImagePositionEditor({
           })}
         </div>
         {imageUrl && (
-          <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400">
+          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
             <Move className="h-3.5 w-3.5" />
             {label('Drag the image to move it', 'ລາກຮູບເພື່ອຍ້າຍຕຳແໜ່ງ')}
           </span>
@@ -132,7 +132,7 @@ export default function HeroImagePositionEditor({
       {/* Preview frame */}
       <div
         className={`flex justify-center ${
-          mode === 'mobile' ? 'rounded-[2.5rem] border-4 border-gray-700 bg-black px-3 py-6 mx-auto max-w-[360px]' : ''
+          mode === 'mobile' ? 'rounded-[2.5rem] border-4 border-slate-700 bg-black px-3 py-6 mx-auto max-w-[360px]' : ''
         }`}
       >
         <div
@@ -141,7 +141,7 @@ export default function HeroImagePositionEditor({
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
-          className={`relative overflow-hidden bg-gray-800 touch-none select-none ${FRAME_CLASS[mode]} ${
+          className={`relative overflow-hidden bg-slate-800 touch-none select-none ${FRAME_CLASS[mode]} ${
             imageUrl ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : ''
           }`}
         >
@@ -158,7 +158,7 @@ export default function HeroImagePositionEditor({
               }}
             />
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-tr from-slate-900 to-slate-800 text-xs font-bold text-gray-500">
+            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-tr from-slate-900 to-slate-800 text-xs font-bold text-slate-500">
               No image URL specified
             </div>
           )}
@@ -178,9 +178,9 @@ export default function HeroImagePositionEditor({
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           {(['x', 'y'] as const).map((axis) => (
             <label key={axis} className="block">
-              <span className="mb-1 flex justify-between text-[10px] font-black uppercase tracking-widest text-gray-400">
+              <span className="mb-1 flex justify-between text-xs font-semibold text-slate-400">
                 {axis === 'x' ? label('Horizontal', 'ແນວນອນ') : label('Vertical', 'ແນວຕັ້ງ')}
-                <span className="text-gray-300">{Math.round(position[axis])}%</span>
+                <span className="text-slate-300">{Math.round(position[axis])}%</span>
               </span>
               <input
                 type="range"
@@ -199,7 +199,7 @@ export default function HeroImagePositionEditor({
             <button
               type="button"
               onClick={() => onChange(mode, DEFAULT_HERO_IMAGE_POSITION)}
-              className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-black text-gray-200 hover:bg-white/10"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
               title={label('Center the image', 'ຈັດຮູບໄວ້ກາງ')}
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -208,7 +208,7 @@ export default function HeroImagePositionEditor({
             <button
               type="button"
               onClick={() => onChange(otherMode, position)}
-              className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-black text-gray-200 hover:bg-white/10"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
               title={
                 otherMode === 'mobile'
                   ? label('Use this position on mobile too', 'ໃຊ້ຕຳແໜ່ງນີ້ກັບມືຖືນຳ')

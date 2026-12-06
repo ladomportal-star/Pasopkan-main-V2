@@ -163,7 +163,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
   }, [backendEvent]);
 
   return (
-    <div className="bg-white rounded-[24px] border border-gray-150 p-6 space-y-6 shadow-xs">
+    <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-6 shadow-xs">
       {/* Header & Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
         <div>
@@ -225,7 +225,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
       {/* KPI Cards Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {/* Gross Revenue */}
-        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-150">
+        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-200">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 block mb-1">
             {lang === "lo" ? "ລາຍຮັບລວມ" : "Gross Revenue"}
           </span>
@@ -239,7 +239,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
         </div>
 
         {/* Estimated Net Payout */}
-        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-150">
+        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-200">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 block mb-1">
             {lang === "lo" ? "ຍອດຮັບສຸດທິ (Net)" : "Est. Net Payout"}
           </span>
@@ -255,7 +255,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
         </div>
 
         {/* Tickets Sold & Fill Rate */}
-        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-150">
+        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-200">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 block mb-1">
             {lang === "lo" ? "ປີ້ທີ່ຂາຍໄດ້" : "Tickets Sold"}
           </span>
@@ -269,7 +269,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
         </div>
 
         {/* Gate Check-Ins */}
-        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-150">
+        <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-200">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 block mb-1">
             {lang === "lo" ? "ເຂົ້າຮ່ວມງານແລ້ວ" : "Gate Check-In"}
           </span>
@@ -416,7 +416,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
             {stats.tierBreakdown.map((tier, idx) => (
               <div
                 key={tier.id}
-                className="p-3 bg-gray-50 rounded-xl border border-gray-150 space-y-1.5"
+                className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-1.5"
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-adv-slate truncate max-w-[140px]">
