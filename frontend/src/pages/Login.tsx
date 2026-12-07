@@ -620,33 +620,6 @@ export default function Login({
 
         </motion.section>
 
-        {/* Small screens: the same benefits, compact, under the sign-in card. */}
-        <section className="mx-auto w-full max-w-124 lg:hidden" aria-labelledby="login-benefits">
-          <h2
-            id="login-benefits"
-            className={`px-1 text-base font-black ${dark ? "text-white!" : "text-slate-900!"}`}
-          >
-            {lo ? "ສິ່ງທີ່ທ່ານຈະໄດ້ຮັບ" : "What you get with Pasopkan"}
-          </h2>
-          <ul className="mt-3 space-y-2.5">
-            {benefits.map(({ icon: Icon, title, text }) => (
-              <li
-                key={title}
-                className={`flex items-start gap-3 rounded-2xl border p-3.5 ${
-                  dark ? "border-white/10 bg-white/5" : "border-white bg-white/70"
-                }`}
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-500/10 text-adv-orange">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className={`block text-sm font-black ${dark ? "text-white" : "text-slate-900"}`}>{title}</span>
-                  <span className={`mt-0.5 block text-sm leading-5 ${dark ? "text-zinc-400" : "text-slate-600"}`}>{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
       </div>
 
       {/* Terms & Conditions Modal */}
