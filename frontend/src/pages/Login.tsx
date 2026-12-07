@@ -76,7 +76,8 @@ export default function Login({
   const { theme } = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [method, setMethod] = useState<"google" | "phone">("google");
+  // "choose" shows the two sign-in options side by side; "phone" shows the OTP form.
+  const [method, setMethod] = useState<"choose" | "phone">("choose");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [phoneStep, setPhoneStep] = useState<"phone" | "otp">("phone");
@@ -148,7 +149,7 @@ export default function Login({
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  function selectMethod(next: "google" | "phone") {
+  function selectMethod(next: "choose" | "phone") {
     setMethod(next);
     setError("");
   }
@@ -376,61 +377,44 @@ export default function Login({
             </div>
           )}
 
-          <div
-            role="tablist"
-            aria-label={lo ? "ວິທີເຂົ້າລະບົບ" : "Sign-in method"}
-            className={`mt-7 grid grid-cols-2 gap-1 rounded-2xl p-1 ${dark ? "bg-black/25" : "bg-slate-100"}`}
-          >
-            {([
-              ["google", GoogleMark, lo ? "Google" : "Google"],
-              ["phone", Phone, lo ? "ເບີໂທ" : "Phone"],
-            ] as const).map(([value, Icon, label]) => (
+          {method === "choose" ? (
+            <div className="mt-7 space-y-3">
               <button
-                key={value}
                 type="button"
-                role="tab"
-                aria-selected={method === value}
                 disabled={busy}
-                onClick={() => selectMethod(value)}
-                className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition-all ${
-                  method === value
-                    ? dark
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "bg-white text-slate-900 shadow-sm"
-                    : dark
-                      ? "text-zinc-500 hover:text-zinc-300"
-                      : "text-slate-500 hover:text-slate-800"
+                onClick={signIn}
+                className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-5 py-4 text-sm font-bold shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  dark
+                    ? "border-white/10 bg-white text-slate-900 hover:bg-zinc-100"
+                    : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"
                 }`}
               >
-                <Icon className={value === "phone" ? "h-4 w-4 text-adv-orange" : undefined} />
-                {label}
+                {busy ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-adv-orange" />
+                ) : (
+                  <GoogleMark />
+                )}
+                <span>
+                  {busy ? (lo ? "ກຳລັງເຊື່ອມຕໍ່…" : "Connecting…") : copy.button}
+                </span>
               </button>
-            ))}
-          </div>
-
-          {method === "google" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={signIn}
-              className={`group mt-5 flex w-full items-center justify-center gap-3 rounded-2xl border px-5 py-4 text-sm font-bold shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60 ${
-                dark
-                  ? "border-white/10 bg-white text-slate-900 hover:bg-zinc-100"
-                  : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"
-              }`}
-            >
-              {busy ? (
-                <Loader2 className="h-5 w-5 animate-spin text-adv-orange" />
-              ) : (
-                <GoogleMark />
-              )}
-              <span>
-                {busy ? (lo ? "ກຳລັງເຊື່ອມຕໍ່…" : "Connecting…") : copy.button}
-              </span>
-            </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => selectMethod("phone")}
+                className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-5 py-4 text-sm font-bold shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  dark
+                    ? "border-white/10 bg-white text-slate-900 hover:bg-zinc-100"
+                    : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"
+                }`}
+              >
+                <Phone className="h-5 w-5 shrink-0 text-adv-orange" />
+                <span>{lo ? "ສືບຕໍ່ດ້ວຍເບີໂທ" : "Continue with phone"}</span>
+              </button>
+            </div>
           ) : phoneStep === "phone" ? (
             <form
-              className="mt-5"
+              className="mt-7"
               onSubmit={(event) => {
                 event.preventDefault();
                 void sendOtp();
@@ -532,6 +516,24 @@ export default function Login({
                     : "Resend OTP"}
               </button>
             </form>
+          )}
+
+          {method === "phone" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                selectMethod("choose");
+                setPhoneStep("phone");
+                setOtp("");
+              }}
+              className={`mt-4 flex w-full items-center justify-center gap-1.5 min-h-11 text-sm font-bold transition disabled:cursor-not-allowed ${
+                dark ? "text-zinc-400 hover:text-white" : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {lo ? "ເຂົ້າລະບົບດ້ວຍວິທີອື່ນ" : "Other ways to sign in"}
+            </button>
           )}
 
           <p
