@@ -5,7 +5,6 @@ import {
   Phone, Mail, FileText, Sparkles, Filter,
   UserCheck, RotateCcw, Check, Lock, Unlock, Info, Loader2
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { motion, AnimatePresence } from 'motion/react';
 import { LaoEvent } from '../data/events';
 import { api } from '../lib/api';
@@ -603,7 +602,7 @@ export default function BookingDayManagement({
     }
   };
 
-  const handleExportXLSX = (mode: 'day' | 'all') => {
+  const handleExportXLSX = async (mode: 'day' | 'all') => {
     const listToExport = mode === 'day' ? selectedDateAttendees : thisEventAttendees;
     if (listToExport.length === 0) return;
 
@@ -623,10 +622,13 @@ export default function BookingDayManagement({
       'Staff': att.staffLabel || '-'
     }));
 
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, mode === 'day' ? `Day_${selectedDate}` : 'All_Bookings');
-    XLSX.writeFile(wb, `${event.title.replace(/\s+/g, '_')}_${mode === 'day' ? selectedDate : 'All_Bookings'}.xlsx`);
+    const headers = Object.keys(data[0]) as (keyof (typeof data)[number])[];
+    const { downloadXlsx } = await import('../lib/xlsx');
+    downloadXlsx(
+      [headers, ...data.map((row) => headers.map((key) => row[key]))],
+      `${event.title.replace(/\s+/g, '_')}_${mode === 'day' ? selectedDate : 'All_Bookings'}.xlsx`,
+      mode === 'day' ? `Day_${selectedDate}` : 'All_Bookings',
+    );
   };
 
   return (

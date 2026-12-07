@@ -6,6 +6,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { LaoEvent } from '../data/events';
 import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
+import { cardImage } from '../lib/media';
 
 interface EventCardProps {
   key?: React.Key;
@@ -129,12 +130,8 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
       {/* Visual Header */}
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-gray-100 shrink-0">
         <img 
-          src={event.image.includes('unsplash.com') ? event.image.replace(/w=\d+/, 'w=600') : event.image} 
-          srcSet={
-            event.image.includes('unsplash.com') 
-            ? `${event.image.replace(/w=\d+/, 'w=400')} 400w, ${event.image.replace(/w=\d+/, 'w=800')} 800w`
-            : undefined
-          }
+          src={cardImage(event.image).src}
+          srcSet={cardImage(event.image).srcSet}
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           alt={event.title} 
           className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"

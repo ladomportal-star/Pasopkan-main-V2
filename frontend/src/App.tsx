@@ -20,12 +20,13 @@ import { lazyWithRetry } from './lib/lazyWithRetry';
 
 // High-frequency public pages are bundled statically for instantaneous first paint
 import Home from './pages/Home';
-import EventDetails from './pages/EventDetails';
-import CategoryEvents from './pages/CategoryEvents';
-import Login from './pages/Login';
-import Register from './pages/Register';
 
 // Secondary, account, and admin routes are code-split with automatic retry to keep initial load lightweight
+// Home stays in the main bundle (most visits start there); other pages load on demand.
+const EventDetails = lazyWithRetry(() => import('./pages/EventDetails'));
+const CategoryEvents = lazyWithRetry(() => import('./pages/CategoryEvents'));
+const Login = lazyWithRetry(() => import('./pages/Login'));
+const Register = lazyWithRetry(() => import('./pages/Register'));
 const Checkout = lazyWithRetry(() => import('./pages/Checkout'));
 const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
 const Account = lazyWithRetry(() => import('./pages/Account'));

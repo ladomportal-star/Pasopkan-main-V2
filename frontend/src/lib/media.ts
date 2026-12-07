@@ -68,3 +68,33 @@ export async function resolveMedia(
   }
   return out;
 }
+
+const SUPABASE_PUBLIC_IMAGE =
+  /^(https:\/\/[a-z0-9-]+\.supabase\.co)\/storage\/v1\/object\/public\/(listing-media\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9-]+\.(?:png|jpe?g|webp))$/;
+
+/**
+ * A resized copy of a public Supabase image, served by Supabase's image renderer
+ * (WebP for browsers that accept it). Other URLs are returned unchanged.
+ */
+export function resizedImage(url: string, width: number): string {
+  const match = SUPABASE_PUBLIC_IMAGE.exec(url);
+  if (!match) return url;
+  return `${match[1]}/storage/v1/render/image/public/${match[2]}?width=${width}&resize=contain&quality=75`;
+}
+
+/** src/srcSet for card-sized images: Unsplash and Supabase photos get smaller variants. */
+export function cardImage(url: string): { src: string; srcSet?: string } {
+  if (url.includes('unsplash.com')) {
+    return {
+      src: url.replace(/w=\d+/, 'w=600'),
+      srcSet: `${url.replace(/w=\d+/, 'w=400')} 400w, ${url.replace(/w=\d+/, 'w=800')} 800w`,
+    };
+  }
+  if (SUPABASE_PUBLIC_IMAGE.test(url)) {
+    return {
+      src: resizedImage(url, 600),
+      srcSet: `${resizedImage(url, 400)} 400w, ${resizedImage(url, 800)} 800w`,
+    };
+  }
+  return { src: url };
+}

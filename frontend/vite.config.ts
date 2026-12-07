@@ -23,12 +23,15 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          'vendor-supabase': ['@supabase/supabase-js'],
-          'vendor-pdf': ['jspdf', 'jspdf-autotable'],
-          'vendor-charts': ['recharts'],
-          'vendor-ui': ['lucide-react', 'motion'],
+        // Group only libraries every page needs. Everything else (PDF export, charts,
+        // QR scanner, spreadsheets) stays in the lazily loaded chunk of the page that
+        // uses it; forcing them into named chunks made shared helpers pull those large
+        // chunks into the first page load.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) return 'vendor-react';
+          if (id.includes('node_modules/@supabase/')) return 'vendor-supabase';
+          return undefined;
         },
       },
     },

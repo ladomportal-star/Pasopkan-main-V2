@@ -30,6 +30,14 @@ import { listAllPublicEvents } from '../lib/publicEvents';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { getHomeHeroSettings, heroObjectPosition, type HomeHeroSettings } from '../lib/siteSettings';
 import SEO from '../components/SEO';
+import { resizedImage } from '../lib/media';
+
+const HERO_SIZES = "(max-width: 768px) 600px, (max-width: 1200px) 1200px, 100vw";
+/** Resized hero candidates for Supabase-hosted slides; undefined for other URLs. */
+function heroSrcSet(url: string): string | undefined {
+  if (resizedImage(url, 800) === url) return undefined;
+  return `${resizedImage(url, 800)} 800w, ${resizedImage(url, 1200)} 1200w, ${resizedImage(url, 1600)} 1600w`;
+}
 
 const translations = {
   en: {
@@ -458,6 +466,11 @@ export default function Home() {
         const img = new Image();
         if (slide.image.includes('images.unsplash.com')) {
           img.src = `${slide.image}&w=${width}`;
+        } else if (resizedImage(slide.image, 800) !== slide.image) {
+          // Same candidates as the rendered slide, so the browser reuses the download.
+          img.sizes = HERO_SIZES;
+          img.srcset = heroSrcSet(slide.image);
+          img.src = resizedImage(slide.image, 1200);
         } else {
           img.src = slide.image;
         }
@@ -562,11 +575,11 @@ export default function Home() {
             <AnimatePresence mode="wait">
               {currentSlide && failedHeroImage !== currentSlide.image && <motion.img
                 key={currentSlide.id}
-                src={isUnsplash ? `${currentSlide.image}&w=1200` : currentSlide.image}
+                src={isUnsplash ? `${currentSlide.image}&w=1200` : resizedImage(currentSlide.image, 1200)}
                 srcSet={isUnsplash ? `${currentSlide.image}&w=600 600w,
                          ${currentSlide.image}&w=1200 1200w,
-                         ${currentSlide.image}&w=2070 2000w` : undefined}
-                sizes="(max-width: 768px) 600px, (max-width: 1200px) 1200px, 100vw"
+                         ${currentSlide.image}&w=2070 2000w` : heroSrcSet(currentSlide.image)}
+                sizes={HERO_SIZES}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

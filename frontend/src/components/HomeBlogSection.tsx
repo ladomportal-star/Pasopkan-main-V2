@@ -4,6 +4,7 @@ import { BookOpen, Calendar, X, Tag, ChevronDown, ChevronUp, ChevronLeft, Chevro
 import { BlogPost, fetchBlogs, getBlogs } from '../data/blogs';
 import { useLanguage } from '../context/LanguageContext';
 import ShareArticleButton from './ShareArticleButton';
+import { resizedImage } from '../lib/media';
 
 const formatCardDate = (dateStr: string, isLao: boolean): string => {
   try {
@@ -136,7 +137,7 @@ export default function HomeBlogSection() {
           >
             {/* Background Cover Image */}
             <img
-              src={heroBlog.coverImageDisplay || heroBlog.coverImage}
+              src={resizedImage(heroBlog.coverImageDisplay || heroBlog.coverImage, 800)}
               alt={heroTitle}
               className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
               loading="lazy"
@@ -172,7 +173,7 @@ export default function HomeBlogSection() {
                 {/* Horizontal Thumbnail */}
                 <div className="relative w-32 sm:w-44 lg:w-36 xl:w-44 aspect-[16/9] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden bg-gray-100 shadow-2xs">
                   <img
-                    src={blog.coverImageDisplay || blog.coverImage}
+                    src={resizedImage(blog.coverImageDisplay || blog.coverImage, 800)}
                     alt={displayTitle}
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
@@ -228,7 +229,7 @@ export default function HomeBlogSection() {
                     >
                       <div className="relative aspect-[16/9] overflow-hidden bg-gray-100">
                         <img
-                          src={blog.coverImageDisplay || blog.coverImage}
+                          src={resizedImage(blog.coverImageDisplay || blog.coverImage, 800)}
                           alt={displayTitle}
                           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                           loading="lazy"
@@ -385,7 +386,7 @@ export default function HomeBlogSection() {
                 {/* Cover Image */}
                 <div className="relative rounded-2xl overflow-hidden aspect-[16/9] bg-gray-100">
                   <img
-                    src={readingBlog.coverImageDisplay || readingBlog.coverImage}
+                    src={resizedImage(readingBlog.coverImageDisplay || readingBlog.coverImage, 800)}
                     alt={isLao && readingBlog.titleLao ? readingBlog.titleLao : readingBlog.title}
                     className="w-full h-full object-cover"
                   />

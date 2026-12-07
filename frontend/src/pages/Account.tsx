@@ -1,6 +1,5 @@
 import { BankAccountInfo } from "../types";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import * as XLSX from "xlsx";
 import {
   User,
   CreditCard,
@@ -83,7 +82,7 @@ import { prepareProfilePhoto } from "../lib/profilePhoto";
 
 const LazyScanner = React.lazy(
   () =>
-    import("@yudiel/react-qr-scanner")
+    import("../lib/qrScanner")
       .then((module) => ({ default: module.Scanner }))
       .catch((err) => {
         console.error("Failed to dynamically import react-qr-scanner:", err);
@@ -935,7 +934,7 @@ export default function Account() {
   };
 
   // Excel Export Handler (with dynamic questionnaire columns)
-  const handleExportToExcel = () => {
+  const handleExportToExcel = async () => {
     const configuredQuestions =
       (selectedEvent as any)?.attendeeQuestions || [];
     const questionKeys = new Set<string>();
@@ -1020,17 +1019,16 @@ export default function Account() {
     });
 
     const worksheetData = [allHeaders, ...rows];
-    const ws = XLSX.utils.aoa_to_sheet(worksheetData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Attendees");
 
     const cleanTitle =
       typeof selectedEvent?.title === "string" && selectedEvent.title
         ? selectedEvent.title.replace(/[^a-zA-Z0-9_-]/g, "_")
         : "event";
-    XLSX.writeFile(
-      wb,
+    const { downloadXlsx } = await import("../lib/xlsx");
+    downloadXlsx(
+      worksheetData,
       `attendees_and_responses_${cleanTitle}_${selectedEventId}.xlsx`,
+      "Attendees",
     );
 
     addToast(
