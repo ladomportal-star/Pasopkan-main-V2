@@ -20,13 +20,32 @@ import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middlewa
 
 const apiRouter = Router();
 
+/**
+ * Anonymous reads of public pages may be cached briefly by the browser, so moving
+ * between pages does not refetch the same data. Event data stays short (seat counts
+ * change; checkout always re-checks on the server); site content changes rarely.
+ * Requests with an Authorization header are never cached (they can include drafts).
+ */
+function publicCacheSeconds(method: string, path: string): number {
+  if (method !== "GET") return 0;
+  if (path === "/events" || /^\/events\/[^/]+$/.test(path)) return 30;
+  if (path === "/blogs" || /^\/site-settings\/[^/]+$/.test(path)) return 300;
+  return 0;
+}
+
 // Default-deny access to application data, including future routes. The public
 // event catalog and published event details are available before sign-in; getting
 // tickets still requires an authenticated account.
 apiRouter.use(async (req, res, next) => {
-  res.setHeader("Cache-Control", "private, no-store");
-  res.vary("Authorization");
   const path = req.path.replace(/\/+$/, "").toLowerCase();
+  const maxAge = req.headers.authorization ? 0 : publicCacheSeconds(req.method, path);
+  res.setHeader(
+    "Cache-Control",
+    maxAge > 0
+      ? `public, max-age=${maxAge}, stale-while-revalidate=${maxAge}`
+      : "private, no-store",
+  );
+  res.vary("Authorization");
   const infrastructure =
     (req.method === "GET" && path === "/health") ||
     (req.method === "GET" && path === "/events") ||

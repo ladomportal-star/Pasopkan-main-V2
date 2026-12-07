@@ -4,7 +4,7 @@
 // Helpers are non-throwing by default: failures resolve to `{ ok: false, ... }`.
 // Pass `{ throwOnError: true }` to get an exception instead.
 import { safeStorage } from "./storage";
-import { prepareMedia, resolveMedia } from "./media";
+import { prepareMedia, publicMediaUrl, resolveMedia } from "./media";
 import { SESSION_EXPIRED_EVENT, recordUserActivity } from "./authAccess";
 
 const configuredApiOrigin = String(import.meta.env.VITE_API_URL ?? "").trim();
@@ -254,6 +254,8 @@ async function request<T>(
     const resolved = mediaRequest
       ? data
       : await resolveMedia(data, async (reference) => {
+          const direct = publicMediaUrl(reference, import.meta.env.VITE_SUPABASE_URL);
+          if (direct) return direct;
           const result = await request<{ url: string }>(
             "GET",
             `/media/url?reference=${encodeURIComponent(reference)}`,
