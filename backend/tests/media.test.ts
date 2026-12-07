@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assertMediaReferences, resolveImage, uploadImage } from "../src/services/media.service.ts";
-import { prepareMedia, resolveMedia } from "../../frontend/src/lib/media.ts";
+import { prepareMedia, publicMediaUrl, resolveMedia } from "../../frontend/src/lib/media.ts";
 import { fromBackendEvent, toEventPayload } from "../../frontend/src/lib/eventPayload.ts";
 
 const publicRef = "storage://listing-media/owner/abcd-1234.png";
@@ -43,6 +43,19 @@ describe("media safety and form mapping", () => {
       description: "data:text/plain,a",
       galleryUrls: [publicRef],
     });
+  });
+  it("builds public image URLs in the browser, but never for private or odd references", () => {
+    const base = "https://abcd1234.supabase.co";
+    const ref = "storage://listing-media/owner/abcd-1234.png";
+    expect(publicMediaUrl(ref, base)).toBe(
+      "https://abcd1234.supabase.co/storage/v1/object/public/listing-media/owner/abcd-1234.png",
+    );
+    expect(publicMediaUrl(ref, base + "/")).toBe(publicMediaUrl(ref, base));
+    expect(publicMediaUrl(privateRef, base)).toBeNull();
+    expect(publicMediaUrl(ref + "/../x", base)).toBeNull();
+    expect(publicMediaUrl("storage://listing-media/owner/abcd.gif", base)).toBeNull();
+    expect(publicMediaUrl(ref, undefined)).toBeNull();
+    expect(publicMediaUrl(ref, "https://evil.example.com")).toBeNull();
   });
   it("propagates upload failure instead of saving base64", async () => {
     await expect(

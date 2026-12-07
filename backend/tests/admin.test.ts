@@ -427,6 +427,44 @@ describe("admin: blogs and site settings", () => {
     expect(edited.body.blog.publishedAt).toBe("2026-01-01");
   });
 
+  it("lets anonymous visitors cache public reads briefly, never signed-in ones", async () => {
+    const adminAuth = await admin();
+    await request(app)
+      .put("/api/admin/site-settings/contact_us")
+      .set(adminAuth)
+      .send({ data: { phone: "020 3333 3333" } });
+
+    const settings = await request(app).get("/api/site-settings/contact_us");
+    expect(settings.status).toBe(200);
+    expect(settings.headers["cache-control"]).toBe(
+      "public, max-age=300, stale-while-revalidate=300",
+    );
+    expect(settings.headers.vary).toContain("Authorization");
+    const events = await request(app).get("/api/events");
+    expect(events.headers["cache-control"]).toBe("public, max-age=30, stale-while-revalidate=30");
+
+    const signedIn = await request(app).get("/api/site-settings/contact_us").set(adminAuth);
+    expect(signedIn.headers["cache-control"]).toBe("private, no-store");
+    const adminList = await request(app).get("/api/admin/blogs").set(adminAuth);
+    expect(adminList.headers["cache-control"]).toBe("private, no-store");
+    expect((await request(app).get("/api/admin/blogs")).headers["cache-control"]).toBe(
+      "private, no-store",
+    );
+  });
+
+  it("keeps serving a setting with an embedded image when it cannot be moved to storage", async () => {
+    // Tests have no Storage credentials, so the one-time move fails and must not break reads.
+    const data = { slides: [{ id: "s1", imageUrl: "data:image/png;base64,iVBORw0KGgo=" }] };
+    await db.siteSetting.upsert({
+      where: { id: "home_hero" },
+      create: { id: "home_hero", data },
+      update: { data },
+    });
+    const response = await request(app).get("/api/site-settings/home_hero");
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual(data);
+  });
+
   it("records which site-setting keys changed", async () => {
     const adminAuth = await admin();
     await request(app)

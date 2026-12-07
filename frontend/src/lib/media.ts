@@ -30,6 +30,19 @@ export async function prepareMedia(
   return out;
 }
 
+const PUBLIC_REFERENCE = /^storage:\/\/listing-media\/[a-zA-Z0-9_-]+\/[a-f0-9-]+\.(?:png|jpeg|webp)$/;
+
+/**
+ * Public-bucket images have a fixed, permanent URL, so the browser can build it
+ * instead of asking the API once per image. Returns null when it cannot (private
+ * images, unknown formats, or no Supabase URL configured); the caller then asks the API.
+ */
+export function publicMediaUrl(reference: string, supabaseUrl: string | undefined): string | null {
+  const base = String(supabaseUrl ?? '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base) || !PUBLIC_REFERENCE.test(reference)) return null;
+  return `${base}/storage/v1/object/public/${reference.slice('storage://'.length)}`;
+}
+
 /** Canonical references remain unchanged; temporary display URLs are separate fields. */
 export async function resolveMedia(
   value: unknown,

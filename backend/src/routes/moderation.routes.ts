@@ -3,6 +3,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "../config/database.ts";
 import { uploadImage, resolveImage } from "../services/media.service.ts";
+import { hasInlineImages, moveInlineImages } from "../services/inline-media.service.ts";
+import { logger } from "../utils/logger.ts";
 import {
   requireAuth,
   requireRegisteredUser,
@@ -1377,9 +1379,38 @@ const blogIdParam = z.object({
   id: z.string().trim().min(1).max(120),
 });
 
+/**
+ * Older blog posts kept their cover as an embedded base64 image, which made the public
+ * blog list hundreds of KB. Move such covers to Storage once, the first time the list
+ * is read; on any failure keep serving the stored list unchanged.
+ */
+async function moveLegacyBlogCovers(stored: BlogPost[]): Promise<BlogPost[]> {
+  if (!hasInlineImages(stored.map((post) => post.coverImage))) return stored;
+  try {
+    const moved = await moveInlineImages(stored, "site-media", (reference) => reference);
+    return await db.$transaction(async (tx) => {
+      await lockBlogs(tx);
+      const current = await loadStoredBlogs(tx);
+      // Another request or an admin edit got there first: serve what is stored now.
+      if (JSON.stringify(current) !== JSON.stringify(stored)) return current;
+      await tx.siteSetting.update({
+        where: { id: "blogs" },
+        data: { data: { items: moved } as unknown as object },
+      });
+      return moved;
+    });
+  } catch (error) {
+    logger.warn(
+      { err: (error as Error).message },
+      "Could not move embedded blog covers to storage",
+    );
+    return stored;
+  }
+}
+
 router.get("/blogs", async (_req, res) => {
-  const blogs = (await loadStoredBlogs(db)).filter((post) => post.isPublished);
-  res.setHeader("Cache-Control", "no-store");
+  const stored = await moveLegacyBlogCovers(await loadStoredBlogs(db));
+  const blogs = stored.filter((post) => post.isPublished);
   res.json({ blogs: await withDisplayUrls(blogs) });
 });
 
@@ -1618,10 +1649,36 @@ router.delete(
   },
 );
 
+/**
+ * Settings saved before images were uploaded on save (the home hero) embed base64
+ * images. Move them to Storage once, the first time the setting is read; on any
+ * failure keep serving the stored value unchanged.
+ */
+async function moveLegacySettingImages(key: string, stored: unknown): Promise<unknown> {
+  if (!hasInlineImages(stored)) return stored;
+  try {
+    const moved = await moveInlineImages(stored, "site-media");
+    return await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "SiteSetting" WHERE id = ${key} FOR UPDATE`;
+      const current = await tx.siteSetting.findUnique({ where: { id: key } });
+      // An admin saved in the meantime: serve the newer value.
+      if (JSON.stringify(current?.data ?? null) !== JSON.stringify(stored))
+        return current?.data ?? null;
+      await tx.siteSetting.update({ where: { id: key }, data: { data: moved as object } });
+      return moved;
+    });
+  } catch (error) {
+    logger.warn(
+      { key, err: (error as Error).message },
+      "Could not move embedded setting images to storage",
+    );
+    return stored;
+  }
+}
+
 router.get("/site-settings/:key", validate({ params: siteSettingKeyParam }), async (req, res) => {
   const row = await db.siteSetting.findUnique({ where: { id: req.params.key } });
-  res.setHeader("Cache-Control", "no-store");
-  res.json({ data: row?.data ?? null });
+  res.json({ data: await moveLegacySettingImages(req.params.key, row?.data ?? null) });
 });
 
 router.put(
@@ -1638,17 +1695,21 @@ router.put(
     const admin = await db.user.findUnique({ where: { authId: req.user!.uid } });
     if (!admin || admin.role !== "admin") throw new HttpError(403, "Admins only");
 
+    // Store uploaded images in Storage and keep only their public URL in the setting,
+    // so the public settings response stays small and the images can be cached.
+    const data = await moveInlineImages(req.body.data as Record<string, unknown>, req.user!.uid);
+
     const saved = await db.$transaction(async (tx) => {
       const previous = await tx.siteSetting.findUnique({ where: { id: req.params.key } });
       const before = (previous?.data ?? {}) as Record<string, unknown>;
-      const after = req.body.data as Record<string, unknown>;
+      const after = data;
       const changedKeys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
         (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
       );
       const row = await tx.siteSetting.upsert({
         where: { id: req.params.key },
-        create: { id: req.params.key, data: req.body.data as object },
-        update: { data: req.body.data as object },
+        create: { id: req.params.key, data: data as object },
+        update: { data: data as object },
       });
       await tx.auditLog.create({
         data: {
