@@ -212,20 +212,13 @@ export default function Navbar() {
 
           {/* Action Center */}
           <div className="flex items-center gap-2 lg:gap-6">
-            {/* Search Trigger */}
+            {/* Search: an icon on every screen size (the wide desktop bar was removed). */}
             <button
+              type="button"
               onClick={() => setIsSearchOpen(true)}
-              className="lg:flex items-center gap-3 px-4 py-2 bg-gray-100 rounded-full text-gray-400 hover:bg-gray-200 transition-all group hidden md:flex min-w-[200px]"
-            >
-              <Search className="w-4 h-4" />
-              <span className="text-xs font-medium">{t.search}</span>
-            </button>
-
-            {/* Mobile Search Trigger */}
-            <button
-              onClick={() => setIsSearchOpen(true)}
-              className="md:hidden p-2 text-adv-slate hover:text-adv-orange transition-all rounded-full hover:bg-gray-50"
+              className="p-2 text-adv-slate hover:text-adv-orange transition-all rounded-full hover:bg-gray-50 cursor-pointer"
               title={t.search}
+              aria-label={t.search}
             >
               <Search className="w-5 h-5" />
             </button>
