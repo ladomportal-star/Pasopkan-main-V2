@@ -6,6 +6,7 @@ import { LaoEvent, getEventStatus } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
+import { cardImage } from '../lib/media';
 
 const translations = {
   en: {
@@ -115,12 +116,8 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
       {/* Visual Header */}
       <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">
         <img 
-          src={event.image.includes('unsplash.com') ? event.image.replace(/w=\d+/, 'w=600') : event.image} 
-          srcSet={
-            event.image.includes('unsplash.com') 
-            ? `${event.image.replace(/w=\d+/, 'w=400')} 400w, ${event.image.replace(/w=\d+/, 'w=800')} 800w`
-            : undefined
-          }
+          src={cardImage(event.image).src}
+          srcSet={cardImage(event.image).srcSet}
           sizes="(max-width: 640px) 250px, 400px"
           alt={event.title} 
           className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"

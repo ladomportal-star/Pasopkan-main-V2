@@ -1,5 +1,9 @@
-import Swal from "sweetalert2";
-import "sweetalert2/dist/sweetalert2.min.css";
+// The alert library (~50 KB gzipped) only loads the first time an alert is shown,
+// keeping it out of the bundle every visitor downloads.
+const loadSwal = () =>
+  Promise.all([import("sweetalert2"), import("sweetalert2/dist/sweetalert2.min.css")]).then(
+    ([module]) => module.default,
+  );
 
 type AlertLanguage = "en" | "lo";
 
@@ -9,7 +13,7 @@ export function showErrorAlert(
   title?: string,
 ): Promise<void> {
   const lao = lang === "lo";
-  return Swal.fire({
+  return loadSwal().then((Swal) => Swal.fire({
     icon: "error",
     title: title ?? (lao ? "ດຳເນີນການບໍ່ສຳເລັດ" : "Something went wrong"),
     text: message,
@@ -25,5 +29,5 @@ export function showErrorAlert(
       htmlContainer: "pasopkan-alert-message",
       confirmButton: "pasopkan-alert-confirm",
     },
-  }).then(() => undefined);
+  })).then(() => undefined);
 }

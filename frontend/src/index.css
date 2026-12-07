@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Lao:wght@400;500;600;700&family=Noto+Sans+Lao+Looped:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @variant dark (&:where(.dark, .dark *));
@@ -23,41 +22,14 @@ body {
   will-change: transform;
 }
 
-/* BoonHome & Boon Font Faces for Lao Language */
-@font-face {
-  font-family: 'BoonHome';
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Light.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/ttf/Boon-Light.ttf') format('truetype');
-}
-
+/* Boon (Lao/Thai UI font), self-hosted. Only Regular and Bold ship: the browser
+   uses the nearest of the two for 500/600 instead of downloading two more files. */
 @font-face {
   font-family: 'BoonHome';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Regular.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/ttf/Boon-Regular.ttf') format('truetype');
-}
-
-@font-face {
-  font-family: 'BoonHome';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Medium.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/ttf/Boon-Medium.ttf') format('truetype');
-}
-
-@font-face {
-  font-family: 'BoonHome';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-SemiBold.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/ttf/Boon-SemiBold.ttf') format('truetype');
+  src: url('/fonts/Boon-Regular.woff2') format('woff2');
 }
 
 @font-face {
@@ -65,45 +37,12 @@ body {
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Bold.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/ttf/Boon-Bold.ttf') format('truetype');
-}
-
-@font-face {
-  font-family: 'Boon Home';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Regular.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Boon Home';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Bold.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Boon';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Regular.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Boon';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fontuni/boon@master/fonts/woff2-ttf/Boon-Bold.woff2') format('woff2');
+  src: url('/fonts/Boon-Bold.woff2') format('woff2');
 }
 
 @theme {
-  --font-sans: "Phetsarath", "Phetsarath OT", "Roboto", "BoonHome", "Boon Home", "Boon", "Noto Sans Lao", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Phetsarath", "Phetsarath OT", "Roboto", "BoonHome", "Boon Home", "Boon", "Space Grotesk", sans-serif;
+  --font-sans: "Phetsarath", "Phetsarath OT", "Roboto", "BoonHome", "Noto Sans Lao", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Phetsarath", "Phetsarath OT", "Roboto", "BoonHome", "Space Grotesk", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 
   /* Klook-inspired Palette */
@@ -160,7 +99,7 @@ body {
   body {
     background-color: #ffffff;
     color: #222222;
-    font-family: 'Phetsarath', 'Phetsarath OT', 'Roboto', "BoonHome", "Boon Home", "Boon", "Noto Sans Lao", ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Phetsarath', 'Phetsarath OT', 'Roboto', "BoonHome", "Noto Sans Lao", ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -169,7 +108,7 @@ body {
   }
 
   body.lang-lo {
-    font-family: 'Phetsarath', 'Phetsarath OT', "BoonHome", "Boon Home", "Boon", "Noto Sans Lao", 'Roboto', sans-serif;
+    font-family: 'Phetsarath', 'Phetsarath OT', "BoonHome", "Noto Sans Lao", 'Roboto', sans-serif;
   }
   
   h1, h2, h3, h4 {
