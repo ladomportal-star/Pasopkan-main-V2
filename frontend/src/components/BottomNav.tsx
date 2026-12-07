@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Home, Ticket, User, Compass, Target, Shield } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { showsBottomNav } from '../lib/bottomNav';
 
 const translations = {
   en: {
@@ -20,7 +21,7 @@ export default function BottomNav() {
   const { lang } = useLanguage();
   const t = translations[lang];
 
-  if (/^\/(login|register)(\/|$)/i.test(location.pathname) || location.pathname === '/staff-scanner' || location.pathname === '/PskAdmin' || location.pathname === '/admin' || location.pathname === '/create') {
+  if (!showsBottomNav(location.pathname)) {
     return null;
   }
   

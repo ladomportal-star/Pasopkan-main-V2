@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Bell,
+  CalendarPlus,
   Clock,
   FileText,
   Globe2,
   KeyRound,
   Loader2,
   Phone,
+  QrCode,
   RotateCcw,
   ShieldCheck,
+  Ticket,
+  Wallet,
   X,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -247,6 +252,38 @@ export default function Login({
     }
   }
 
+  // What Pasopkan does and what an account gives you. Every claim here matches a live feature.
+  const benefits = [
+    {
+      icon: Ticket,
+      title: lo ? "ຈອງກິດຈະກຳທົ່ວລາວ" : "Book across Laos",
+      text: lo
+        ? "ງານບຸນ, ຄອນເສີດ, ເວີກຊັອບ ແລະ ທົວ ໃນບ່ອນດຽວ."
+        : "Festivals, concerts, workshops and tours in one place.",
+    },
+    {
+      icon: Wallet,
+      title: lo ? "ຈ່າຍດ້ວຍແອັບທະນາຄານ" : "Pay with your bank app",
+      text: lo
+        ? "BCEL One, LDB ແລະ JDB Yes — ຈ່າຍງ່າຍ ແລະ ປອດໄພ."
+        : "BCEL One, LDB and JDB Yes — quick and secure.",
+    },
+    {
+      icon: QrCode,
+      title: lo ? "ປີ້ QR ທັນທີ" : "Instant QR e-ticket",
+      text: lo
+        ? "ໄດ້ປີ້ທັນທີຫຼັງຈ່າຍ, ສະແກນເຂົ້າງານໄດ້ເລີຍ."
+        : "Your ticket arrives right after payment — just scan at the door.",
+    },
+    {
+      icon: Bell,
+      title: lo ? "ປີ້ ແລະ ແຈ້ງເຕືອນໃນບ່ອນດຽວ" : "Tickets and updates together",
+      text: lo
+        ? "ເບິ່ງປີ້, ປະຫວັດການຈອງ ແລະ ແຈ້ງເຕືອນກ່ຽວກັບງານຂອງທ່ານ."
+        : "See your tickets, order history and event notifications.",
+    },
+  ];
+
   return (
     <main
       className={`relative min-h-screen overflow-hidden transition-colors duration-300 ${
@@ -316,18 +353,40 @@ export default function Login({
             />
           </Link>
           <h1
-            className={`mt-6 max-w-2xl text-5xl font-black leading-[1.13] tracking-[-0.045em] xl:text-6xl ${dark ? "text-white" : "text-slate-950"}`}
+            className={`mt-5 max-w-2xl text-4xl font-black leading-[1.15] tracking-[-0.04em] xl:text-5xl ${dark ? "text-white" : "text-slate-950"}`}
           >
             {lo
               ? "ຄົ້ນພົບການຈອງປີ້ ແລະ ສ້າງຄວາມຊົງຈຳ"
               : "Discover, book, and make memories."}
           </h1>
           <p
-            className={`mt-6 max-w-xl text-lg leading-8 ${dark ? "text-zinc-400" : "text-slate-600"}`}
+            className={`mt-4 max-w-xl text-lg leading-8 ${dark ? "text-zinc-400" : "text-slate-600"}`}
           >
             {lo
-              ? "ລວມກິດຈະກຳງານບຸນ ແລະ ປະສົບການທີ່ໜ້າຈົດຈຳທົ່ວປະເທດລາວ ໄວ້ໃນບ່ອນດຽວ."
-              : "Events, festivals, and memorable experiences across Laos—carefully gathered in one place."}
+              ? "Pasopkan ແມ່ນແພລດຟອມຈອງປີ້ງານບຸນ, ກິດຈະກຳ ແລະ ປະສົບການທົ່ວປະເທດລາວ. ເຂົ້າລະບົບເພື່ອຮັບສິ່ງເຫຼົ່ານີ້:"
+              : "Pasopkan is where you find and book events and experiences across Laos. With an account you get:"}
+          </p>
+          <ul className="mt-8 grid max-w-2xl grid-cols-2 gap-4">
+            {benefits.map(({ icon: Icon, title, text }) => (
+              <li
+                key={title}
+                className={`rounded-3xl border p-5 ${
+                  dark
+                    ? "border-white/10 bg-white/5"
+                    : "border-white bg-white/70 shadow-sm shadow-orange-950/5"
+                }`}
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500/10 text-adv-orange">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className={`mt-4 text-base font-black ${dark ? "text-white" : "text-slate-900"}`}>{title}</p>
+                <p className={`mt-1 text-sm leading-6 ${dark ? "text-zinc-400" : "text-slate-600"}`}>{text}</p>
+              </li>
+            ))}
+          </ul>
+          <p className={`mt-6 flex items-center gap-2 text-sm font-semibold ${dark ? "text-zinc-400" : "text-slate-600"}`}>
+            <CalendarPlus className="h-4 w-4 text-adv-orange" aria-hidden="true" />
+            {lo ? "ເປັນຜູ້ຈັດງານບໍ? ໃຊ້ບັນຊີດຽວກັນເພື່ອສ້າງງານ ແລະ ຂາຍປີ້ ຫຼັງຜ່ານການກວດສອບ." : "Organizing an event? Use the same account to submit it and sell tickets once it's approved."}
           </p>
         </motion.section>
 
@@ -560,6 +619,34 @@ export default function Login({
           </p>
 
         </motion.section>
+
+        {/* Small screens: the same benefits, compact, under the sign-in card. */}
+        <section className="mx-auto w-full max-w-124 lg:hidden" aria-labelledby="login-benefits">
+          <h2
+            id="login-benefits"
+            className={`px-1 text-base font-black ${dark ? "text-white!" : "text-slate-900!"}`}
+          >
+            {lo ? "ສິ່ງທີ່ທ່ານຈະໄດ້ຮັບ" : "What you get with Pasopkan"}
+          </h2>
+          <ul className="mt-3 space-y-2.5">
+            {benefits.map(({ icon: Icon, title, text }) => (
+              <li
+                key={title}
+                className={`flex items-start gap-3 rounded-2xl border p-3.5 ${
+                  dark ? "border-white/10 bg-white/5" : "border-white bg-white/70"
+                }`}
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-500/10 text-adv-orange">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className={`block text-sm font-black ${dark ? "text-white" : "text-slate-900"}`}>{title}</span>
+                  <span className={`mt-0.5 block text-sm leading-5 ${dark ? "text-zinc-400" : "text-slate-600"}`}>{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       {/* Terms & Conditions Modal */}
