@@ -20,6 +20,7 @@ process.env.WENOVA_SMS_HEADER = "WNV-OTP";
 process.env.WENOVA_SMS_API_URL = "https://apimicroservices.wenova.fun/sms/package";
 const { deliverSmsHook } = await import("../src/services/sms-hook.service.ts");
 const { default: smsHookRoutes } = await import("../src/routes/sms-hook.routes.ts");
+const { logger } = await import("../src/utils/logger.ts");
 
 function signed(body: object, id = "msg_test_1", time = Math.floor(Date.now() / 1000)) {
   const raw = JSON.stringify(body);
@@ -73,12 +74,13 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => ({
-          success: true,
-          message: "Request successful",
-          data: {},
-          statusCode: 200,
-        }),
+        text: async () =>
+          JSON.stringify({
+            success: true,
+            message: "Request successful",
+            data: {},
+            statusCode: 200,
+          }),
       }),
     );
   });
@@ -147,7 +149,7 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => ({ success: true, data: { resultCode: 20000 } }),
+        text: async () => JSON.stringify({ success: true, data: { resultCode: 20000 } }),
       }),
     );
     const event = signed(phoneChange);
@@ -161,7 +163,7 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => ({ success: true, code: 90001, data: {} }),
+        text: async () => JSON.stringify({ success: true, code: 90001, data: {} }),
       }),
     );
     const event = signed(phoneChange);
@@ -197,7 +199,7 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ success: false, data: { resultCode: 30105 } }),
+        text: async () => JSON.stringify({ success: false, data: { resultCode: 30105 } }),
       }),
     );
     const result = await postSigned(signed(phoneChange));
@@ -212,7 +214,7 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => ({ success: true, code: 30105, data: {} }),
+        text: async () => JSON.stringify({ success: true, code: 30105, data: {} }),
       }),
     );
     expect((await postSigned(signed(phoneChange, "msg_business_error"))).status).toBe(502);
@@ -223,7 +225,7 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: false,
         status: 400,
-        json: async () => ({ success: true, data: {} }),
+        text: async () => JSON.stringify({ success: true, data: {} }),
       }),
     );
     expect((await postSigned(signed(phoneChange, "msg_http_error"))).status).toBe(502);
@@ -245,7 +247,8 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => ({ success: true, code: 90001, data: { resultCode: null } }),
+        text: async () =>
+          JSON.stringify({ success: true, code: 90001, data: { resultCode: null } }),
       }),
     );
     const event = signed(phoneChange);
@@ -261,11 +264,74 @@ describe("Supabase Send SMS hook -> Wenova", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => ({ success: true }),
+        text: async () => JSON.stringify({ success: true }),
       }),
     );
     const event = signed(phoneChange);
     expect((await postSigned(event)).status).toBe(502);
     expect(db.get(event.id)?.status).toBe("pending");
+  });
+  it("logs why a non-JSON gateway reply failed, without the OTP or phone", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Headers({ "content-type": "text/html" }),
+        text: async () => "<html>Not Found: 2022222222 code 123456</html>",
+      }),
+    );
+    const event = signed(phoneChange, "msg_html_reply");
+    expect((await postSigned(event)).status).toBe(502);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ httpStatus: 404, contentType: "text/html" }),
+      "Wenova SMS response was not JSON",
+    );
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain("Not Found");
+    expect(logged).not.toContain("123456");
+    expect(logged).not.toContain("2022222222");
+  });
+
+  it("logs the provider's rejection message and codes", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: async () =>
+          JSON.stringify({ success: false, message: "Invalid token", statusCode: 401 }),
+      }),
+    );
+    expect((await postSigned(signed(phoneChange, "msg_bad_token"))).status).toBe(502);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        httpStatus: 401,
+        success: false,
+        statusCode: 401,
+        providerMessage: "Invalid token",
+      }),
+      "Wenova rejected SMS delivery",
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("123456");
+  });
+
+  it("logs the network failure kind when the gateway is unreachable", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockRejectedValue(
+          Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }),
+        ),
+    );
+    expect((await postSigned(signed(phoneChange, "msg_dns"))).status).toBe(503);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ errorName: "TypeError", errorCode: "ENOTFOUND" }),
+      "Wenova SMS request failed before a response",
+    );
   });
 });

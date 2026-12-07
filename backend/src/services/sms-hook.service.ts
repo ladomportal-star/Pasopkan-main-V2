@@ -73,9 +73,7 @@ function parsePayload(body: Buffer) {
     payload.user?.phone_change,
     payload.user?.phone,
     (payload as { phone?: unknown }).phone,
-  ].find(
-    (value): value is string => typeof value === "string" && value.trim().length > 0,
-  );
+  ].find((value): value is string => typeof value === "string" && value.trim().length > 0);
   const rawOtp = payload.sms?.otp;
   const otp = rawOtp !== undefined && rawOtp !== null ? String(rawOtp).trim() : "";
   // Supabase may store a Lao phone with or without its leading +. Normalize only
@@ -110,6 +108,35 @@ function checkedConfig() {
   return { secret, ...checkedWenovaConfig() };
 }
 
+/**
+ * Provider text for logs only: digit runs (OTPs, phone numbers) are masked and the
+ * length is capped so a reflected request can never leak a code into the logs.
+ */
+export function redactProviderText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const clean = value
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\d{4,}/g, "[digits]");
+  return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean || undefined;
+}
+
+function providerSummary(
+  httpStatus: number,
+  envelope: { success?: unknown; code?: unknown; statusCode?: unknown } | null,
+  resultCode: unknown,
+) {
+  const fields = envelope as { message?: unknown; error?: unknown } | null;
+  return {
+    httpStatus,
+    success: envelope?.success,
+    topCode: envelope?.code,
+    statusCode: envelope?.statusCode,
+    resultCode,
+    providerMessage: redactProviderText(fields?.message ?? fields?.error),
+  };
+}
+
 class WenovaExplicitRejection extends SmsHookError {}
 
 async function sendThroughWenova(
@@ -133,15 +160,38 @@ async function sendThroughWenova(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
+  } catch (error) {
+    logger.warn(
+      {
+        errorName: (error as { name?: unknown })?.name,
+        errorCode: (error as { cause?: { code?: unknown } })?.cause?.code,
+        timeoutMs,
+      },
+      "Wenova SMS request failed before a response",
+    );
     // The gateway might have accepted the request before a timeout. Do not automatically resend.
     throw new SmsHookError(503, "SMS gateway response is uncertain", true);
   }
 
+  const contentType = response.headers?.get?.("content-type") ?? undefined;
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    logger.warn(
+      { httpStatus: response.status, contentType },
+      "Wenova SMS response body could not be read",
+    );
+    throw new SmsHookError(502, "SMS gateway response is uncertain", true);
+  }
   let result: unknown;
   try {
-    result = await response.json();
+    result = JSON.parse(text);
   } catch {
+    logger.warn(
+      { httpStatus: response.status, contentType, body: redactProviderText(text) },
+      "Wenova SMS response was not JSON",
+    );
     throw new SmsHookError(502, "SMS gateway response is uncertain", true);
   }
   const envelope =
@@ -184,12 +234,18 @@ async function sendThroughWenova(
     envelope?.success === false ||
     (response.status >= 400 && response.status < 500);
   if (explicitlyRejected) {
-    if (Number.isInteger(code)) logger.warn({ code }, "Wenova rejected SMS hook delivery");
+    logger.warn(
+      {
+        ...providerSummary(response.status, envelope, resultCode),
+        code: Number.isInteger(code) ? code : undefined,
+      },
+      "Wenova rejected SMS delivery",
+    );
     throw new WenovaExplicitRejection(code === 30501 ? 429 : 502, "SMS gateway rejected delivery");
   }
   // A pending/unknown response must not be treated as delivered or retried automatically.
   logger.warn(
-    { httpStatus: response.status, hasData, hasResultCode, success: envelope?.success === true },
+    { ...providerSummary(response.status, envelope, resultCode), hasData, hasResultCode },
     "Wenova SMS response was not confirmed",
   );
   throw new SmsHookError(502, "SMS gateway response is uncertain", true);
