@@ -9,10 +9,37 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
+const STORAGE_KEY = 'pasopkan-lang';
+
+/**
+ * The visitor's saved choice; otherwise Lao for people in Laos (by time zone, since many
+ * phones there run in English or Thai) or with Lao/Thai browsers, and English for the rest.
+ */
+function initialLanguage(): Language {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === 'en' || saved === 'lo') return saved;
+  } catch {
+    // Storage can be unavailable (private mode); fall through to detection.
+  }
+  try {
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Vientiane') return 'lo';
+  } catch {
+    // Ignore: very old browsers without Intl time zones.
+  }
+  const preferred = navigator.languages?.length ? navigator.languages : [navigator.language];
+  return preferred.some((code) => /^(lo|th)\b/i.test(code ?? '')) ? 'lo' : 'en';
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Language>('lo');
+  const [lang, setLang] = useState<Language>(initialLanguage);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // Not saved; the choice still applies until the page is closed.
+    }
     document.documentElement.lang = lang;
     if (lang === 'lo') {
       document.body.classList.add('lang-lo');

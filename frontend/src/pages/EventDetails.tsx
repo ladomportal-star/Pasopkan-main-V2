@@ -61,7 +61,8 @@ import { LaoEvent, TicketTier, Coupon } from "../data/events";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
 import { fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
-import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
+import { formatEventDateRange } from "../lib/dateFormat";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
   getDistrictsForProvince,
   laosProvinces,
@@ -267,13 +268,6 @@ const formatDateString = (year: number, month: number, day: number) => {
   return `${year}-${mm}-${dd}`;
 };
 
-// Helper to format event date cleanly without UTC timezone shift (Dashboard Ticket style)
-const formatEventDetailsDate = (
-  dateStr?: string,
-  _lang: "en" | "lo" = "en",
-  fallback = "",
-) => (dateStr ? formatEventDateDDMMYYYY(dateStr) : fallback);
-
 // Helper to extract clean start time (Dashboard Ticket style)
 const formatEventStartTime = (timeStr?: string): string => {
   if (!timeStr) return "";
@@ -432,7 +426,7 @@ function InlineCalendar({
         {calendarDays[lang].map((day, idx) => (
           <span
             key={idx}
-            className="text-[10px] font-bold text-gray-400 uppercase tracking-wider"
+            className="text-xs font-bold text-gray-400 uppercase tracking-wider"
           >
             {day}
           </span>
@@ -499,7 +493,7 @@ function InlineCalendar({
       </div>
 
       {/* Legend / Helper Info */}
-      <div className="flex items-center justify-between text-[10px] font-semibold text-gray-400 border-t border-gray-200/50 pt-2.5">
+      <div className="flex items-center justify-between text-xs font-semibold text-gray-400 border-t border-gray-200/50 pt-2.5">
         <div className="flex items-center gap-1.5">
           <div className="w-2.5 h-2.5 rounded-full bg-adv-orange" />
           <span>{lang === "en" ? "Selected" : "ເລືອກແລ້ວ"}</span>
@@ -758,6 +752,11 @@ export default function EventDetails({
   const currency = lang === "lo" ? "ກີບ" : "Kip";
 
   const [event, setEvent] = useState<LaoEvent | null>(null);
+  // The mobile and desktop title blocks are both in the DOM (one hidden by CSS);
+  // only the visible one is the page's <h1>.
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const MobileTitleTag = isDesktop ? "p" : "h1";
+  const DesktopTitleTag = isDesktop ? "h1" : "p";
   const [selectedTier, setSelectedTier] = useState<TicketTier | null>(null);
   const [tierQuantities, setTierQuantities] = useState<Record<string, number>>(
     {},
@@ -1318,6 +1317,26 @@ export default function EventDetails({
     ? event.description.replace(/<[^>]*>?/gm, "").trim()
     : "";
 
+  // When the event happens. Flexible events show the span of their bookable dates.
+  const bookableDates = (event.availableDates || [])
+    .map(({ date }) => date)
+    .filter(Boolean)
+    .sort();
+  const eventDateText =
+    event.dateType === "flexible" && bookableDates.length > 0
+      ? formatEventDateRange(bookableDates[0], bookableDates[bookableDates.length - 1], lang)
+      : formatEventDateRange(event.date, event.endDate, lang);
+  const eventTimeText =
+    event.time && event.dateType !== "booking" ? formatEventStartTime(event.time) : "";
+
+  // Prices read "Free" instead of "0 Kip", as they do on the event cards.
+  const tierPrices = (event.ticketTiers ?? [])
+    .map((tier) => Number(tier.price))
+    .filter((price) => Number.isFinite(price));
+  const lowestPrice = tierPrices.length > 0 ? Math.min(...tierPrices) : Number(event.price || 0);
+  const formatPrice = (price: number) =>
+    price === 0 ? (lang === "en" ? "Free" : "ຟຣີ") : `${price.toLocaleString()} ${currency}`;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -1606,12 +1625,12 @@ export default function EventDetails({
                   {/* Title & Metadata Centered Section */}
                   <div className="text-center space-y-4 px-4 py-6 border-b border-gray-100 bg-gray-50/20">
                     <div className="space-y-1.5">
-                      <span className="inline-block bg-adv-orange/10 text-adv-orange px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-adv-orange/20">
+                      <span className="inline-block bg-adv-orange/10 text-adv-orange px-3 py-0.5 rounded-full text-xs font-black uppercase tracking-widest border border-adv-orange/20">
                         {event.category || "Event"}
                       </span>
-                      <h1 className="text-xl sm:text-2xl font-black tracking-tight text-adv-slate leading-tight font-sans px-2">
+                      <MobileTitleTag className="text-xl sm:text-2xl font-black tracking-tight text-adv-slate leading-tight font-sans px-2">
                         {event.title}
-                      </h1>
+                      </MobileTitleTag>
                     </div>
 
                     <div className="flex flex-col items-center gap-1.5 pt-0.5">
@@ -1623,21 +1642,16 @@ export default function EventDetails({
                           </span>
                         </div>
                       </div>
-                      {event.dateType !== "flexible" && (
-                        <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] sm:text-xs font-semibold">
-                          <div className="flex items-center gap-1 text-gray-500">
-                            <Calendar className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                            <span>
-                              {formatEventDetailsDate(
-                                event.date,
-                                lang as "en" | "lo",
-                              )}
-                            </span>
+                      {eventDateText && (
+                        <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-semibold">
+                          <div className="flex items-center gap-1.5 text-adv-slate">
+                            <Calendar className="w-4 h-4 text-adv-orange shrink-0" />
+                            <span>{eventDateText}</span>
                           </div>
-                          {event.time && event.dateType !== "booking" && (
-                            <div className="flex items-center gap-1 text-gray-500">
-                              <Clock className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                              <span>{formatEventStartTime(event.time)}</span>
+                          {eventTimeText && (
+                            <div className="flex items-center gap-1.5 text-adv-slate">
+                              <Clock className="w-4 h-4 text-adv-orange shrink-0" />
+                              <span>{eventTimeText}</span>
                             </div>
                           )}
                         </div>
@@ -1723,14 +1737,14 @@ export default function EventDetails({
                       {/* Overlay Title on Image */}
                       <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8 text-white flex flex-col justify-end h-full z-20 pointer-events-none">
                         <div className="mb-2.5 flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1 bg-adv-orange/90 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-white shadow-lg shadow-orange-500/10 border border-white/10">
+                          <span className="inline-flex items-center gap-1 bg-adv-orange/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest text-white shadow-lg shadow-orange-500/10 border border-white/10">
                             {event.category || "Event"}
                           </span>
                         </div>
 
-                        <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-4 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] font-sans text-white">
+                        <DesktopTitleTag className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-4 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] font-sans text-white">
                           {event.title}
-                        </h1>
+                        </DesktopTitleTag>
 
                         {/* Ticket Dashboard style location on line 1, date and time on line 2 */}
                         <div className="flex flex-col items-start gap-2">
@@ -1743,23 +1757,16 @@ export default function EventDetails({
                             </div>
                           </div>
 
-                          {event.dateType !== "flexible" && (
-                            <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                          {eventDateText && (
+                            <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
                               <div className="flex items-center gap-1.5 text-white/90 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/15 shadow-sm">
-                                <Calendar className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                                <span>
-                                  {formatEventDetailsDate(
-                                    event.date,
-                                    lang as "en" | "lo",
-                                  )}
-                                </span>
+                                <Calendar className="w-4 h-4 text-adv-orange shrink-0" />
+                                <span>{eventDateText}</span>
                               </div>
-                              {event.time && event.dateType !== "booking" && (
+                              {eventTimeText && (
                                 <div className="flex items-center gap-1.5 text-white/90 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/15 shadow-sm">
-                                  <Clock className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                                  <span>
-                                    {formatEventStartTime(event.time)}
-                                  </span>
+                                  <Clock className="w-4 h-4 text-adv-orange shrink-0" />
+                                  <span>{eventTimeText}</span>
                                 </div>
                               )}
                             </div>
@@ -1795,9 +1802,9 @@ export default function EventDetails({
                 ) : (
                   /* Title with NO background image - should be black / text-adv-slate */
                   <div className="p-6 border-b border-gray-200/60 bg-gray-50/50 block">
-                    <h1 className="text-xl sm:text-3xl font-black tracking-tight leading-tight mb-4 text-adv-slate">
+                    <DesktopTitleTag className="text-xl sm:text-3xl font-black tracking-tight leading-tight mb-4 text-adv-slate">
                       {event.title}
-                    </h1>
+                    </DesktopTitleTag>
 
                     {/* Ticket Dashboard style location on line 1, date and time on line 2 */}
                     <div className="flex flex-col items-start gap-2">
@@ -1826,21 +1833,16 @@ export default function EventDetails({
                         )}
                       </div>
 
-                      {event.dateType !== "flexible" && (
-                        <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                      {eventDateText && (
+                        <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
                           <div className="flex items-center gap-1.5 text-gray-600 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-xs">
-                            <Calendar className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                            <span>
-                              {formatEventDetailsDate(
-                                event.date,
-                                lang as "en" | "lo",
-                              )}
-                            </span>
+                            <Calendar className="w-4 h-4 text-adv-orange shrink-0" />
+                            <span>{eventDateText}</span>
                           </div>
-                          {event.time && event.dateType !== "booking" && (
+                          {eventTimeText && (
                             <div className="flex items-center gap-1.5 text-gray-600 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-xs">
-                              <Clock className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                              <span>{formatEventStartTime(event.time)}</span>
+                              <Clock className="w-4 h-4 text-adv-orange shrink-0" />
+                              <span>{eventTimeText}</span>
                             </div>
                           )}
                         </div>
@@ -1852,16 +1854,19 @@ export default function EventDetails({
 
               {/* Event Details Sections */}
               <div className="block">
-                <div className="px-6 pt-3 sm:pt-4 pb-2">
-                  <div className="prose prose-orange max-w-none">
-                    <h2 className="text-sm font-bold text-adv-slate uppercase tracking-wider mb-2">
-                      {t.aboutEvent}
-                    </h2>
-                    <div className="event-description text-gray-800 leading-relaxed text-sm rich-text-content">
-                      {renderFormattedDescription(event.description)}
+                {/* Hidden when the organizer wrote no description, so the heading never stands alone. */}
+                {(rawDescription || /<img\b/i.test(event.description || "")) && (
+                  <div className="px-6 pt-3 sm:pt-4 pb-2">
+                    <div className="prose prose-orange max-w-none">
+                      <h2 className="text-sm font-bold text-adv-slate uppercase tracking-wider mb-2">
+                        {t.aboutEvent}
+                      </h2>
+                      <div className="event-description text-gray-800 leading-relaxed text-sm rich-text-content">
+                        {renderFormattedDescription(event.description)}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* Public Map & Location Venue Section */}
                 {event.eventType !== "online" ? (
@@ -1989,7 +1994,7 @@ export default function EventDetails({
 
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-gray-400">
                         {t.organizerTitle}
                       </span>
                     </div>
@@ -2015,7 +2020,7 @@ export default function EventDetails({
                 <div className="mt-4 pt-3.5 border-t border-gray-100 animate-fadeIn space-y-3">
                   {/* Organizer Description / Bio */}
                   <div>
-                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5 text-adv-orange" />
                       <span>
                         {t.aboutOrganizer ||
@@ -2047,7 +2052,7 @@ export default function EventDetails({
                       {event.organizerEmail && (
                         <a
                           href={`mailto:${event.organizerEmail}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
                           title={event.organizerEmail}
                         >
                           <Mail className="w-3 h-3 text-adv-orange" />
@@ -2057,7 +2062,7 @@ export default function EventDetails({
                       {event.organizerPhone && (
                         <a
                           href={`tel:${event.organizerPhone}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
                         >
                           <Phone className="w-3 h-3 text-adv-orange" />
                           <span>{event.organizerPhone}</span>
@@ -2068,7 +2073,7 @@ export default function EventDetails({
                           href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-[11px] font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-xs font-bold transition-colors"
                         >
                           <Facebook className="w-3 h-3" />
                           <span>Facebook</span>
@@ -2079,7 +2084,7 @@ export default function EventDetails({
                           href={event.organizerSocialLinks.instagram.startsWith("http") ? event.organizerSocialLinks.instagram : `https://instagram.com/${event.organizerSocialLinks.instagram.replace(/^@/, '')}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-[11px] font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-xs font-bold transition-colors"
                         >
                           <Instagram className="w-3 h-3" />
                           <span>Instagram</span>
@@ -2090,7 +2095,7 @@ export default function EventDetails({
                           href={event.organizerSocialLinks.whatsapp.startsWith("http") ? event.organizerSocialLinks.whatsapp : `https://wa.me/${event.organizerSocialLinks.whatsapp.replace(/[^0-9]/g, '')}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-[11px] font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-xs font-bold transition-colors"
                         >
                           <MessageSquare className="w-3 h-3" />
                           <span>WhatsApp</span>
@@ -2101,7 +2106,7 @@ export default function EventDetails({
                           href={event.organizerSocialLinks.website.startsWith("http") ? event.organizerSocialLinks.website : `https://${event.organizerSocialLinks.website}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-[11px] font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-xs font-bold transition-colors"
                         >
                           <Globe className="w-3 h-3 text-adv-orange" />
                           <span>Website</span>
@@ -2122,7 +2127,7 @@ export default function EventDetails({
                   <Calendar className="w-6 h-6 text-slate-600" />
                 </div>
                 <div className="space-y-1.5">
-                  <span className="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-extrabold text-[10px] uppercase tracking-widest border border-slate-200">
+                  <span className="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs uppercase tracking-widest border border-slate-200">
                     {lang === "en" ? "Past Event" : "ກິດຈະກຳຜ່ານມາແລ້ວ"}
                   </span>
                   <h3 className="font-extrabold text-adv-slate text-base">
@@ -2134,7 +2139,7 @@ export default function EventDetails({
                       : "ກິດຈະກຳນີ້ໄດ້ຈັດຂຶ້ນຜ່ານມາແລ້ວ. ບໍ່ສາມາດຊື້ປີ້ໄດ້ອີກ."}
                   </p>
                 </div>
-                <div className="pt-3 border-t border-gray-100 text-[11px] text-gray-400 font-semibold">
+                <div className="pt-3 border-t border-gray-100 text-xs text-gray-400 font-semibold">
                   {lang === "en"
                     ? "You can still view activity details, location map, and organizer information below."
                     : "ທ່ານຍັງສາມາດເບິ່ງລາຍລະອຽດ, ແຜນທີ່ ແລະ ຂໍ້ມູນຜູ້ຈັດງານໄດ້ຢູ່ລຸ່ມນີ້."}
@@ -2183,7 +2188,7 @@ export default function EventDetails({
                   {event.dateType === "booking" && (
                     <div className="p-3 bg-amber-50/60 border border-amber-200/60 rounded-xl text-xs space-y-2">
                       {event.bookingCapacity && (
-                        <div className="flex items-center justify-between text-amber-800 text-[11px]">
+                        <div className="flex items-center justify-between text-amber-800 text-xs">
                           <span>
                             {lang === "en"
                               ? "Max Capacity / Slot / Day"
@@ -2197,7 +2202,7 @@ export default function EventDetails({
                         </div>
                       )}
                       {event.bookingApprovalMode && (
-                        <div className="flex items-center justify-between text-amber-800 text-[11px]">
+                        <div className="flex items-center justify-between text-amber-800 text-xs">
                           <span>
                             {lang === "en" ? "Confirmation" : "ການຢືນຢັນ"}:
                           </span>
@@ -2239,7 +2244,7 @@ export default function EventDetails({
                             {t.selectTimeSlot}
                           </label>
                           {event.dateType === "booking" && (
-                            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                            <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                               {lang === "en"
                                 ? "Capacity / slot / day"
                                 : "ຈຳນວນຄົນ/ຮອບ/ວັນ"}
@@ -2272,7 +2277,7 @@ export default function EventDetails({
                                 <span className="font-mono font-black text-xs">
                                   {slot}
                                 </span>
-                                <span className="text-[9px] text-gray-400 font-extrabold uppercase tracking-wider">
+                                <span className="text-xs text-gray-400 font-extrabold uppercase tracking-wider">
                                   {parseInt(slot.split(":")[0], 10) < 12
                                     ? lang === "en"
                                       ? "Morning"
@@ -2287,7 +2292,7 @@ export default function EventDetails({
                                 </span>
                                 {slotCap !== null && (
                                   <span
-                                    className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md mt-1 flex items-center gap-1 border ${
+                                    className={`text-xs font-extrabold px-1.5 py-0.5 rounded-md mt-1 flex items-center gap-1 border ${
                                       isSelected
                                         ? "bg-orange-100 text-adv-orange border-orange-200"
                                         : "bg-gray-100 text-gray-600 border-gray-200"
@@ -2337,14 +2342,14 @@ export default function EventDetails({
                           {t.selectTickets}
                         </label>
                         {event.showRemainingTickets && (
-                            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md flex items-center gap-1">
+                            <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md flex items-center gap-1">
                             {lang === "en"
                               ? `${totalAvailableTickets} Available`
                               : `ເຫຼືອ ${totalAvailableTickets} ໃບ`}
                           </span>
                         )}
                       </div>
-                        <span className="text-[11px] text-gray-500">
+                        <span className="text-xs text-gray-500">
                         {lang === "en"
                           ? `Max ${effectiveMaxTickets} total tickets`
                           : `ສູງສຸດ ${effectiveMaxTickets} ໃບທັງໝົດ`}
@@ -2378,17 +2383,17 @@ export default function EventDetails({
                                 </p>
                                 {event.showRemainingTickets &&
                                   (isSoldOut ? (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md">
+                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md">
                                       {lang === "en" ? "Sold Out" : "ໝົດແລ້ວ"}
                                     </span>
                                   ) : tierAvailable <= 10 ? (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">
+                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">
                                       {lang === "en"
                                         ? `${tierAvailable} left`
                                         : `ເຫຼືອ ${tierAvailable} ໃບ`}
                                     </span>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
                                       {lang === "en"
                                         ? `${tierAvailable} remaining`
                                         : `ເຫຼືອ ${tierAvailable} ໃບ`}
@@ -2404,7 +2409,7 @@ export default function EventDetails({
                                     : `${tier.price.toLocaleString()} ${currency}`}
                                 </span>
                                 {tier.description && (
-                                  <span className="text-[11px] text-gray-500 font-normal truncate max-w-[180px]">
+                                  <span className="text-xs text-gray-500 font-normal truncate max-w-[180px]">
                                     • {tier.description}
                                   </span>
                                 )}
@@ -2461,14 +2466,14 @@ export default function EventDetails({
                       <span className="text-xs font-black text-adv-slate block">
                         {t.quantity}
                       </span>
-                      <span className="text-[10px] text-gray-400 font-semibold block">
+                      <span className="text-xs text-gray-400 font-semibold block">
                         {lang === "en"
                           ? `Max ${effectiveMaxTickets} per transaction`
                           : `ສູງສຸດ ${effectiveMaxTickets} ໃບ/ຄັ້ງ`}
                       </span>
                       {event.showRemainingTickets && (
                         <div className="mt-1">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
                             <Ticket className="w-2.5 h-2.5 text-emerald-600" />
                             {lang === "en"
                               ? `${event.availableTickets || 100} available tickets`
@@ -2572,7 +2577,7 @@ export default function EventDetails({
                         </button>
                       </div>
                       {promoError && (
-                        <p className="text-[9px] font-bold text-red-500 mt-1.5">
+                        <p className="text-xs font-bold text-red-500 mt-1.5">
                           {promoError}
                         </p>
                       )}
@@ -2608,7 +2613,9 @@ export default function EventDetails({
                   <div className="flex items-center justify-between pt-3 border-t border-gray-100 font-semibold text-sm text-adv-slate mt-1">
                     <span>{t.total}</span>
                     <span className="text-base text-adv-orange font-semibold tabular-nums">
-                      {totalPrice.toLocaleString()} {currency}
+                      {totalPrice === 0 && lowestPrice === 0
+                        ? formatPrice(0)
+                        : `${totalPrice.toLocaleString()} ${currency}`}
                     </span>
                   </div>
                 </div>
@@ -2667,10 +2674,10 @@ export default function EventDetails({
 
                 <div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-gray-400">
                       {t.organizerTitle}
                     </span>
-                    <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-[8px] font-extrabold text-emerald-600 border border-emerald-100/30">
+                    <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-xs font-extrabold text-emerald-600 border border-emerald-100/30">
                       <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
                       {lang === "en" ? "VERIFIED" : "ຢືນຢັນແລ້ວ"}
                     </span>
@@ -2697,7 +2704,7 @@ export default function EventDetails({
               <div className="mt-4 pt-3.5 border-t border-gray-100 animate-fadeIn space-y-3">
                 {/* Organizer Description / Bio */}
                 <div>
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
                     <Building2 className="w-3.5 h-3.5 text-adv-orange" />
                     <span>
                       {t.aboutOrganizer ||
@@ -2729,7 +2736,7 @@ export default function EventDetails({
                     {event.organizerEmail && (
                       <a
                         href={`mailto:${event.organizerEmail}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
                         title={event.organizerEmail}
                       >
                         <Mail className="w-3 h-3 text-adv-orange" />
@@ -2739,7 +2746,7 @@ export default function EventDetails({
                     {event.organizerPhone && (
                       <a
                         href={`tel:${event.organizerPhone}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-[11px] font-semibold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
                       >
                         <Phone className="w-3 h-3 text-adv-orange" />
                         <span>{event.organizerPhone}</span>
@@ -2750,7 +2757,7 @@ export default function EventDetails({
                         href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-[11px] font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-xs font-bold transition-colors"
                       >
                         <Facebook className="w-3 h-3" />
                         <span>Facebook</span>
@@ -2761,7 +2768,7 @@ export default function EventDetails({
                         href={event.organizerSocialLinks.instagram.startsWith("http") ? event.organizerSocialLinks.instagram : `https://instagram.com/${event.organizerSocialLinks.instagram.replace(/^@/, '')}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-[11px] font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-xs font-bold transition-colors"
                       >
                         <Instagram className="w-3 h-3" />
                         <span>Instagram</span>
@@ -2772,7 +2779,7 @@ export default function EventDetails({
                         href={event.organizerSocialLinks.whatsapp.startsWith("http") ? event.organizerSocialLinks.whatsapp : `https://wa.me/${event.organizerSocialLinks.whatsapp.replace(/[^0-9]/g, '')}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-[11px] font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-xs font-bold transition-colors"
                       >
                         <MessageSquare className="w-3 h-3" />
                         <span>WhatsApp</span>
@@ -2783,7 +2790,7 @@ export default function EventDetails({
                         href={event.organizerSocialLinks.website.startsWith("http") ? event.organizerSocialLinks.website : `https://${event.organizerSocialLinks.website}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-[11px] font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-xs font-bold transition-colors"
                       >
                         <Globe className="w-3 h-3 text-adv-orange" />
                         <span>Website</span>
@@ -2823,12 +2830,11 @@ export default function EventDetails({
               }`}
             >
               <div className="flex flex-col text-left">
-                <span className="text-[10px] uppercase tracking-wider opacity-85 font-bold">
+                <span className="text-xs uppercase tracking-wider opacity-85 font-bold">
                   {lang === "en" ? "Starting Price" : "ລາຄາເລີ່ມຕົ້ນ"}
                 </span>
                 <span className="text-base font-black leading-tight">
-                  {(selectedTier?.price || event.price || 0).toLocaleString()}{" "}
-                  {currency}
+                  {formatPrice(lowestPrice)}
                 </span>
               </div>
 

@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Clock } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { LaoEvent } from '../data/events';
-import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
+import { formatEventDateRange } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
 import { cardImage } from '../lib/media';
 
@@ -108,12 +108,7 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
     }
     const startDate = event.date || event.availableDates?.find(({ date }) => date)?.date;
     if (!startDate) return '';
-    const start = formatEventDateDDMMYYYY(startDate);
-    if (event.endDate && event.endDate !== startDate) {
-      const end = formatEventDateDDMMYYYY(event.endDate);
-      return `${start} - ${end}`;
-    }
-    return start;
+    return formatEventDateRange(startDate, event.endDate, lang);
   };
 
   const dateBadge = getEventDateDisplay();
@@ -143,12 +138,12 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
         {/* Top Badges */}
         <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5 z-10">
           {getDistanceString() && (
-            <span className="shrink-0 text-[9px] sm:text-[10px] font-black text-adv-slate bg-white/95 backdrop-blur-md px-2 py-1 rounded-md shadow-sm whitespace-nowrap">
+            <span className="shrink-0 text-xs font-black text-adv-slate bg-white/95 backdrop-blur-md px-2 py-1 rounded-md shadow-sm whitespace-nowrap">
               {getDistanceString()}
             </span>
           )}
           {isPast && (
-            <span className="px-2 py-0.5 rounded-md bg-slate-900/90 text-white backdrop-blur-md text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-xs">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900/90 text-white backdrop-blur-md text-xs font-extrabold uppercase tracking-wider shadow-xs">
               {t.pastEvent}
             </span>
           )}
@@ -158,13 +153,13 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
       <div className="p-3 sm:p-4 flex flex-col flex-1">
         {/* Badges under image: Location on line 1, Date/Time on line 2 */}
         <div className="flex flex-col gap-1.5 mb-2.5">
-          <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
+          <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
             <MapPin className="w-3 h-3 text-adv-orange shrink-0" />
             <span className="truncate">{formatLocationDisplay(event, lang as "lo" | "en") || event.venue || event.location}</span>
           </div>
 
           {dateBadge && (
-            <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
+            <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
               <Calendar className="w-3 h-3 text-adv-orange shrink-0" />
               <span className="truncate">{dateBadge}</span>
             </div>
@@ -178,13 +173,13 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
         {/* Footer */}
         <div className="mt-auto pt-2 sm:pt-3 border-t border-gray-100 flex items-center justify-between">
           <div className="flex flex-col">
-            <span className="text-[9px] sm:text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t.startingFrom}</span>
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.startingFrom}</span>
             <div className="flex items-baseline gap-1">
               <span className="text-sm sm:text-base md:text-lg font-bold text-adv-orange leading-tight">{getPriceRange()}</span>
             </div>
           </div>
             
-          <button className="text-[11px] sm:text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1 shrink-0">
+          <button className="text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1 shrink-0">
              {isPast ? t.viewEvent : t.buyTickets}
              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>

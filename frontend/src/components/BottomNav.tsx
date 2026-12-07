@@ -42,7 +42,7 @@ export default function BottomNav() {
           }`}
         >
           <Home className="w-5 h-5" />
-          <span className="text-[10px] font-bold">{t.home}</span>
+          <span className="text-xs font-bold">{t.home}</span>
         </Link>
         
         <Link 
@@ -57,7 +57,7 @@ export default function BottomNav() {
           }`}
         >
           <Ticket className="w-5 h-5" />
-          <span className="text-[10px] font-bold">{t.myTickets}</span>
+          <span className="text-xs font-bold">{t.myTickets}</span>
         </Link>
         
         <Link 
@@ -73,7 +73,7 @@ export default function BottomNav() {
           }`}
         >
           <User className="w-5 h-5" />
-          <span className="text-[10px] font-bold">{t.account}</span>
+          <span className="text-xs font-bold">{t.account}</span>
         </Link>
       </div>
     </div>

@@ -151,7 +151,7 @@ export function FlexibleDatePicker({ availableDates, onChange, lang, theme }: Fl
           
           <div className="grid grid-cols-7 gap-1 mb-2">
             {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
-              <div key={d} className={`text-center text-[10px] font-bold ${theme === 'dark' ? 'text-gray-500' : 'text-gray-400'}`}>
+              <div key={d} className={`text-center text-xs font-bold ${theme === 'dark' ? 'text-gray-500' : 'text-gray-400'}`}>
                 {d}
               </div>
             ))}
@@ -224,7 +224,7 @@ export function FlexibleDatePicker({ availableDates, onChange, lang, theme }: Fl
                   {/* List of existing slots for this date */}
                   {availableDates.filter(d => d.date === selectedDate).length > 0 && (
                     <div className="flex flex-col gap-2 mb-2">
-                      <span className="text-[11px] font-bold text-gray-500 uppercase">
+                      <span className="text-xs font-bold text-gray-500 uppercase">
                         {lang === 'en' ? 'Added Time' : 'ເວລາທີ່ເພີ່ມແລ້ວ'}
                       </span>
                       <div className="space-y-2 max-h-[120px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-200">
@@ -250,7 +250,7 @@ export function FlexibleDatePicker({ availableDates, onChange, lang, theme }: Fl
                   )}
 
                   <div className="mt-auto">
-                    <span className="text-[11px] font-bold text-gray-500 mb-1.5 block">
+                    <span className="text-xs font-bold text-gray-500 mb-1.5 block">
                       {t.startTime}
                     </span>
                     <ScrollTimePicker 

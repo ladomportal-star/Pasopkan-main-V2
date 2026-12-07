@@ -233,6 +233,18 @@ export default function Navbar() {
             <div className="flex items-center gap-1.5 lg:gap-3">
               <PWAInstallButton variant="nav" />
 
+              {/* Language switch: shows the current language, tap to change. */}
+              <button
+                type="button"
+                onClick={toggleLanguage}
+                className="flex items-center gap-1 min-h-10 min-w-10 justify-center px-2 rounded-full text-adv-slate hover:text-adv-orange hover:bg-gray-50 transition-all text-sm font-bold cursor-pointer"
+                aria-label={lang === "lo" ? "ປ່ຽນພາສາ (Change language)" : "Change language (ປ່ຽນພາສາ)"}
+                title={lang === "lo" ? "Switch to English" : "ປ່ຽນເປັນພາສາລາວ"}
+              >
+                <Globe className="w-5 h-5" />
+                <span>{lang === "lo" ? "ລາວ" : "EN"}</span>
+              </button>
+
               <Link
                 to={isAuthenticated ? "/dashboard" : "/login"}
                 className="hidden md:block p-2 text-adv-slate hover:text-adv-orange transition-all"
@@ -283,7 +295,7 @@ export default function Navbar() {
                         {hasUnread && (
                           <button
                             onClick={markAllAsRead}
-                            className="text-[11px] font-bold text-adv-orange hover:text-orange-600 transition-colors"
+                            className="text-xs font-bold text-adv-orange hover:text-orange-600 transition-colors"
                           >
                             {t.markAsRead}
                           </button>
@@ -307,7 +319,7 @@ export default function Navbar() {
                                 ? (lang === "lo" ? "ໂຫຼດການແຈ້ງເຕືອນບໍ່ສຳເລັດ" : "Could not load notifications")
                                 : (lang === "lo" ? "ຍັງບໍ່ມີການແຈ້ງເຕືອນໃໝ່" : "No new notifications")}
                             </p>
-                            <p className="text-[11px] text-gray-400">
+                            <p className="text-xs text-gray-400">
                               {error
                                 ? (lang === "lo" ? "ກວດກາການເຊື່ອມຕໍ່ ແລ້ວເປີດແຖບນີ້ອີກຄັ້ງ" : "Check your connection and reopen this panel to retry")
                                 : t.noNotifications}
@@ -338,12 +350,12 @@ export default function Navbar() {
                                       <span className="w-1.5 h-1.5 rounded-full bg-adv-orange shrink-0" />
                                     )}
                                   </div>
-                                  <p className="text-[11px] text-gray-500 line-clamp-2 mt-0.5 leading-relaxed">
+                                  <p className="text-xs text-gray-500 line-clamp-2 mt-0.5 leading-relaxed">
                                     {lang === "lo" && notif.messageLo
                                       ? notif.messageLo
                                       : notif.message}
                                   </p>
-                                  <span className="text-[10px] text-gray-400 font-medium mt-1 block">
+                                  <span className="text-xs text-gray-400 font-medium mt-1 block">
                                     {timeAgo(notif.createdAt, lang)}
                                   </span>
                                 </div>
@@ -444,7 +456,7 @@ export default function Navbar() {
 
                 <div className="space-y-6">
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-adv-orange mb-2 block">
+                    <span className="text-xs font-black uppercase tracking-widest text-adv-orange mb-2 block">
                       {selectedNotif.status === "approved" ||
                       selectedNotif.type === "verified"
                         ? lang === "lo"

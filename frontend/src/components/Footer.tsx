@@ -9,7 +9,6 @@ import {
   MapPin,
   Ticket,
   X,
-  Shield,
   Cookie,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -47,11 +46,10 @@ const translations = {
     workshops: "Workshops",
     concerts: "Concerts",
     vouchers: "Voucher and Booking",
-    admin: "PskAdmin Portal",
   },
   lo: {
     tagline:
-      "ປະຕູສູ່ກິດຈະກຳ และ ປະສົບການທີ່ດີທີ່ສຸດ. ຄົ້ນພົບ, ຈອງ, ແລະ ມ່ວນຊື່ນ.",
+      "ປະຕູສູ່ກິດຈະກຳ ແລະ ປະສົບການທີ່ດີທີ່ສຸດ. ຄົ້ນພົບ, ຈອງ, ແລະ ມ່ວນຊື່ນ.",
     categories: "ປະເພດ",
     company: "ບໍລິສັດ",
     supportContact: "ຊ່ວຍເຫຼືອ & ຕິດຕໍ່ພວກເຮົາ",
@@ -68,7 +66,6 @@ const translations = {
     workshops: "ເວີກຊອບ",
     concerts: "ຄອນເສີດ",
     vouchers: "Voucher ແລະ ການຈອງ",
-    admin: "ລະບົບ PskAdmin",
   },
 };
 
@@ -291,15 +288,6 @@ export default function Footer() {
                   {t.supportContact}
                 </Link>
               </li>
-              <li>
-                <Link
-                  to="/PskAdmin"
-                  className="text-sm font-medium text-gray-500 hover:text-adv-orange transition-colors inline-flex items-center gap-1.5"
-                >
-                  <Shield className="w-3.5 h-3.5 text-adv-orange" />
-                  {t.admin}
-                </Link>
-              </li>
             </ul>
           </div>
 
@@ -358,27 +346,27 @@ export default function Footer() {
                 onClick={() => setIsTermsOpen(true)}
                 className="hover:text-adv-orange transition-colors cursor-pointer text-gray-400"
               >
-                Terms of Service
+                {t.terms}
               </button>
               <span className="hidden md:inline">|</span>
               <button
                 onClick={() => setIsPrivacyOpen(true)}
                 className="hover:text-adv-orange transition-colors cursor-pointer text-gray-400"
               >
-                Privacy Policy
+                {t.privacy}
               </button>
               <span className="hidden md:inline">|</span>
               <button
                 onClick={() => setIsCookieOpen(true)}
                 className="hover:text-adv-orange transition-colors cursor-pointer text-gray-400"
               >
-                Cookie
+                {t.cookie}
               </button>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-4">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">
               {t.weAccept}
             </span>
             <div className="flex items-center justify-center bg-white px-3 py-1.5 rounded-2xl border border-gray-100 shadow-2xs hover:border-adv-orange/20 transition-all duration-300">
