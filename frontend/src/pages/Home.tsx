@@ -20,8 +20,10 @@ import {
   Flame,
   Eye,
   TrendingUp,
-  Sparkles
+  Sparkles,
+  Search
 } from 'lucide-react';
+import SearchModal from '../components/SearchModal';
 import { LaoEvent, getEventStatus } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import LandscapeEventCard from '../components/LandscapeEventCard';
@@ -42,6 +44,9 @@ function heroSrcSet(url: string): string | undefined {
 const translations = {
   en: {
     heroSub: 'Discover Great Experiences',
+    heroTitle: 'Find and book things to do in Laos',
+    heroText: 'Festivals, workshops and tours. Pay with your bank app and get your e-ticket instantly.',
+    heroSearch: 'Search events, places or activities',
     cta: 'Book Now',
     sectionTitle: 'Popular Destinations',
     feedSub: 'Curated just for you',
@@ -59,6 +64,9 @@ const translations = {
   },
   lo: {
     heroSub: 'ຄົ້ນພົບປະສົບການທີ່ດີເລີດ',
+    heroTitle: 'ຄົ້ນຫາ ແລະ ຈອງກິດຈະກຳທົ່ວລາວ',
+    heroText: 'ເທດສະການ, ເວີກຊັອບ ແລະ ທ່ອງທ່ຽວ. ຈ່າຍຜ່ານແອັບທະນາຄານ ແລະ ຮັບປີ້ອອນລາຍທັນທີ.',
+    heroSearch: 'ຄົ້ນຫາກິດຈະກຳ, ສະຖານທີ່...',
     cta: 'ຈອງດຽວນີ້',
     sectionTitle: 'ສະຖານທີ່ຍອດນິຍົມ',
     feedSub: 'ຄັດສັນມາເພື່ອທ່ານໂດຍສະເພາະ',
@@ -376,6 +384,7 @@ export default function Home() {
   const t = translations[lang];
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [failedHeroImage, setFailedHeroImage] = useState<string | null>(null);
   // The homepage hero is managed in PskAdmin Site Settings. Event cover images
   // belong to event cards and must never be used as hero slides.
@@ -558,7 +567,31 @@ export default function Home() {
         description={lang === 'lo' ? 'ຄົ້ນພົບ ແລະ ຈອງປີ້ງານກິດຈະກຳ, ເວີກຊັອບ, ກິລາ ແລະ ເທດສະການຊັ້ນນຳໃນປະເທດລາວ' : 'Explore and book tickets for the best workshops, outdoor adventures, festivals, and cultural events across Laos.'}
       />
       
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pt-2 sm:pt-3">
+      {/* What the site is for, and the fastest way in: search. The slides below are
+          admin-managed artwork, so the headline sits above them rather than on top. */}
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pt-4 sm:pt-8 pb-4 sm:pb-6">
+        <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-adv-slate leading-tight">
+          {t.heroTitle}
+        </h1>
+        <p className="mt-2 text-sm sm:text-base text-gray-500 max-w-2xl leading-relaxed">
+          {t.heroText}
+        </p>
+        <button
+          type="button"
+          onClick={() => setIsSearchOpen(true)}
+          className="mt-4 sm:mt-5 w-full sm:max-w-xl flex items-center gap-3 min-h-12 pl-4 pr-1.5 py-1.5 rounded-full bg-white border border-gray-200 shadow-sm text-left hover:border-adv-orange/50 hover:shadow-md transition-all cursor-pointer"
+          aria-haspopup="dialog"
+        >
+          <Search className="w-5 h-5 text-gray-400 shrink-0" aria-hidden="true" />
+          <span className="flex-1 min-w-0 truncate text-sm sm:text-base text-gray-400">{t.heroSearch}</span>
+          <span className="shrink-0 rounded-full bg-adv-orange text-white text-sm font-bold px-4 sm:px-5 py-2">
+            {t.searchBtn}
+          </span>
+        </button>
+      </div>
+      <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
+
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
         <section 
           className="relative h-[220px] sm:h-[360px] landscape:h-[260px] lg:h-[1080px] flex flex-col justify-center items-center overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] touch-pan-y select-none cursor-grab active:cursor-grabbing"
           onTouchStart={handleTouchStart}
@@ -596,7 +629,6 @@ export default function Home() {
             </AnimatePresence>
           </div>
 
-          <h1 className="sr-only">{currentSlide?.title ?? 'Pasopkan'}</h1>
           {!currentSlide && <div className="relative z-10 px-6 text-center text-slate-600 pointer-events-none">
             <Compass className="mx-auto mb-4 h-10 w-10 text-adv-orange" />
             <p className="text-sm sm:text-lg text-slate-500 font-medium">
