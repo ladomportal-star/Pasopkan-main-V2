@@ -22,7 +22,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import { showErrorAlert } from "../lib/alerts";
-import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
+import { formatEventDate } from "../lib/dateFormat";
 
 import SEO from "../components/SEO";
 
@@ -849,7 +849,7 @@ export default function Checkout() {
           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
         </div>
         <div className="flex-1 min-w-0">
-          <span className="text-[9px] font-black uppercase tracking-widest text-adv-orange px-2 py-0.5 bg-orange-50 rounded-md inline-block mb-1">
+          <span className="text-xs font-black uppercase tracking-widest text-adv-orange px-2 py-0.5 bg-orange-50 rounded-md inline-block mb-1">
             {event.category || "Activity"}
           </span>
           <h3 className="text-sm sm:text-base font-black text-adv-slate leading-snug truncate">
@@ -863,14 +863,14 @@ export default function Checkout() {
         className={`grid ${selectedTime ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"} gap-3 bg-gray-50/80 p-3 rounded-xl border border-gray-100 text-xs`}
       >
         <div className="space-y-0.5">
-          <span className="text-[9px] uppercase tracking-wider text-gray-400 font-bold block">
+          <span className="text-xs uppercase tracking-wider text-gray-400 font-bold block">
             {lang === "en" ? "Date of Event" : "ວັນທີກິດຈະກຳ"}
           </span>
           <div className="font-extrabold text-adv-slate flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-adv-orange shrink-0" />
             <span>
               {displayDate
-                ? formatEventDateDDMMYYYY(displayDate)
+                ? formatEventDate(displayDate, lang)
                 : lang === "en"
                   ? "Flexible"
                   : "ວັນທີປ່ຽນແປງໄດ້"}
@@ -879,7 +879,7 @@ export default function Checkout() {
         </div>
         {selectedTime && (
           <div className="space-y-0.5 border-t sm:border-t-0 sm:border-l border-gray-200/60 pt-2 sm:pt-0 sm:pl-3">
-            <span className="text-[9px] uppercase tracking-wider text-gray-400 font-bold block">
+            <span className="text-xs uppercase tracking-wider text-gray-400 font-bold block">
               {lang === "en" ? "Time Slot" : "ຮອບເວລາ"}
             </span>
             <div className="font-extrabold text-adv-slate flex items-center gap-1.5">
@@ -891,7 +891,7 @@ export default function Checkout() {
         <div
           className={`space-y-0.5 ${selectedTime ? "border-t sm:border-t-0 sm:border-l border-gray-200/60 pt-2 sm:pt-0 sm:pl-3" : "border-l border-gray-200/60 pl-3"}`}
         >
-          <span className="text-[9px] uppercase tracking-wider text-gray-400 font-bold block">
+          <span className="text-xs uppercase tracking-wider text-gray-400 font-bold block">
             {lang === "en" ? "Venue" : "ສະຖານທີ່"}
           </span>
           <div className="font-extrabold text-adv-slate flex items-center gap-1.5 truncate">
@@ -1201,7 +1201,7 @@ export default function Checkout() {
                         className="p-3 sm:p-4 bg-gray-50/80 rounded-xl border border-gray-100 space-y-2.5"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-black text-adv-orange uppercase tracking-widest">
+                          <span className="text-xs font-black text-adv-orange uppercase tracking-widest">
                             {event?.requireEveryTicketInfo === false
                               ? lang === "en"
                                 ? "Buyer Information"
@@ -1211,7 +1211,7 @@ export default function Checkout() {
                         </div>
                         <div className="grid grid-cols-2 gap-2.5">
                           <div>
-                            <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.firstName}
                             </label>
                             <input
@@ -1229,7 +1229,7 @@ export default function Checkout() {
                             />
                           </div>
                           <div>
-                            <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.lastName}
                             </label>
                             <input
@@ -1250,7 +1250,7 @@ export default function Checkout() {
 
                         <div className="grid grid-cols-2 gap-2.5">
                           <div>
-                            <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.gender}
                             </label>
                             <select
@@ -1279,7 +1279,7 @@ export default function Checkout() {
                             </select>
                           </div>
                           <div>
-                            <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.dob}
                             </label>
                             <div
@@ -1302,7 +1302,7 @@ export default function Checkout() {
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div>
-                            <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.phoneNumber}
                             </label>
                             <input
@@ -1332,7 +1332,7 @@ export default function Checkout() {
                             />
                           </div>
                           <div>
-                            <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                            <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.email}
                             </label>
                             <input
@@ -1356,7 +1356,7 @@ export default function Checkout() {
                             <div className="pt-3 mt-3 border-t border-gray-200/50 space-y-3">
                               {event.attendeeQuestions.map((q) => (
                                 <div key={q.id}>
-                                  <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
+                                  <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                                     {q.label}{" "}
                                     {q.required && (
                                       <span className="text-adv-orange">*</span>
@@ -1565,7 +1565,7 @@ export default function Checkout() {
                             <h4 className="text-sm sm:text-base font-bold text-adv-slate">
                               {bank.name}
                             </h4>
-                            <p className="text-[10px] text-gray-400 font-medium tracking-wide">
+                            <p className="text-xs text-gray-400 font-medium tracking-wide">
                               {lang === "lo" ? "Mobile Banking" : "Mobile banking"}
                             </p>
                           </div>
@@ -1602,7 +1602,7 @@ export default function Checkout() {
                           <h4 className="text-sm sm:text-base font-bold text-adv-slate">
                             {lang === "en" ? "Credit Card" : "ບັດເຄຣດິດ"}
                           </h4>
-                          <p className="text-[9px] sm:text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+                          <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">
                             Visa / Mastercard (3DS)
                           </p>
                         </div>

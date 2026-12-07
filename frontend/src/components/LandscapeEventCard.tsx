@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Gauge, Layers, Clock, Flame } from 'lucide-react';
 import { LaoEvent, getEventStatus } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
-import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
+import { formatEventDateRange } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
 import { cardImage } from '../lib/media';
 
@@ -66,12 +66,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
     }
     const startDate = event.date || event.availableDates?.find(({ date }) => date)?.date;
     if (!startDate) return '';
-    const start = formatEventDateDDMMYYYY(startDate);
-    if (event.endDate && event.endDate !== startDate) {
-      const end = formatEventDateDDMMYYYY(event.endDate);
-      return `${start} - ${end}`;
-    }
-    return start;
+    return formatEventDateRange(startDate, event.endDate, lang);
   };
 
   const dateBadge = getEventDateDisplay();
@@ -130,7 +125,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
         {/* Top Left: Rank & Tickets Sold */}
         {rank !== undefined && (
           <div className="absolute top-2 left-2 flex flex-col items-start gap-1 z-10">
-            <div className={`px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-black text-white shadow-sm flex items-center gap-1 ${
+            <div className={`px-2 py-0.5 rounded-md text-xs font-black text-white shadow-sm flex items-center gap-1 ${
               rank === 1 
                 ? 'bg-gradient-to-r from-amber-500 to-adv-orange shadow-orange-500/20' 
                 : rank === 2
@@ -148,12 +143,12 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
 
         <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5 z-10">
           {getDistanceString() && (
-            <span className="shrink-0 text-[9px] sm:text-[10px] font-black text-adv-slate bg-white/95 backdrop-blur-md px-2 py-1 rounded-md shadow-sm whitespace-nowrap">
+            <span className="shrink-0 text-xs font-black text-adv-slate bg-white/95 backdrop-blur-md px-2 py-1 rounded-md shadow-sm whitespace-nowrap">
               {getDistanceString()}
             </span>
           )}
           {isPast && (
-            <span className="px-2 py-0.5 rounded-md bg-slate-900/90 text-white backdrop-blur-md text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-xs">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900/90 text-white backdrop-blur-md text-xs font-extrabold uppercase tracking-wider shadow-xs">
               {t.pastEvent}
             </span>
           )}
@@ -163,13 +158,13 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
       <div className="p-3 sm:p-4 flex flex-col flex-1 min-w-0">
         {/* Badges under image: Location on line 1, Date/Time on line 2 */}
         <div className="flex flex-col gap-1.5 mb-2.5 min-h-[46px] sm:min-h-[50px] justify-start">
-          <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
+          <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
             <MapPin className="w-3 h-3 text-adv-orange shrink-0" />
             <span className="truncate">{formatLocationDisplay(event, lang as "lo" | "en") || event.venue || event.location}</span>
           </div>
 
           {dateBadge ? (
-            <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
+            <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
               <Calendar className="w-3 h-3 text-adv-orange shrink-0" />
               <span className="truncate">{dateBadge}</span>
             </div>
@@ -185,13 +180,13 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
         {/* Footer */}
         <div className="mt-auto pt-2 sm:pt-3 border-t border-gray-100 flex items-center justify-between">
           <div className="flex flex-col min-w-0 mr-2">
-            <span className="text-[9px] sm:text-[10px] font-bold text-gray-400 uppercase tracking-wider truncate">{t.starting}</span>
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider truncate">{t.starting}</span>
             <div className="flex items-baseline gap-1 min-w-0">
               <span className="text-sm sm:text-base md:text-lg font-bold text-adv-orange leading-tight truncate">{getPriceRange()}</span>
             </div>
           </div>
           
-          <button className="shrink-0 text-[11px] sm:text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1">
+          <button className="shrink-0 text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1">
              {t.book}
              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { LaoEvent, TicketTier } from '../data/events';
-import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
+import { formatEventDate as formatReadableDate } from '../lib/dateFormat';
 import {
   getTicketSponsorSettings,
   TicketSponsorSettings,
@@ -164,7 +164,7 @@ export const ETicketModal: React.FC<ETicketModalProps> = ({
 
   // Formatted date
   const formatEventDate = () => {
-    return formatEventDateDDMMYYYY(ticket.selectedDate || ticket.event.date) || '—';
+    return formatReadableDate(ticket.selectedDate || ticket.event.date, lang) || '—';
   };
 
   // Formatted time

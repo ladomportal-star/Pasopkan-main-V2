@@ -212,7 +212,7 @@ const CategoryRow: React.FC<{ category: string, events: LaoEvent[], title: strin
         <div className="flex items-center gap-2 sm:gap-6 shrink-0">
           <Link 
             to={`/category/${categoryId.toLowerCase()}`}
-            className="text-[10px] sm:text-xs font-black text-adv-orange hover:text-black transition-colors uppercase tracking-wider sm:tracking-widest inline-flex items-center gap-1 group/btn"
+            className="text-xs font-black text-adv-orange hover:text-black transition-colors uppercase tracking-wider sm:tracking-widest inline-flex items-center gap-1 group/btn"
           >
             <span>{lang === 'en' ? 'See More' : 'ເບິ່ງເພີ່ມເຕີມ'}</span>
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/btn:translate-x-1" />
@@ -317,7 +317,7 @@ const PopularEventsRow: React.FC<{
           <h3 className="text-lg sm:text-2xl md:text-3xl font-display font-bold text-adv-slate leading-none">
             {title}
           </h3>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-orange-100 text-adv-orange border border-orange-200/80 uppercase tracking-wider shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-black bg-orange-100 text-adv-orange border border-orange-200/80 uppercase tracking-wider shrink-0">
             <Flame className="w-3.5 h-3.5 fill-adv-orange text-adv-orange" />
             {lang === 'lo' ? '5 ອັນດັບສູງສຸດ' : 'Top 5'}
           </span>
@@ -657,7 +657,7 @@ export default function Home() {
                      <cat.icon strokeWidth={1.5} className="w-7 h-7 xs:w-8 xs:h-8 sm:w-10 sm:h-10 text-adv-orange group-hover:text-white transition-colors duration-300" />
                   </div>
                   <div className="text-center w-full max-w-[72px] sm:max-w-[96px]">
-                     <span className="block text-[10px] xs:text-[11px] sm:text-xs font-bold text-gray-800 leading-tight group-hover:text-adv-orange transition-colors duration-300">
+                     <span className="block text-xs xs:text-xs font-bold text-gray-800 leading-tight group-hover:text-adv-orange transition-colors duration-300">
                        {cat.label}
                      </span>
                   </div>
