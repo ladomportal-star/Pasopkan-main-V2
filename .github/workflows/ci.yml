@@ -6,6 +6,9 @@ name: CI
 on:
   push:
   pull_request:
+  # Weekly run so a newly published advisory shows up even when nobody pushes.
+  schedule:
+    - cron: "17 3 * * 1"
 
 permissions:
   contents: read
@@ -56,3 +59,20 @@ jobs:
       - name: Type-check and build
         run: npm run build
         working-directory: frontend
+
+  # Fails on high/critical advisories in production dependencies (see the allowlist
+  # in .github/scripts/audit-gate.mjs). Dependabot opens the upgrade PRs.
+  audit:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: npm audit (production dependencies)
+        working-directory: ${{ matrix.package }}
+        run: node ../.github/scripts/audit-gate.mjs

@@ -36,7 +36,7 @@ import SEO from '../components/SEO';
 
 const LazyScanner = React.lazy(
   () =>
-    import('@yudiel/react-qr-scanner')
+    import('../lib/qrScanner')
       .then((module) => ({ default: module.Scanner }))
       .catch((err) => {
         console.error('Failed to dynamically import react-qr-scanner:', err);
