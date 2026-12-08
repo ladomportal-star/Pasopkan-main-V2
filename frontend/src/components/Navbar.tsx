@@ -161,7 +161,7 @@ export default function Navbar() {
   return (
     <>
       <nav className="fixed top-0 z-[60] w-full bg-white/95 backdrop-blur-md shadow-sm border-b border-gray-100">
-        <div className="mx-auto flex h-16 sm:h-[72px] lg:h-20 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-12">
+        <div className="mx-auto flex h-16 sm:h-[72px] lg:h-20 max-w-7xl items-center justify-between gap-4 px-4 sm:px-8 lg:px-12">
           {/* Brand/Logo Section: on wide screens, logo | categories | actions, evenly spaced. */}
           <div className="flex min-w-0 items-center">
             <Link to="/" className="flex items-center shrink-0">
@@ -175,7 +175,7 @@ export default function Navbar() {
           </div>
 
           {/* Desktop Navigation, between the logo and the actions */}
-          <div className="hidden xl:flex shrink-0 items-center gap-8 text-sm font-semibold text-adv-slate/70 whitespace-nowrap">
+          <div className="hidden xl:flex shrink-0 items-center gap-10 text-[15px] font-semibold text-adv-slate/80 whitespace-nowrap">
               <Link
                 to="/category/workshop"
                 className="py-2 hover:text-adv-orange transition-colors"
