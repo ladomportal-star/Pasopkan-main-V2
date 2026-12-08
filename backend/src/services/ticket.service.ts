@@ -47,6 +47,38 @@ export async function listOrders(uid: string) {
   });
 }
 
+/** Buyers can ask for a refund until 48 hours before their event starts. */
+export const REFUND_CUTOFF_MS = 48 * 60 * 60 * 1000;
+
+function clockOf(value: string | null | undefined): string | null {
+  const m = /(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(value ?? "");
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const suffix = m[3]?.toLowerCase();
+  if (suffix === "pm" && hour < 12) hour += 12;
+  if (suffix === "am" && hour === 12) hour = 0;
+  if (hour > 23 || Number(m[2]) > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
+}
+
+/**
+ * When the order's event (or booked session) starts, read in Asia/Vientiane. A missing
+ * start time counts as midnight, so the cutoff is never later than the real one.
+ */
+export function orderEventStart(order: {
+  selectedDate?: string | null;
+  selectedTime?: string | null;
+  event: { startDate?: Date | null; startTime?: string | null };
+}): Date | null {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0]
+    ?? order.event.startDate?.toISOString().slice(0, 10);
+  if (!day) return null;
+  const clock =
+    clockOf(order.selectedDate ? order.selectedTime : null) ?? clockOf(order.event.startTime) ?? "00:00";
+  const value = new Date(`${day}T${clock}:00+07:00`);
+  return Number.isFinite(value.getTime()) ? value : null;
+}
+
 export async function requestOrderRefund(uid: string, orderId: string, reason?: string) {
   return db.$transaction(async (tx) => {
     // Lock before reading status: two simultaneous requests would otherwise both see
@@ -75,6 +107,14 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
       throw new HttpError(409, "Checked-in tickets cannot be refunded");
     if (order.event.allowRefunds === false)
       throw new HttpError(409, "The organizer does not allow refunds for this event");
+    if (order.event.status !== "cancelled") {
+      const startsAt = orderEventStart(order);
+      if (startsAt && Date.now() > startsAt.getTime() - REFUND_CUTOFF_MS)
+        throw new HttpError(
+          409,
+          "Refund requests close 48 hours before the event starts",
+        );
+    }
 
     const refundReason = reason?.trim() || "Customer requested refund from Ticket Dashboard";
 

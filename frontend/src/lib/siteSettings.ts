@@ -438,9 +438,9 @@ export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
 
       q_lo: "ຂ້ອຍຈະຂໍເງິນຄືນໄດ້ແນວໃດ?",
 
-      a_en: "Refunds can be requested up to 48 hours before the event starts. Go to your Dashboard, select the ticket, and click 'Request Refund'.",
+      a_en: "If the organizer allows refunds for the event, you can request one up to 48 hours before the event starts. Go to your Dashboard, select the ticket, and click 'Request Refund'. The whole order is refunded once the request is approved. If the event is cancelled, you get a full refund.",
 
-      a_lo: "ສາມາດຂໍເງິນຄືນໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນງານເລີ່ມ. ໄປທີ່ Dashboard ຂອງທ່ານ, ເລືອກປີ້, ແລະກົດ 'ຂໍເງິນຄືນ'.",
+      a_lo: "ຖ້າຜູ້ຈັດງານອະນຸຍາດໃຫ້ຄືນເງິນ, ທ່ານສາມາດຮ້ອງຂໍໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນງານເລີ່ມ. ໄປທີ່ Dashboard ຂອງທ່ານ, ເລືອກປີ້ ແລະ ກົດ 'ຂໍເງິນຄືນ'. ເມື່ອຄຳຮ້ອງຖືກອະນຸມັດ ຈະຄືນເງິນທັງຄຳສັ່ງຊື້. ຖ້າງານຖືກຍົກເລີກ, ທ່ານຈະໄດ້ຮັບເງິນຄືນເຕັມຈຳນວນ.",
     },
 
     {
@@ -458,9 +458,9 @@ export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
 
       q_lo: "ຂ້ອຍສາມາດໂອນປີ້ໃຫ້ຄົນອື່ນໄດ້ບໍ?",
 
-      a_en: "Yes, you can transfer tickets to another user via email from the ticket details page.",
+      a_en: "Ticket transfer is not available in Pasopkan yet. If you can no longer attend, check whether the event allows refunds, or contact support.",
 
-      a_lo: "ໄດ້, ທ່ານສາມາດໂອນປີ້ໃຫ້ຜູ້ໃຊ້ອື່ນຜ່ານທາງອີເມວຈາກໜ້າລາຍລະອຽດຂອງປີ້.",
+      a_lo: "ຕອນນີ້ Pasopkan ຍັງບໍ່ມີຟັງຊັນໂອນປີ້. ຖ້າທ່ານບໍ່ສາມາດເຂົ້າຮ່ວມໄດ້, ກະລຸນາກວດເບິ່ງວ່າງານອະນຸຍາດໃຫ້ຄືນເງິນຫຼືບໍ່ ຫຼື ຕິດຕໍ່ຝ່າຍຊ່ວຍເຫຼືອ.",
     },
 
     {
@@ -478,9 +478,9 @@ export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
 
       q_lo: "ການຊຳລະເງິນຂອງຂ້ອຍປອດໄພບໍ?",
 
-      a_en: "Yes, we use industry-standard encryption and secure payment gateways to process all transactions.",
+      a_en: "Yes. Payments are processed by PhaJay through your own bank app (such as BCEL One, LDB or JDB Yes) over encrypted connections. Pasopkan never sees your bank login.",
 
-      a_lo: "ແມ່ນແລ້ວ, ພວກເຮົາໃຊ້ການເຂົ້າລະຫັດມາດຕະຖານອຸດສາຫະກຳ ແລະ ປະຕູການຊຳລະເງິນທີ່ປອດໄພເພື່ອປະມວນຜົນທຸລະກຳທັງໝົດ.",
+      a_lo: "ແມ່ນແລ້ວ. ການຊຳລະເງິນດຳເນີນການໂດຍ PhaJay ຜ່ານແອັບທະນາຄານຂອງທ່ານເອງ (ເຊັ່ນ BCEL One, LDB ຫຼື JDB Yes) ດ້ວຍການເຊື່ອມຕໍ່ແບບເຂົ້າລະຫັດ. Pasopkan ບໍ່ເຫັນຂໍ້ມູນເຂົ້າລະບົບທະນາຄານຂອງທ່ານ.",
     },
   ],
 };
@@ -488,63 +488,92 @@ export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
 export const DEFAULT_TERMS_SETTINGS: TermsSettings = {
   sections: [
     {
-      title_en: "1. Welcome to Pasopkan",
-
-      title_lo: "1. ຍິນດີຕ້ອນຮັບສູ່ Pasopkan",
-
+      title_en: "1. About Pasopkan and These Terms",
+      title_lo: "1. ກ່ຽວກັບ Pasopkan ແລະ ຂໍ້ກຳນົດນີ້",
       content_en:
-        "Welcome to pasopkan, the premier event listing and booking platform in Laos. By accessing or using our services, website, or applications, you agree to comply with and be bound by these Terms & Conditions. Please read them carefully.",
-
+        "Pasopkan (https://pasopkan.la) is an online platform, based in Vientiane Capital, Lao PDR, where organizers list events and sell tickets and the public discover and book them. By using our website or services you agree to these Terms & Conditions and to our Privacy Policy. If you do not agree, please do not use Pasopkan. Contact: ladomportal@gmail.com.",
       content_lo:
-        "ຍິນດີຕ້ອນຮັບສູ່ pasopkan, ແພລດຟອມລາຍການ ແລະ ຈອງປີ້ກິດຈະກຳຊັ້ນນຳໃນ ສປປ ລາວ. ໂດຍການເຂົ້າເຖິງ ຫຼື ນຳໃຊ້ບໍລິການ, ເວັບໄຊ ຫຼື ແອັບພລິເຄຊັນຂອງພວກເຮົາ, ທ່ານຕົກລົງທີ່ຈະປະຕິບັດຕາມ ແລະ ຜູກພັນກັບເງື່ອນໄຂ ແລະ ຂໍ້ກຳນົດເຫຼົ່ານີ້. ກະລຸນາອ່ານຢ່າງລະອຽດ.",
+        "Pasopkan (https://pasopkan.la) ແມ່ນແພລດຟອມອອນລາຍ ທີ່ຕັ້ງຢູ່ນະຄອນຫຼວງວຽງຈັນ, ສປປ ລາວ ເຊິ່ງຜູ້ຈັດງານສາມາດລົງລາຍການກິດຈະກຳ ແລະ ຂາຍປີ້ ແລະ ປະຊາຊົນທົ່ວໄປສາມາດຄົ້ນຫາ ແລະ ຈອງປີ້ໄດ້. ໂດຍການນຳໃຊ້ເວັບໄຊ ຫຼື ບໍລິການຂອງພວກເຮົາ, ທ່ານຕົກລົງເຫັນດີກັບຂໍ້ກຳນົດ ແລະ ເງື່ອນໄຂນີ້ ແລະ ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວຂອງພວກເຮົາ. ຖ້າທ່ານບໍ່ເຫັນດີ, ກະລຸນາຢ່ານຳໃຊ້ Pasopkan. ຕິດຕໍ່: ladomportal@gmail.com.",
     },
-
     {
-      title_en: "2. User Accounts",
-
-      title_lo: "2. ບັນຊີຜູ້ໃຊ້",
-
+      title_en: "2. Accounts and Age",
+      title_lo: "2. ບັນຊີຜູ້ໃຊ້ ແລະ ອາຍຸ",
       content_en:
-        "To access certain features of the platform, including purchasing tickets or creating events, you must register for an account. You agree to provide accurate, current, and complete information and maintain the security of your account credentials.",
-
+        "You need an account to buy tickets or create events. Give accurate information, keep your login and verification codes private, and tell us if you suspect someone else is using your account; you are responsible for activity on your account. If you are under 18, you may buy tickets or create events only with the permission of a parent or guardian. We may suspend or close an account that breaks these Terms, is used for fraud, or puts other users at risk.",
       content_lo:
-        "ເພື່ອເຂົ້າເຖິງຄຸນສົມບັດບາງຢ່າງຂອງແພລດຟອມ, ລວມທັງການຊື້ປີ້ ຫຼື ການສ້າງກິດຈະກຳ, ທ່ານຕ້ອງລົງທະບຽນບັນຊີ. ທ່ານຕົກລົງທີ່ຈະໃຫ້ຂໍ້ມູນທີ່ຖືກຕ້ອງ, ເປັນປັດຈຸບັນ, ແລະ ຄົບຖ້ວນ ແລະ ຮັກສາຄວາມປອດໄພຂອງຂໍ້ມູນເຂົ້າສູ່ລະບົບຂອງທ່ານ.",
+        "ທ່ານຕ້ອງມີບັນຊີເພື່ອຊື້ປີ້ ຫຼື ສ້າງກິດຈະກຳ. ກະລຸນາໃຫ້ຂໍ້ມູນທີ່ຖືກຕ້ອງ, ຮັກສາຂໍ້ມູນເຂົ້າລະບົບ ແລະ ລະຫັດຢືນຢັນເປັນຄວາມລັບ ແລະ ແຈ້ງພວກເຮົາຖ້າສົງໄສວ່າມີຄົນອື່ນໃຊ້ບັນຊີຂອງທ່ານ; ທ່ານຮັບຜິດຊອບຕໍ່ທຸກການເຄື່ອນໄຫວໃນບັນຊີຂອງທ່ານ. ຖ້າທ່ານອາຍຸຕ່ຳກວ່າ 18 ປີ, ທ່ານສາມາດຊື້ປີ້ ຫຼື ສ້າງກິດຈະກຳໄດ້ສະເພາະເມື່ອໄດ້ຮັບອະນຸຍາດຈາກພໍ່ແມ່ ຫຼື ຜູ້ປົກຄອງ. ພວກເຮົາອາດລະງັບ ຫຼື ປິດບັນຊີທີ່ລະເມີດຂໍ້ກຳນົດນີ້, ຖືກໃຊ້ເພື່ອສໍ້ໂກງ ຫຼື ສ້າງຄວາມສ່ຽງໃຫ້ຜູ້ໃຊ້ອື່ນ.",
     },
-
     {
-      title_en: "3. Event Tickets & Booking",
-
-      title_lo: "3. ປີ້ກິດຈະກຳ ແລະ ການຈອງ",
-
+      title_en: "3. Pasopkan's Role",
+      title_lo: "3. ບົດບາດຂອງ Pasopkan",
       content_en:
-        "All ticket prices are set by the respective event organizers. Ticket purchases are secure and processed through authorized channels. Refunds may be requested up to 24 hours prior to the event starting time, subject to the organizer's approval and our standard refund policy.",
-
+        "Pasopkan is a marketplace. Each event is organized by its organizer, who sets the price, decides whether refunds are allowed, and is responsible for running the event, its safety, and what is said about it. Pasopkan reviews events before they are published, sells tickets on the organizer's behalf, and checks tickets at entry through its scanner, but it is not the organizer of the event.",
       content_lo:
-        "ລາຄາປີ້ທັງໝົດແມ່ນກຳນົດໂດຍຜູ້ຈັດກິດຈະກຳ. การຊື້ປີ້ແມ່ນມີຄວາມປອດໄພ ແລະ ປະມວນຜົນຜ່ານຊ່ອງທາງທີ່ໄດ້ຮັບອະນຸຍາດ. ທ່ານສາມາດຮ້ອງຂໍເງິນຄືນໄດ້ເຖິງ 24 ຊົ່ວໂມງກ່ອນເວລາເລີ່ມກິດຈະກຳ, ໂດຍຂຶ້ນກັບການອະນຸມັດຂອງຜູ້ຈັດງານ ແລະ ນະໂຍບາຍການຄືນເງິນມາດຕະຖານຂອງພວກເຮົາ.",
+        "Pasopkan ແມ່ນຕະຫຼາດກາງອອນລາຍ. ແຕ່ລະກິດຈະກຳແມ່ນຈັດໂດຍຜູ້ຈັດງານ, ເຊິ່ງເປັນຜູ້ກຳນົດລາຄາ, ຕັດສິນວ່າຈະອະນຸຍາດໃຫ້ຄືນເງິນຫຼືບໍ່ ແລະ ຮັບຜິດຊອບຕໍ່ການຈັດງານ, ຄວາມປອດໄພ ແລະ ຂໍ້ມູນທີ່ແຈ້ງກ່ຽວກັບງານ. Pasopkan ກວດສອບກິດຈະກຳກ່ອນເຜີຍແຜ່, ຂາຍປີ້ແທນຜູ້ຈັດງານ ແລະ ກວດປີ້ເຂົ້າງານຜ່ານລະບົບສະແກນ, ແຕ່ບໍ່ແມ່ນຜູ້ຈັດກິດຈະກຳ.",
     },
-
     {
-      title_en: "4. Event Organizer Responsibilities",
-
-      title_lo: "4. ຄວາມຮັບຜິດຊອບຂອງຜູ້ຈັດກິດຈະກຳ",
-
+      title_en: "4. Tickets, Prices and Payment",
+      title_lo: "4. ປີ້, ລາຄາ ແລະ ການຊຳລະເງິນ",
       content_en:
-        "Event organizers are solely responsible for the planning, execution, safety, and representation of their events. Pasopkan acts strictly as a platform connecting attendees with organizers and does not assume liability for event cancellations, changes, or safety incidents.",
-
+        "Prices are set by the organizer and shown in Lao Kip (LAK). Payments are processed by our payment provider, PhaJay, through your bank app (such as BCEL One, LDB or JDB Yes); Pasopkan never sees your bank login. An order is confirmed only after the payment provider confirms the payment. Unpaid orders expire and the tickets are released. Your QR code is your ticket: keep it private, because it can be checked in only once.",
       content_lo:
-        "ຜູ້ຈັດງານມີໜ້າທີ່ຮັບຜິດຊອບແຕ່ພຽງຜູ້ດຽວໃນການວາງແຜນ, ການຈັດງານ, ຄວາມປອດໄພ ແລະ ການນຳສະເໜີກິດຈະກຳຂອງພວກເຂົາ. Pasopkan ເຮັດໜ້າທີ່ເປັນພຽງແພລດຟອມເຊື່ອມຕໍ່ລະຫວ່າງຜູ້ເຂົ້າຮ່ວມ ແລະ ຜູ້ຈັດງານເທົ່ານັ້ນ ແລະ ບໍ່ຮັບຜິດຊອບຕໍ່ການຍົກເລີກ, ການປ່ຽນແປງ ຫຼື ອຸບັດຕິເຫດໃດໆ.",
+        "ລາຄາປີ້ແມ່ນກຳນົດໂດຍຜູ້ຈັດງານ ແລະ ສະແດງເປັນເງິນກີບ (LAK). ການຊຳລະເງິນດຳເນີນການໂດຍຜູ້ໃຫ້ບໍລິການຊຳລະເງິນຂອງພວກເຮົາ PhaJay ຜ່ານແອັບທະນາຄານຂອງທ່ານ (ເຊັ່ນ BCEL One, LDB ຫຼື JDB Yes); Pasopkan ບໍ່ເຫັນຂໍ້ມູນເຂົ້າລະບົບທະນາຄານຂອງທ່ານ. ຄຳສັ່ງຊື້ຈະຢືນຢັນກໍ່ຕໍ່ເມື່ອຜູ້ໃຫ້ບໍລິການຊຳລະເງິນຢືນຢັນການຈ່າຍເງິນແລ້ວ. ຄຳສັ່ງຊື້ທີ່ບໍ່ໄດ້ຈ່າຍຈະໝົດອາຍຸ ແລະ ປີ້ຈະຖືກປ່ອຍຄືນ. QR code ຄືປີ້ຂອງທ່ານ: ກະລຸນາເກັບເປັນຄວາມລັບ ເພາະມັນສາມາດສະແກນເຂົ້າງານໄດ້ພຽງຄັ້ງດຽວ.",
     },
-
     {
-      title_en: "5. Prohibited Conduct",
-
-      title_lo: "5. ຂໍ້ຫ້າມໃນການນຳໃຊ້",
-
+      title_en: "5. Refunds",
+      title_lo: "5. ການຄືນເງິນ",
       content_en:
-        "Users are prohibited from listing fraudulent events, uploading abusive or copyrighted materials, scraping data, or using the service for any illegal activities within the Lao People's Democratic Republic.",
-
+        "Refunds are available only for events whose organizer allows refunds. You can request a refund from your tickets page until 48 hours before the event (or your booked session) starts, Vientiane time. A refund covers the whole order; partial refunds are not possible, and an order cannot be refunded once any of its tickets has been checked in. Each request is reviewed before it is approved. Approved refunds are returned to the original payment method through the payment provider; the time it takes depends on your bank. If the organizer cancels the event, you can get a full refund of your order even after the 48-hour deadline.",
       content_lo:
-        "ຫ້າມບໍ່ໃຫ້ຜູ້ໃຊ້ລົງລາຍການກິດຈະກຳປອມ, ອັບໂຫຼດເນື້ອຫາທີ່ລະເມີດລິຂະສິດ ຫຼື ບໍ່ເໝາະສົມ, ຫຼື ນຳໃຊ້ບໍລິການເພື່ອຈຸດປະສົງທີ່ຜິດຕໍ່ກົດໝາຍຂອງ ສປປ ລາວ.",
+        "ການຄືນເງິນສາມາດເຮັດໄດ້ສະເພາະກິດຈະກຳທີ່ຜູ້ຈັດງານອະນຸຍາດໃຫ້ຄືນເງິນເທົ່ານັ້ນ. ທ່ານສາມາດຮ້ອງຂໍຄືນເງິນໄດ້ຈາກໜ້າປີ້ຂອງທ່ານ ຈົນເຖິງ 48 ຊົ່ວໂມງກ່ອນກິດຈະກຳ (ຫຼື ຮອບທີ່ທ່ານຈອງ) ເລີ່ມ, ຕາມເວລາວຽງຈັນ. ການຄືນເງິນແມ່ນຄືນທັງຄຳສັ່ງຊື້; ບໍ່ສາມາດຄືນບາງສ່ວນໄດ້ ແລະ ບໍ່ສາມາດຄືນເງິນໄດ້ ຖ້າມີປີ້ໃດໜຶ່ງໃນຄຳສັ່ງຊື້ນັ້ນຖືກສະແກນເຂົ້າງານແລ້ວ. ທຸກຄຳຮ້ອງຈະຖືກກວດສອບກ່ອນອະນຸມັດ. ເງິນທີ່ອະນຸມັດແລ້ວຈະຖືກໂອນຄືນຫາຊ່ອງທາງທີ່ທ່ານໃຊ້ຈ່າຍ ຜ່ານຜູ້ໃຫ້ບໍລິການຊຳລະເງິນ; ໄລຍະເວລາຂຶ້ນກັບທະນາຄານຂອງທ່ານ. ຖ້າຜູ້ຈັດງານຍົກເລີກກິດຈະກຳ, ທ່ານສາມາດຮັບເງິນຄືນເຕັມຈຳນວນຂອງຄຳສັ່ງຊື້ ເຖິງວ່າຈະກາຍກຳນົດ 48 ຊົ່ວໂມງແລ້ວກໍ່ຕາມ.",
+    },
+    {
+      title_en: "6. Organizer Responsibilities",
+      title_lo: "6. ຄວາມຮັບຜິດຊອບຂອງຜູ້ຈັດງານ",
+      content_en:
+        "Organizers must give accurate event information, hold any licences and permits the event needs, pay their own taxes, keep attendees safe, honour valid tickets, and handle cancellations and changes fairly. Organizers also agree to the Organizer Terms shown when they create an event.",
+      content_lo:
+        "ຜູ້ຈັດງານຕ້ອງໃຫ້ຂໍ້ມູນກິດຈະກຳທີ່ຖືກຕ້ອງ, ມີໃບອະນຸຍາດທີ່ຈຳເປັນສຳລັບການຈັດງານ, ຮັບຜິດຊອບການເສຍພາສີຂອງຕົນເອງ, ຮັກສາຄວາມປອດໄພຂອງຜູ້ເຂົ້າຮ່ວມ, ຮັບປີ້ທີ່ຖືກຕ້ອງ ແລະ ຈັດການການຍົກເລີກ ຫຼື ການປ່ຽນແປງຢ່າງຍຸຕິທຳ. ຜູ້ຈັດງານຍັງຕ້ອງຍອມຮັບຂໍ້ກຳນົດສຳລັບຜູ້ຈັດງານ ທີ່ສະແດງໃນເວລາສ້າງກິດຈະກຳ.",
+    },
+    {
+      title_en: "7. Content",
+      title_lo: "7. ເນື້ອຫາ",
+      content_en:
+        "You keep ownership of the text, images and other content you upload. You allow Pasopkan to display and promote it on Pasopkan and in related promotion of your event. You must have the rights to everything you upload. We may remove content that is false, unlawful, infringing or harmful.",
+      content_lo:
+        "ທ່ານຍັງເປັນເຈົ້າຂອງຂໍ້ຄວາມ, ຮູບພາບ ແລະ ເນື້ອຫາອື່ນໆທີ່ທ່ານອັບໂຫຼດ. ທ່ານອະນຸຍາດໃຫ້ Pasopkan ສະແດງ ແລະ ໂຄສະນາເນື້ອຫານັ້ນເທິງ Pasopkan ແລະ ໃນການໂຄສະນາກິດຈະກຳຂອງທ່ານ. ທ່ານຕ້ອງມີສິດໃນທຸກສິ່ງທີ່ທ່ານອັບໂຫຼດ. ພວກເຮົາອາດລຶບເນື້ອຫາທີ່ບໍ່ຖືກຕ້ອງ, ຜິດກົດໝາຍ, ລະເມີດລິຂະສິດ ຫຼື ເປັນອັນຕະລາຍ.",
+    },
+    {
+      title_en: "8. Prohibited Conduct",
+      title_lo: "8. ຂໍ້ຫ້າມໃນການນຳໃຊ້",
+      content_en:
+        "Do not list fake or misleading events, use stolen payment methods, copy or forge QR codes, upload abusive or infringing material, scrape data, interfere with the service, or use Pasopkan for anything illegal under the laws of the Lao PDR.",
+      content_lo:
+        "ຫ້າມລົງລາຍການກິດຈະກຳປອມ ຫຼື ເຮັດໃຫ້ເຂົ້າໃຈຜິດ, ໃຊ້ຊ່ອງທາງຊຳລະເງິນທີ່ລັກມາ, ສຳເນົາ ຫຼື ປອມແປງ QR code, ອັບໂຫຼດເນື້ອຫາທີ່ບໍ່ເໝາະສົມ ຫຼື ລະເມີດລິຂະສິດ, ດຶງຂໍ້ມູນອັດຕະໂນມັດ, ລົບກວນລະບົບ ຫຼື ນຳໃຊ້ Pasopkan ເພື່ອສິ່ງທີ່ຜິດກົດໝາຍຂອງ ສປປ ລາວ.",
+    },
+    {
+      title_en: "9. Limitation of Liability",
+      title_lo: "9. ຂອບເຂດຄວາມຮັບຜິດຊອບ",
+      content_en:
+        "Pasopkan is provided as it is. We work to keep it available and accurate, but we cannot promise it will always be error-free. Pasopkan is not responsible for how an event is run, its quality, changes to it, or injury, loss or damage at the event; these are the organizer's responsibility. For any claim about an order, Pasopkan's total liability is limited to the service fee Pasopkan received for that order. Nothing in these Terms removes rights that cannot be excluded under the law of the Lao PDR.",
+      content_lo:
+        "Pasopkan ໃຫ້ບໍລິການຕາມສະພາບທີ່ເປັນຢູ່. ພວກເຮົາພະຍາຍາມໃຫ້ລະບົບໃຊ້ງານໄດ້ ແລະ ຖືກຕ້ອງ, ແຕ່ບໍ່ສາມາດຮັບປະກັນວ່າຈະບໍ່ມີຂໍ້ຜິດພາດເລີຍ. Pasopkan ບໍ່ຮັບຜິດຊອບຕໍ່ການຈັດງານ, ຄຸນນະພາບ, ການປ່ຽນແປງ ຫຼື ການບາດເຈັບ, ການສູນເສຍ ຫຼື ຄວາມເສຍຫາຍໃນງານ; ສິ່ງເຫຼົ່ານີ້ແມ່ນຄວາມຮັບຜິດຊອບຂອງຜູ້ຈັດງານ. ສຳລັບການຮ້ອງຮຽນໃດໆກ່ຽວກັບຄຳສັ່ງຊື້, ຄວາມຮັບຜິດຊອບທັງໝົດຂອງ Pasopkan ຈຳກັດຢູ່ທີ່ຄ່າບໍລິການທີ່ Pasopkan ໄດ້ຮັບຈາກຄຳສັ່ງຊື້ນັ້ນ. ບໍ່ມີຂໍ້ໃດໃນຂໍ້ກຳນົດນີ້ ທີ່ຕັດສິດທີ່ກົດໝາຍຂອງ ສປປ ລາວ ບໍ່ອະນຸຍາດໃຫ້ຕັດອອກ.",
+    },
+    {
+      title_en: "10. Governing Law and Disputes",
+      title_lo: "10. ກົດໝາຍທີ່ນຳໃຊ້ ແລະ ການແກ້ໄຂຂໍ້ຂັດແຍ່ງ",
+      content_en:
+        "These Terms are governed by the laws of the Lao PDR. If you have a problem, contact us first at ladomportal@gmail.com and we will try to resolve it within 30 days. If it cannot be resolved by discussion, it will be decided by the competent court in Vientiane Capital.",
+      content_lo:
+        "ຂໍ້ກຳນົດນີ້ຢູ່ພາຍໃຕ້ກົດໝາຍຂອງ ສປປ ລາວ. ຖ້າທ່ານມີບັນຫາ, ກະລຸນາຕິດຕໍ່ພວກເຮົາກ່ອນທີ່ ladomportal@gmail.com ແລະ ພວກເຮົາຈະພະຍາຍາມແກ້ໄຂພາຍໃນ 30 ວັນ. ຖ້າບໍ່ສາມາດແກ້ໄຂດ້ວຍການປຶກສາຫາລືໄດ້, ຈະໃຫ້ສານທີ່ມີອຳນາດຢູ່ນະຄອນຫຼວງວຽງຈັນເປັນຜູ້ຕັດສິນ.",
+    },
+    {
+      title_en: "11. Changes to These Terms",
+      title_lo: "11. ການປ່ຽນແປງຂໍ້ກຳນົດ",
+      content_en:
+        "We may update these Terms when our service or the law changes. The current version is always on this page, and we will announce important changes on the website. Continuing to use Pasopkan after a change means you accept the updated Terms. Changes do not affect orders already confirmed.",
+      content_lo:
+        "ພວກເຮົາອາດປັບປຸງຂໍ້ກຳນົດນີ້ ເມື່ອບໍລິການ ຫຼື ກົດໝາຍມີການປ່ຽນແປງ. ສະບັບປັດຈຸບັນຈະຢູ່ໃນໜ້ານີ້ສະເໝີ ແລະ ພວກເຮົາຈະແຈ້ງການປ່ຽນແປງທີ່ສຳຄັນໃນເວັບໄຊ. ການນຳໃຊ້ Pasopkan ຕໍ່ຫຼັງຈາກມີການປ່ຽນແປງ ໝາຍຄວາມວ່າທ່ານຍອມຮັບຂໍ້ກຳນົດສະບັບໃໝ່. ການປ່ຽນແປງບໍ່ມີຜົນຕໍ່ຄຳສັ່ງຊື້ທີ່ຢືນຢັນແລ້ວ.",
     },
   ],
 };
@@ -555,17 +584,17 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
       title_en: "1. About Pasopkan",
       title_lo: "1. ກ່ຽວກັບ Pasopkan",
       content_en:
-        "Pasopkan (https://pasopkan.la) is a platform for discovering events, registering for events, and booking or purchasing event tickets in Laos. This Privacy Policy explains how information is collected, used, shared, stored, and protected when you use our website and related services. It applies to visitors, ticket buyers, and event organizers.",
+        "Pasopkan (https://pasopkan.la), based in Vientiane Capital, Lao PDR, is a platform where organizers list events and sell tickets and the public discover, register for, and buy tickets to events. This Privacy Policy explains how information is collected, used, shared, stored, and protected when you use our website and related services. It applies to visitors, ticket buyers, and event organizers, and is written with the Lao Law on Electronic Data Protection in mind.",
       content_lo:
-        "Pasopkan (https://pasopkan.la) ແມ່ນແພລດຟອມສຳລັບຄົ້ນຫາກິດຈະກຳ, ລົງທະບຽນເຂົ້າຮ່ວມງານ ແລະຈອງ ຫຼືຊື້ປີ້ກິດຈະກຳໃນລາວ. ນະໂຍບາຍນີ້ອະທິບາຍການເກັບ, ນຳໃຊ້, ແບ່ງປັນ, ເກັບຮັກສາ ແລະປ້ອງກັນຂໍ້ມູນຂອງຜູ້ເຂົ້າຊົມ, ຜູ້ຊື້ປີ້ ແລະຜູ້ຈັດງານ.",
+        "Pasopkan (https://pasopkan.la) ທີ່ຕັ້ງຢູ່ນະຄອນຫຼວງວຽງຈັນ, ສປປ ລາວ ແມ່ນແພລດຟອມທີ່ຜູ້ຈັດງານລົງລາຍການກິດຈະກຳ ແລະ ຂາຍປີ້ ແລະ ປະຊາຊົນທົ່ວໄປຄົ້ນຫາ, ລົງທະບຽນ ແລະ ຊື້ປີ້ເຂົ້າຮ່ວມກິດຈະກຳ. ນະໂຍບາຍນີ້ອະທິບາຍການເກັບ, ນຳໃຊ້, ແບ່ງປັນ, ເກັບຮັກສາ ແລະ ປ້ອງກັນຂໍ້ມູນຂອງຜູ້ເຂົ້າຊົມ, ຜູ້ຊື້ປີ້ ແລະ ຜູ້ຈັດງານ ໂດຍອີງຕາມກົດໝາຍວ່າດ້ວຍການປົກປ້ອງຂໍ້ມູນເອເລັກໂຕຣນິກຂອງ ສປປ ລາວ.",
     },
     {
       title_en: "2. Information We Collect",
       title_lo: "2. ຂໍ້ມູນທີ່ພວກເຮົາເກັບກຳ",
       content_en:
-        "Depending on how you use Pasopkan, we may collect your name, email address, phone number, account identifiers, profile picture, event registrations, booking and ticket details, and information you submit when creating events or contacting support. Technical information such as device type, browser information, IP address, and service logs may be processed to operate and protect the service. Payment-related records may be processed where ticket payments are supported; payment-card details, if any, are handled according to the actual payment provider's process.",
+        "Depending on how you use Pasopkan, we collect your name, email address, phone number (verified with a one-time SMS code), account identifiers, profile picture, event registrations and answers to organizer questions, booking and ticket details, check-in records, the information you submit when creating events or setting up payouts, and messages to support. For payments we receive the transaction reference, amount and status from our payment provider; we do not receive or store your bank app login or card details. Technical information such as device type, browser, IP address, and service logs is processed to operate and protect the service.",
       content_lo:
-        "ຕາມຮູບແບບການໃຊ້ງານ Pasopkan ພວກເຮົາອາດເກັບຊື່, ອີເມວ, ເບີໂທ, ລະຫັດລະບຸບັນຊີ, ຮູບໂປຣໄຟລ໌, ຂໍ້ມູນລົງທະບຽນ, ການຈອງ ແລະປີ້, ຂໍ້ມູນກິດຈະກຳທີ່ທ່ານສົ່ງ ແລະຂໍ້ຄວາມຕິດຕໍ່. ອາດມີການປະມວນຜົນຂໍ້ມູນອຸປະກອນ, Browser, IP ແລະ Log ເພື່ອດຳເນີນ ແລະປ້ອງກັນບໍລິການ. ຖ້າມີການຊຳລະເງິນ ຂໍ້ມູນທຸລະກຳຈະຖືກປະມວນຜົນຕາມຂັ້ນຕອນຂອງຜູ້ໃຫ້ບໍລິການຊຳລະເງິນທີ່ໃຊ້ຈິງ.",
+        "ຕາມຮູບແບບການໃຊ້ງານ Pasopkan, ພວກເຮົາເກັບຊື່, ອີເມວ, ເບີໂທ (ຢືນຢັນດ້ວຍລະຫັດ SMS ແບບໃຊ້ຄັ້ງດຽວ), ລະຫັດລະບຸບັນຊີ, ຮູບໂປຣໄຟລ໌, ຂໍ້ມູນລົງທະບຽນ ແລະ ຄຳຕອບຄຳຖາມຂອງຜູ້ຈັດງານ, ຂໍ້ມູນການຈອງ ແລະ ປີ້, ບັນທຶກການເຂົ້າງານ, ຂໍ້ມູນທີ່ທ່ານສົ່ງເມື່ອສ້າງກິດຈະກຳ ຫຼື ຕັ້ງຄ່າການຮັບເງິນ ແລະ ຂໍ້ຄວາມທີ່ສົ່ງຫາຝ່າຍຊ່ວຍເຫຼືອ. ສຳລັບການຊຳລະເງິນ ພວກເຮົາໄດ້ຮັບເລກອ້າງອີງທຸລະກຳ, ຈຳນວນເງິນ ແລະ ສະຖານະຈາກຜູ້ໃຫ້ບໍລິການຊຳລະເງິນ; ພວກເຮົາບໍ່ໄດ້ຮັບ ຫຼື ເກັບຂໍ້ມູນເຂົ້າລະບົບແອັບທະນາຄານ ຫຼື ບັດຂອງທ່ານ. ຂໍ້ມູນດ້ານເຕັກນິກ ເຊັ່ນ ປະເພດອຸປະກອນ, Browser, IP ແລະ Log ຈະຖືກປະມວນຜົນເພື່ອດຳເນີນ ແລະ ປ້ອງກັນບໍລິການ.",
     },
     {
       title_en: "3. Google Sign-In",
@@ -587,17 +616,17 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
       title_en: "5. Sharing and Service Providers",
       title_lo: "5. ການແບ່ງປັນຂໍ້ມູນ ແລະຜູ້ໃຫ້ບໍລິການ",
       content_en:
-        "Information needed for ticket fulfillment and entry verification, such as attendee names and booking details, may be made available to the relevant event organizer. We use third-party infrastructure, including Supabase for authentication and data services, and hosting providers to operate Pasopkan. Information may also be disclosed where required by law or to protect users and the service. We do not sell personal information as part of our stated service model.",
+        "We share information only as needed to run the service. The organizer of an event you book receives the attendee names, booking details and registration answers needed for entry. We use these service providers: PhaJay and your bank to process payments and refunds; Wenova to send SMS verification codes; Supabase for sign-in, database and file storage; Railway and Vercel to host our servers and website; and Google if you choose Sign in with Google. Organizer contact details are visible only to Pasopkan administrators. We may disclose information where required by Lao law or to protect users and the service. We do not sell personal information.",
       content_lo:
-        "ຂໍ້ມູນທີ່ຈຳເປັນຕໍ່ການອອກປີ້ ແລະກວດກາເຂົ້າງານ ເຊັ່ນ ຊື່ຜູ້ຮ່ວມ ແລະຂໍ້ມູນການຈອງ ອາດຖືກແບ່ງປັນໃຫ້ຜູ້ຈັດງານທີ່ກ່ຽວຂ້ອງ. ພວກເຮົາໃຊ້ບໍລິການພາຍນອກ ລວມທັງ Supabase ສຳລັບການຢືນຢັນ ແລະຂໍ້ມູນ ພ້ອມຜູ້ໃຫ້ບໍລິການ Hosting. ອາດເປີດເຜີຍຂໍ້ມູນເມື່ອກົດໝາຍກຳນົດ ຫຼືເພື່ອປົກປ້ອງຜູ້ໃຊ້. ຮູບແບບບໍລິການທີ່ລະບຸໄວ້ບໍ່ໄດ້ຂາຍຂໍ້ມູນສ່ວນຕົວ.",
+        "ພວກເຮົາແບ່ງປັນຂໍ້ມູນເທົ່າທີ່ຈຳເປັນຕໍ່ການດຳເນີນບໍລິການ. ຜູ້ຈັດກິດຈະກຳທີ່ທ່ານຈອງຈະໄດ້ຮັບຊື່ຜູ້ເຂົ້າຮ່ວມ, ຂໍ້ມູນການຈອງ ແລະ ຄຳຕອບການລົງທະບຽນທີ່ຈຳເປັນສຳລັບການເຂົ້າງານ. ພວກເຮົາໃຊ້ຜູ້ໃຫ້ບໍລິການດັ່ງນີ້: PhaJay ແລະ ທະນາຄານຂອງທ່ານ ສຳລັບການຊຳລະເງິນ ແລະ ການຄືນເງິນ; Wenova ສຳລັບສົ່ງລະຫັດຢືນຢັນທາງ SMS; Supabase ສຳລັບການເຂົ້າລະບົບ, ຖານຂໍ້ມູນ ແລະ ການເກັບໄຟລ໌; Railway ແລະ Vercel ສຳລັບ Server ແລະ ເວັບໄຊ; ແລະ Google ຖ້າທ່ານເລືອກເຂົ້າລະບົບດ້ວຍ Google. ຂໍ້ມູນຕິດຕໍ່ຂອງຜູ້ຈັດງານ ສະແດງໃຫ້ສະເພາະຜູ້ດູແລລະບົບ Pasopkan ເທົ່ານັ້ນ. ພວກເຮົາອາດເປີດເຜີຍຂໍ້ມູນເມື່ອກົດໝາຍລາວກຳນົດ ຫຼື ເພື່ອປົກປ້ອງຜູ້ໃຊ້ ແລະ ບໍລິການ. ພວກເຮົາບໍ່ຂາຍຂໍ້ມູນສ່ວນຕົວ.",
     },
     {
-      title_en: "6. Cookies and Local Storage",
-      title_lo: "6. Cookies ແລະ Local Storage",
+      title_en: "6. Cookies and Browser Storage",
+      title_lo: "6. Cookies ແລະ Browser Storage",
       content_en:
-        "Pasopkan and its authentication providers may use browser storage, cookies, or similar technologies to keep you signed in, remember preferences, and maintain website functionality. You can manage some browser storage through your browser settings; disabling it may affect sign-in and site features.",
+        "Pasopkan uses only essential browser storage and cookies: to keep you signed in (Supabase), remember your language, and keep the site working, for example returning you to the right page after login. We do not use advertising cookies, tracking pixels, or third-party analytics. Sponsor banners shown on e-tickets are plain images and do not track you. You can clear this storage in your browser settings, but you will be signed out and some features may stop working.",
       content_lo:
-        "Pasopkan ແລະຜູ້ໃຫ້ບໍລິການຢືນຢັນອາດໃຊ້ Browser Storage, Cookies ຫຼືເຕັກໂນໂລຊີຄ້າຍຄືກັນ ເພື່ອຮັກສາສະຖານະ Login, ຈື່ການຕັ້ງຄ່າ ແລະໃຫ້ເວັບເຮັດວຽກ. ທ່ານສາມາດຈັດການຂໍ້ມູນໃນ Browser ໄດ້ ແຕ່ການປິດອາດກະທົບຕໍ່ Login ແລະບາງຟັງຊັນ.",
+        "Pasopkan ໃຊ້ສະເພາະ Browser Storage ແລະ Cookies ທີ່ຈຳເປັນເທົ່ານັ້ນ: ເພື່ອຮັກສາສະຖານະການເຂົ້າລະບົບ (Supabase), ຈື່ພາສາທີ່ທ່ານເລືອກ ແລະ ໃຫ້ເວັບເຮັດວຽກໄດ້ ເຊັ່ນ ພາທ່ານກັບໄປໜ້າເດີມຫຼັງເຂົ້າລະບົບ. ພວກເຮົາບໍ່ໃຊ້ Cookies ໂຄສະນາ, Tracking pixel ຫຼື ລະບົບວິເຄາະຂອງບຸກຄົນທີສາມ. ປ້າຍຜູ້ສະໜັບສະໜູນທີ່ສະແດງເທິງປີ້ ແມ່ນຮູບພາບທຳມະດາ ແລະ ບໍ່ໄດ້ຕິດຕາມທ່ານ. ທ່ານສາມາດລຶບຂໍ້ມູນນີ້ໄດ້ໃນການຕັ້ງຄ່າ Browser, ແຕ່ທ່ານຈະອອກຈາກລະບົບ ແລະ ບາງຟັງຊັນອາດໃຊ້ບໍ່ໄດ້.",
     },
     {
       title_en: "7. Data Security",
@@ -627,9 +656,9 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
       title_en: "10. International Processing",
       title_lo: "10. ການປະມວນຜົນຂໍ້ມູນຂ້າມປະເທດ",
       content_en:
-        "Some service providers, including authentication and hosting providers, may process or store information outside Laos. Where applicable, we use contractual and technical safeguards appropriate to the service and relevant legal requirements.",
+        "Our service providers (Supabase, Railway, Vercel and Google) store and process data on servers outside Laos. By creating an account or buying a ticket, you consent to your information being transferred to and processed in those countries for the purposes in this policy. We choose providers that protect data with encryption and access controls.",
       content_lo:
-        "ຜູ້ໃຫ້ບໍລິການບາງລາຍ ເຊັ່ນ ຜູ້ໃຫ້ບໍລິການຢືນຢັນບັນຊີ ແລະ Hosting ອາດປະມວນຜົນ ຫຼືເກັບຂໍ້ມູນຢູ່ນອກລາວ. ໃນກໍລະນີທີ່ກ່ຽວຂ້ອງ ພວກເຮົາໃຊ້ມາດຕະການຕາມສັນຍາ ແລະເຕັກນິກທີ່ເໝາະສົມ.",
+        "ຜູ້ໃຫ້ບໍລິການຂອງພວກເຮົາ (Supabase, Railway, Vercel ແລະ Google) ເກັບ ແລະ ປະມວນຜົນຂໍ້ມູນຢູ່ໃນ Server ນອກ ສປປ ລາວ. ໂດຍການສ້າງບັນຊີ ຫຼື ຊື້ປີ້, ທ່ານຍິນຍອມໃຫ້ຂໍ້ມູນຂອງທ່ານຖືກໂອນໄປ ແລະ ປະມວນຜົນຢູ່ປະເທດເຫຼົ່ານັ້ນ ຕາມຈຸດປະສົງໃນນະໂຍບາຍນີ້. ພວກເຮົາເລືອກຜູ້ໃຫ້ບໍລິການທີ່ປົກປ້ອງຂໍ້ມູນດ້ວຍການເຂົ້າລະຫັດ ແລະ ການຄວບຄຸມສິດເຂົ້າເຖິງ.",
     },
     {
       title_en: "11. Policy Changes and Contact",
@@ -781,10 +810,10 @@ export const DEFAULT_ORGANIZER_TERMS_SETTINGS: OrganizerTermsSettings = {
       title_lo: "ຄ່າທຳນຽມການປະມວນຜົນ",
 
       content_en:
-        "Pasopkan will deduct a standard processing fee from all ticket sales.",
+        "Pasopkan deducts a service fee from your ticket sales before paying you out. The standard fee is 10% of ticket sales, unless a different rate is agreed with Pasopkan in writing.",
 
       content_lo:
-        "Pasopkan ຈະຫັກຄ່າທຳນຽມການປະມວນຜົນມາດຕະຖານຈາກການຂາຍປີ້ທັງໝົດ.",
+        "Pasopkan ຈະຫັກຄ່າບໍລິການຈາກຍອດຂາຍປີ້ຂອງທ່ານກ່ອນໂອນເງິນໃຫ້ທ່ານ. ຄ່າບໍລິການມາດຕະຖານແມ່ນ 10% ຂອງຍອດຂາຍປີ້, ເວັ້ນເສຍແຕ່ໄດ້ຕົກລົງອັດຕາອື່ນກັບ Pasopkan ເປັນລາຍລັກອັກສອນ.",
 
       icon: "dollar-sign",
     },
@@ -797,10 +826,10 @@ export const DEFAULT_ORGANIZER_TERMS_SETTINGS: OrganizerTermsSettings = {
       title_lo: "ການຍົກເລີກ ແລະ ການຄືນເງິນ",
 
       content_en:
-        "You are responsible for handling any event cancellations or refunds according to your stated policy.",
+        "You choose whether your event allows refunds. If it does, buyers can request a refund of their whole order until 48 hours before the event starts, and Pasopkan reviews each request. If you cancel the event, every buyer is entitled to a full refund. Refunded orders are not included in your payout. If you postpone or change the event, tell Pasopkan and your buyers promptly.",
 
       content_lo:
-        "ທ່ານຕ້ອງຮັບຜິດຊອບໃນການຈັດການການຍົກເລີກ event ຫຼື ການຄືນເງິນຕາມນະໂຍບາຍທີ່ທ່ານໄດ້ລະບຸໄວ້.",
+        "ທ່ານເປັນຜູ້ເລືອກວ່າກິດຈະກຳຂອງທ່ານອະນຸຍາດໃຫ້ຄືນເງິນຫຼືບໍ່. ຖ້າອະນຸຍາດ, ຜູ້ຊື້ສາມາດຮ້ອງຂໍຄືນເງິນທັງຄຳສັ່ງຊື້ໄດ້ຈົນເຖິງ 48 ຊົ່ວໂມງກ່ອນງານເລີ່ມ ແລະ Pasopkan ຈະກວດສອບທຸກຄຳຮ້ອງ. ຖ້າທ່ານຍົກເລີກກິດຈະກຳ, ຜູ້ຊື້ທຸກຄົນມີສິດໄດ້ຮັບເງິນຄືນເຕັມຈຳນວນ. ຄຳສັ່ງຊື້ທີ່ຄືນເງິນແລ້ວຈະບໍ່ຖືກນັບເຂົ້າໃນຍອດເງິນທີ່ໂອນໃຫ້ທ່ານ. ຖ້າທ່ານເລື່ອນ ຫຼື ປ່ຽນແປງກິດຈະກຳ, ກະລຸນາແຈ້ງ Pasopkan ແລະ ຜູ້ຊື້ໂດຍໄວ.",
 
       icon: "refresh-ccw",
     },

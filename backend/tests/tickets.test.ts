@@ -147,6 +147,41 @@ describe("tickets", () => {
     expect(row.quantitySold).toBe(0);
   });
 
+  it("closes buyer refund requests 48 hours before the event starts", async () => {
+    const event = await createEvent(app, await as("org"), {
+      tiers: [{ name: "Free seats", priceKip: 0, quantityTotal: 10 }],
+    });
+    const tier = event.tiers[0].id;
+    const setStart = (hoursFromNow: number) => {
+      const start = new Date(Date.now() + hoursFromNow * 3600_000);
+      const local = new Date(start.getTime() + 7 * 3600_000); // Asia/Vientiane
+      return db.event.update({
+        where: { id: event.id },
+        data: {
+          allowRefunds: true,
+          startDate: new Date(`${local.toISOString().slice(0, 10)}T00:00:00Z`),
+          startTime: local.toISOString().slice(11, 16),
+        },
+      });
+    };
+    const refund = async (who: string, orderId: string) =>
+      request(app).post(`/api/tickets/${orderId}/refund`).set(await as(who)).send({});
+
+    await setStart(72);
+    const early = await buy("early-buyer", { eventId: event.id, tierId: tier, quantity: 1 });
+    expect((await refund("early-buyer", early.body.order.id)).status).toBe(200);
+
+    await setStart(24);
+    const late = await buy("late-buyer", { eventId: event.id, tierId: tier, quantity: 1 });
+    const closed = await refund("late-buyer", late.body.order.id);
+    expect(closed.status).toBe(409);
+    expect(JSON.stringify(closed.body)).toMatch(/48 hours/);
+
+    // If the organizer cancels the event, the deadline no longer applies.
+    await db.event.update({ where: { id: event.id }, data: { status: "cancelled" } });
+    expect((await refund("late-buyer", late.body.order.id)).status).toBe(200);
+  });
+
   it("gives stock back when an unpaid order expires", async () => {
     const event = await createEvent(app, await as("org"), {
       tiers: [{ name: "Held", priceKip: 20000, quantityTotal: 1 }],
