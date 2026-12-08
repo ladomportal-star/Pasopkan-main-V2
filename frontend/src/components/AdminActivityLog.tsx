@@ -2,7 +2,46 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, Banknote, CalendarDays, Download, FileText, RefreshCw, Users } from "lucide-react";
 import { Alert, Button, Card, EmptyState, SearchInput, Segmented, Skeleton, Toolbar } from "./admin/AdminUI";
 import { api } from "../lib/api";
-import { tr } from "../lib/adminI18n";
+import { adminLanguage, adminLocale, tr } from "../lib/adminI18n";
+import { useLanguage } from "../context/LanguageContext";
+
+/** Lao names for the activity labels below (the English text is the key). */
+const ACTION_LO: Record<string, string> = {
+  "User role changed": "ປ່ຽນບົດບາດຜູ້ໃຊ້",
+  "User suspended": "ລະງັບຜູ້ໃຊ້",
+  "User reactivated": "ເປີດໃຊ້ຜູ້ໃຊ້ຄືນ",
+  "User profile updated": "ແກ້ໄຂຂໍ້ມູນຜູ້ໃຊ້",
+  "User deleted": "ລົບຜູ້ໃຊ້",
+  "Organizer updated": "ແກ້ໄຂຂໍ້ມູນຜູ້ຈັດງານ",
+  "Organizer approved": "ອະນຸມັດຜູ້ຈັດງານ",
+  "Organizer rejected": "ປະຕິເສດຜູ້ຈັດງານ",
+  "Organizer terms accepted": "ຍອມຮັບເງື່ອນໄຂຜູ້ຈັດງານ",
+  "Event approved": "ອະນຸມັດກິດຈະກຳ",
+  "Event rejected": "ປະຕິເສດກິດຈະກຳ",
+  "Event submitted": "ສົ່ງກິດຈະກຳໃຫ້ກວດ",
+  "Event completed": "ກິດຈະກຳສຳເລັດ",
+  "Event status updated": "ປ່ຽນສະຖານະກິດຈະກຳ",
+  "Event cancelled": "ຍົກເລີກກິດຈະກຳ",
+  "Event terms accepted": "ຍອມຮັບເງື່ອນໄຂກິດຈະກຳ",
+  "Event staff assigned": "ເພີ່ມພະນັກງານກິດຈະກຳ",
+  "Event staff revoked": "ຖອນພະນັກງານກິດຈະກຳ",
+  "Payout fee updated": "ປ່ຽນຄ່າທຳນຽມການເບີກຈ່າຍ",
+  "Payout marked paid": "ໂອນເງິນໃຫ້ຜູ້ຈັດງານແລ້ວ",
+  "Payout bill updated": "ປ່ຽນໃບບິນການໂອນ",
+  "Refund approved": "ອະນຸມັດການຄືນເງິນ",
+  "Refund rejected": "ປະຕິເສດການຄືນເງິນ",
+  "Refund created": "ສ້າງການຄືນເງິນ",
+  "Order expired": "ຄຳສັ່ງຊື້ໝົດເວລາ",
+  "Notification sent": "ສົ່ງການແຈ້ງເຕືອນ",
+  "Site settings updated": "ແກ້ໄຂການຕັ້ງຄ່າເວັບໄຊ",
+  "Blog article created": "ສ້າງບົດຄວາມ",
+  "Blog article updated": "ແກ້ໄຂບົດຄວາມ",
+  "Blog status changed": "ປ່ຽນສະຖານະບົດຄວາມ",
+  "Blog article deleted": "ລົບບົດຄວາມ",
+  System: "ລະບົບ",
+  "Admin User": "ຜູ້ດູແລ",
+};
+const inLao = (english: string) => (adminLanguage() === "lo" ? ACTION_LO[english] ?? english : english);
 
 export type AdminAuditLogItem = {
   id: string;
@@ -232,7 +271,7 @@ function formatActor(actor: AdminAuditLogItem["actor"]): string {
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(adminLanguage() === "en" ? "en-US" : adminLocale(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -255,6 +294,7 @@ export default function AdminActivityLog({
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<Kind>("all");
+  const { lang } = useLanguage();
 
   const authOptions = useMemo(() => ({ token, throwOnError: true as const }), [token]);
 
@@ -289,8 +329,10 @@ export default function AdminActivityLog({
     const query = search.trim().toLowerCase();
     return logs
       .map((log) => {
-        const { actionLabel, details } = formatActionAndDetails(log);
-        const actorName = formatActor(log.actor);
+        const formatted = formatActionAndDetails(log);
+        const actionLabel = inLao(formatted.actionLabel);
+        const details = formatted.details;
+        const actorName = inLao(formatActor(log.actor));
         const timestamp = formatTimestamp(log.createdAt);
         return {
           id: log.id,
@@ -315,7 +357,7 @@ export default function AdminActivityLog({
           .toLowerCase()
           .includes(query);
       });
-  }, [logs, search]);
+  }, [logs, search, lang]);
 
   function exportCsv() {
     const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;

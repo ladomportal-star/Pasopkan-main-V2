@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Banknote, CalendarDays, Download, ReceiptText, RotateCcw, ShoppingBag } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button, Card, CardHeader, EmptyState, Segmented, StatCard, StatGrid } from "./admin/AdminUI";
-import { categoryName, tr } from "../lib/adminI18n";
+import { categoryName, tr, trAs } from "../lib/adminI18n";
 
 export type AdminAnalytics = {
   daily: { day: string; tickets: number; revenueKip: number }[];
@@ -207,7 +207,7 @@ export default function AdminLiveOverview({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-900">{sale.title}</p>
                     <p className="text-xs text-slate-500">
-                      {sale.tickets}  {tr("ປີ້ ·")} {timeAgo(sale.verifiedAt)}
+                      {sale.tickets}  {sale.tickets === 1 ? trAs("ປີ້ ·", "ticket ·") : tr("ປີ້ ·")} {timeAgo(sale.verifiedAt)}
                     </p>
                   </div>
                   <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatKip(sale.amountKip)}</p>

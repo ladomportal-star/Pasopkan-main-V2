@@ -673,28 +673,6 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
 
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
-    id: "slide-1",
-
-    imageUrl:
-      "https://images.unsplash.com/photo-1542360663-80149f104730?auto=format&fit=crop&q=80",
-
-    title_en: "Vang Vieng Hot Air Balloons",
-
-    title_lo: "ບານລູນ ວັງວຽງ",
-  },
-
-  {
-    id: "slide-2",
-
-    imageUrl:
-      "https://images.unsplash.com/photo-1563725575791-537452d2427a?auto=format&fit=crop&q=80",
-
-    title_en: "Luang Prabang Alms Giving",
-
-    title_lo: "ຕັກບາດ ຫຼວງພະບາງ",
-  },
-
-  {
     id: "slide-3",
 
     imageUrl:
