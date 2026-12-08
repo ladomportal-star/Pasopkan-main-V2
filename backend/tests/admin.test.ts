@@ -294,6 +294,14 @@ describe("admin: payouts", () => {
     // Two verified payments of 100,000; one fully refunded; the unpaid order ignored.
     expect(row.grossKip).toBe(100000);
     expect(row.pendingRefunds).toBe(0);
+    // Who is being paid and what the money covers.
+    expect(row.refundedKip).toBe(100000);
+    expect(row.paidOrders).toBeGreaterThanOrEqual(1);
+    expect(row.ticketsSold).toBeGreaterThanOrEqual(1);
+    expect(row.organizer.owner).toEqual(
+      expect.objectContaining({ email: expect.any(String), name: expect.any(String) }),
+    );
+    expect(row.paidBy).toBeNull();
   });
 
   it("tells the admin how many refund requests still block a payout", async () => {

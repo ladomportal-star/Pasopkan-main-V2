@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, CircleCheck, Clock, CreditCard, DollarSign, Download, Eye, RefreshCw, UploadCloud } from "lucide-react";
+import { Banknote, CalendarDays, CircleCheck, Clock, CreditCard, DollarSign, Download, Eye, Mail, Phone, RefreshCw, Ticket, UploadCloud, UserRound } from "lucide-react";
 import {
   Alert,
   Button,
@@ -15,7 +15,7 @@ import {
   Toolbar,
 } from "./admin/AdminUI";
 import { api } from "../lib/api";
-import { tr } from "../lib/adminI18n";
+import { adminLocale, tr, trAs } from "../lib/adminI18n";
 
 type Payout = {
   eventId: string;
@@ -27,7 +27,18 @@ type Payout = {
     bankName: string | null;
     accountNumber: string | null;
     accountHolder: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    owner?: { publicId: string | null; name: string; email: string; phone: string | null };
   };
+  eventDateType?: string;
+  eventStartDate?: string | null;
+  eventStartTime?: string | null;
+  eventEndDate?: string | null;
+  paidOrders?: number;
+  ticketsSold?: number;
+  refundedKip?: number;
+  paidBy?: string | null;
   grossKip: number;
   feePercent: number;
   feeKip: number;
@@ -40,6 +51,22 @@ type Payout = {
 };
 
 type Filter = "all" | "pending" | "paid";
+
+/** "18 Dec 2026, 19:00" (or a range), "Booking event", or "" when unknown. */
+function eventWhen(payout: Payout): string {
+  if (payout.eventDateType === "booking") return trAs("ກິດຈະກຳແບບຈອງ", "Booking event");
+  if (!payout.eventStartDate) return "";
+  const fmt = (day: string) =>
+    new Date(`${day}T00:00:00`).toLocaleDateString(adminLocale(), { day: "numeric", month: "short", year: "numeric" });
+  const start = fmt(payout.eventStartDate) + (payout.eventStartTime ? `, ${payout.eventStartTime}` : "");
+  return payout.eventEndDate && payout.eventEndDate !== payout.eventStartDate ? `${start} – ${fmt(payout.eventEndDate)}` : start;
+}
+
+/** True once the event's last day is over (Laos time is close enough for a hint). */
+function eventOver(payout: Payout): boolean {
+  const last = payout.eventEndDate || payout.eventStartDate;
+  return Boolean(last) && new Date(`${last}T23:59:59+07:00`).getTime() < Date.now();
+}
 
 const MAX_BILL_BYTES = 5 * 1024 * 1024;
 const kip = (amount: number) => `${amount.toLocaleString("en-US")} ₭`;
@@ -160,10 +187,18 @@ export default function AdminPayouts({ token }: { token: string | null }) {
   function exportCsv() {
     const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows = [
-      ["event", "organizer", "bank", "account_holder", "account_number", "gross_lak", "fee_percent", "fee_lak", "payout_lak", "status", "paid_at"],
+      ["event", "event_date", "organizer", "owner_name", "owner_id", "owner_phone", "owner_email", "tickets_sold", "paid_orders", "refunded_lak", "bank", "account_holder", "account_number", "gross_lak", "fee_percent", "fee_lak", "payout_lak", "status", "paid_at", "paid_by"],
       ...visible.map((payout) => [
         payout.eventTitle,
+        payout.eventStartDate,
         payout.organizer.name,
+        payout.organizer.owner?.name,
+        payout.organizer.owner?.publicId,
+        payout.organizer.owner?.phone,
+        payout.organizer.owner?.email,
+        payout.ticketsSold,
+        payout.paidOrders,
+        payout.refundedKip,
         payout.organizer.bankName,
         payout.organizer.accountHolder,
         payout.organizer.accountNumber,
@@ -173,6 +208,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
         payout.payoutKip,
         payout.status,
         payout.paidAt,
+        payout.paidBy,
       ]),
     ];
     const link = document.createElement("a");
@@ -258,7 +294,58 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                     <p className="mt-0.5 text-sm text-slate-500">
                       {payout.organizer.name}
                       {paid && payout.paidAt ? tr(" · ໂອນເມື່ອ {0}", new Date(payout.paidAt).toLocaleDateString("en-GB")) : ""}
+                      {paid && payout.paidBy ? tr(" ໂດຍ {0}", payout.paidBy) : ""}
                     </p>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                      {eventWhen(payout) && (
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
+                          {eventWhen(payout)}
+                          {payout.eventDateType !== "booking" && (
+                            <span className={`ml-1 rounded px-1.5 py-px text-[11px] font-medium ${eventOver(payout) ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+                              {eventOver(payout) ? tr("ຈັດງານແລ້ວ") : tr("ຍັງບໍ່ທັນຈັດງານ")}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {payout.ticketsSold !== undefined && (
+                        <span className="inline-flex items-center gap-1">
+                          <Ticket className="h-3.5 w-3.5 text-slate-400" />
+                          {tr("{0} ປີ້ · {1} ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ", payout.ticketsSold, payout.paidOrders ?? 0)}
+                        </span>
+                      )}
+                      {(payout.refundedKip ?? 0) > 0 && (
+                        <span className="text-rose-700">{tr("ຄືນເງິນແລ້ວ {0}", kip(payout.refundedKip ?? 0))}</span>
+                      )}
+                    </div>
+                    {payout.organizer.owner && (
+                      <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-sm">
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                          <UserRound className="h-3.5 w-3.5" />
+                          {tr("ເຈົ້າຂອງບັນຊີຜູ້ຈັດງານ")}
+                        </p>
+                        <p className="mt-1 font-medium text-slate-900">
+                          {payout.organizer.owner.name || "—"}
+                          {payout.organizer.owner.publicId && (
+                            <span className="ml-2 font-mono text-xs font-normal text-slate-500">{payout.organizer.owner.publicId}</span>
+                          )}
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                          {(payout.organizer.owner.phone || payout.organizer.contactPhone) && (
+                            <span className="inline-flex items-center gap-1">
+                              <Phone className="h-3.5 w-3.5 text-slate-400" />
+                              {payout.organizer.owner.phone || payout.organizer.contactPhone}
+                            </span>
+                          )}
+                          {(payout.organizer.owner.email || payout.organizer.contactEmail) && (
+                            <span className="inline-flex items-center gap-1 break-all">
+                              <Mail className="h-3.5 w-3.5 text-slate-400" />
+                              {payout.organizer.owner.email || payout.organizer.contactEmail}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     <dl className="mt-3 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 text-sm sm:grid-cols-3">
                       <div className="bg-white p-3">
                         <dt className="text-xs text-slate-500">{tr("ຍອດຂາຍສຸດທິ")}</dt>
