@@ -10,9 +10,6 @@ import type { Prisma } from "../lib/prisma.ts";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Apply a payment the provider has confirmed as paid. The signed webhook and the status poll
- *  both go through here, so a late payment is handled the same way whichever arrives first.
- *  Idempotent: running it again repairs a missing late-payment refund but never repeats effects. */
 /** Tell the buyer when PhaJay reports that their refund was sent or could not be sent. */
 async function notifyRefundOutcome(tx: Prisma.TransactionClient, refundId: string, status: string) {
   if (status !== "succeeded" && status !== "failed") return;
@@ -53,6 +50,36 @@ async function notifyRefundOutcome(tx: Prisma.TransactionClient, refundId: strin
   );
 }
 
+/** Record what PhaJay reports for a refund. Once the money is back, the payment, order and
+ *  tickets are all marked refunded (a completed payment only ever moves to refunded). */
+async function applyRefundStatus(
+  tx: Prisma.TransactionClient,
+  refund: { id: string; status: string; paymentId: string; payment: { orderId: string } },
+  status: "succeeded" | "processing" | "failed",
+  providerRefundId?: string,
+) {
+  const updated = await tx.refund.update({
+    where: { id: refund.id },
+    data: { status, ...(providerRefundId ? { providerRefundId } : {}) },
+  });
+  if (status !== refund.status) await notifyRefundOutcome(tx, refund.id, status);
+  if (status === "succeeded") {
+    await tx.payment.updateMany({
+      where: { id: refund.paymentId, state: "completed" },
+      data: { state: "refunded" },
+    });
+    await tx.order.update({ where: { id: refund.payment.orderId }, data: { status: "refunded" } });
+    await tx.orderItem.updateMany({
+      where: { orderId: refund.payment.orderId },
+      data: { status: "refunded" },
+    });
+  }
+  return updated;
+}
+
+/** Apply a payment the provider has confirmed as paid. The signed webhook and the status poll
+ *  both go through here, so a late payment is handled the same way whichever arrives first.
+ *  Idempotent: running it again repairs a missing late-payment refund but never repeats effects. */
 async function settlePaidPayment(
   tx: Prisma.TransactionClient,
   paymentId: string,
@@ -306,6 +333,7 @@ class PaymentService {
     });
   }
 
+  /** Send an approved refund to PhaJay, or retry one PhaJay reported as failed. */
   async executeApprovedRefund(refundId: string, adminUid: string) {
     const provider = this.requireProvider();
     const actor = await db.user.findUnique({ where: { authId: adminUid } });
@@ -317,16 +345,64 @@ class PaymentService {
     if (!refund) throw new HttpError(404, "Refund not found");
     if (refund.status === "succeeded") return refund;
     if (refund.status === "processing") return refund;
-    if (refund.status !== "approved") throw new HttpError(409, "Refund is not approved");
+    if (refund.status !== "approved" && refund.status !== "failed")
+      throw new HttpError(409, "Refund is not approved");
     if (!refund.payment.providerTransactionId)
       throw new HttpError(409, "Payment has no provider transaction ID");
     if (refund.amountKip !== refund.payment.amountKip)
       throw new HttpError(422, "PhaJay only supports a full transaction refund");
-    const claimed = await db.refund.updateMany({
-      where: { id: refund.id, status: "approved" },
-      data: { status: "processing" },
+
+    const retry = refund.status === "failed";
+    if (retry && refund.providerRefundId) {
+      // PhaJay refunds by transaction and does not take our idempotency key, so before sending
+      // the money again, make sure the earlier attempt really failed and did not go through late.
+      const latest = await provider.checkRefund(refund.providerRefundId);
+      if (latest.status !== "failed")
+        return db.$transaction(async (tx) => {
+          const updated = await applyRefundStatus(tx, refund, latest.status);
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: "refund.provider_status_synced",
+              entityType: "Refund",
+              entityId: refund.id,
+              metadata: { providerRefundId: refund.providerRefundId, status: latest.status },
+            },
+          });
+          return updated;
+        });
+    }
+
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${refund.paymentId}::uuid FOR UPDATE`;
+      if (retry) {
+        const payment = await tx.payment.findUniqueOrThrow({ where: { id: refund.paymentId } });
+        if (payment.state !== "completed")
+          throw new HttpError(
+            409,
+            "This payment is no longer settled; it cannot be refunded again",
+          );
+        // Another refund for the same payment (e.g. created when the event was cancelled) must
+        // not be sent alongside this one.
+        const other = await tx.refund.count({
+          where: {
+            paymentId: refund.paymentId,
+            id: { not: refund.id },
+            status: { in: ["pending_approval", "approved", "processing", "succeeded"] },
+          },
+        });
+        if (other > 0)
+          throw new HttpError(
+            409,
+            "Another refund for this payment is already open. Reject one of them before retrying.",
+          );
+      }
+      const claimed = await tx.refund.updateMany({
+        where: { id: refund.id, status: refund.status },
+        data: { status: "processing" },
+      });
+      if (claimed.count !== 1) throw new HttpError(409, "Refund execution is already in progress");
     });
-    if (claimed.count !== 1) throw new HttpError(409, "Refund execution is already in progress");
     // If the provider received the request but its response is lost, this stays
     // in processing. That fail-safe prevents a duplicate money movement.
     const result = await provider.refund({
@@ -336,18 +412,23 @@ class PaymentService {
       idempotencyKey: refund.idempotencyKey,
     });
     return db.$transaction(async (tx) => {
-      const updated = await tx.refund.update({
-        where: { id: refund.id },
-        data: { providerRefundId: result.refundId, status: result.status },
-      });
-      await notifyRefundOutcome(tx, refund.id, result.status);
+      const updated = await applyRefundStatus(
+        tx,
+        { ...refund, status: "processing" },
+        result.status,
+        result.refundId,
+      );
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
-          action: "refund.submitted_to_provider",
+          action: retry ? "refund.retried_with_provider" : "refund.submitted_to_provider",
           entityType: "Refund",
           entityId: refund.id,
-          metadata: { providerRefundId: result.refundId, status: result.status },
+          metadata: {
+            providerRefundId: result.refundId,
+            status: result.status,
+            ...(retry ? { previousProviderRefundId: refund.providerRefundId } : {}),
+          },
         },
       });
       return updated;
@@ -366,22 +447,7 @@ class PaymentService {
     return db.$transaction(async (tx) => {
       const actor = await tx.user.findUnique({ where: { authId: adminUid } });
       if (actor?.role !== "admin") throw new HttpError(403, "Admins only");
-      const updated = await tx.refund.update({
-        where: { id: refund.id },
-        data: { status: result.status },
-      });
-      if (result.status !== refund.status) await notifyRefundOutcome(tx, refund.id, result.status);
-      if (result.status === "succeeded") {
-        await tx.payment.update({ where: { id: refund.paymentId }, data: { state: "refunded" } });
-        await tx.order.update({
-          where: { id: refund.payment.orderId },
-          data: { status: "refunded" },
-        });
-        await tx.orderItem.updateMany({
-          where: { orderId: refund.payment.orderId },
-          data: { status: "refunded" },
-        });
-      }
+      const updated = await applyRefundStatus(tx, refund, result.status);
       await tx.auditLog.create({
         data: {
           actorId: actor.id,

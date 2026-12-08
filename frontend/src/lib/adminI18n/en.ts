@@ -296,6 +296,7 @@ export const ADMIN_EN: Record<string, string> = {
   "ຄຳຂໍຄືນເງິນ {0}": "Refund request {0}",
   "ອະນຸມັດການຄືນເງິນ": "Approve refund",
   "ໂອນຄືນຜ່ານ PhaJay": "Refund through PhaJay",
+  "ລອງໂອນຄືນອີກຄັ້ງ": "Retry refund",
   "ກວດສະຖານະຈາກ PhaJay": "Check status with PhaJay",
   "ຍອດຄືນ": "Refund amount",
   "ເຫດຜົນ": "Reason",

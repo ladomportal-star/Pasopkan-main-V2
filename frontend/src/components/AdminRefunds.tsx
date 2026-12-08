@@ -532,6 +532,7 @@ export default function AdminRefunds({
                   const buyerEmail = refund.payment.order.buyerEmail || refund.payment.order.user.email;
                   const pending = refund.status === "pending_approval";
                   const canExecute = refund.status === "approved" && Boolean(refund.payment.providerTransactionId);
+                  const canRetry = refund.status === "failed" && Boolean(refund.payment.providerTransactionId);
                   const canSync =
                     (refund.status === "processing" || Boolean(refund.providerRefundId)) && refund.status !== "succeeded";
                   return (
@@ -599,6 +600,11 @@ export default function AdminRefunds({
                               {tr("ໂອນຄືນ")}
                             </Button>
                           )}
+                          {canRetry && (
+                            <Button size="sm" variant="primary" disabled={Boolean(busyKey)} onClick={() => void handleProviderRefundAction(refund, "execute")}>
+                              {tr("ລອງໂອນຄືນອີກຄັ້ງ")}
+                            </Button>
+                          )}
                           {canSync && (
                             <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleProviderRefundAction(refund, "sync")}>
                               
@@ -664,7 +670,7 @@ export default function AdminRefunds({
                   </Button>
                 </>
               )}
-              {viewing.status === "approved" && Boolean(viewing.payment.providerTransactionId) && (
+              {(viewing.status === "approved" || viewing.status === "failed") && Boolean(viewing.payment.providerTransactionId) && (
                 <Button
                   variant="primary"
                   disabled={Boolean(busyKey)}
@@ -675,7 +681,7 @@ export default function AdminRefunds({
                   }}
                 >
                   
-                  {tr("ໂອນຄືນຜ່ານ PhaJay")}
+                  {viewing.status === "failed" ? tr("ລອງໂອນຄືນອີກຄັ້ງ") : tr("ໂອນຄືນຜ່ານ PhaJay")}
                 </Button>
               )}
               {(viewing.status === "processing" || Boolean(viewing.providerRefundId)) && viewing.status !== "succeeded" && (
