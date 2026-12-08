@@ -32,6 +32,8 @@ type PayoutRow = {
   status: "pending" | "paid";
   hasBill: boolean;
   paidAt: string | null;
+  /** Refund requests still awaiting a decision; the payout cannot be marked paid until 0. */
+  pendingRefunds: number;
 };
 
 type Client = Pick<typeof db, "$queryRaw">;
@@ -76,6 +78,15 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       payout: true,
     },
   });
+  const waiting = await db.refund.findMany({
+    where: { status: "pending_approval", payment: { order: { eventId: { in: eventIds } } } },
+    select: { payment: { select: { order: { select: { eventId: true } } } } },
+  });
+  const pendingByEvent = new Map<string, number>();
+  for (const refund of waiting) {
+    const id = refund.payment.order.eventId;
+    pendingByEvent.set(id, (pendingByEvent.get(id) ?? 0) + 1);
+  }
   return events.map((event) => {
     const paid = event.payout?.status === "paid";
     const feePercent = event.payout?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
@@ -95,6 +106,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       status: paid ? "paid" : "pending",
       hasBill: Boolean(event.payout?.billImageRef),
       paidAt: event.payout?.paidAt?.toISOString() ?? null,
+      pendingRefunds: pendingByEvent.get(event.id) ?? 0,
     };
   });
 }

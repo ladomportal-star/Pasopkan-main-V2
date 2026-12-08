@@ -35,6 +35,8 @@ type Payout = {
   status: "pending" | "paid";
   hasBill: boolean;
   paidAt: string | null;
+  /** Refund requests still awaiting a decision; the server refuses the payout until 0. */
+  pendingRefunds?: number;
 };
 
 type Filter = "all" | "pending" | "paid";
@@ -323,6 +325,11 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                         </p>
                       </div>
                     )}
+                    {!paid && (payout.pendingRefunds ?? 0) > 0 && (
+                      <Alert tone="warning">
+                        {tr("ມີຄຳຂໍຄືນເງິນ {0} ລາຍການລໍຖ້າຢູ່. ອະນຸມັດ ຫຼື ປະຕິເສດກ່ອນ ຈຶ່ງໂອນເງິນໃຫ້ຜູ້ຈັດງານໄດ້.", payout.pendingRefunds)}
+                      </Alert>
+                    )}
                     <div className="mt-auto flex flex-wrap gap-2">
                       <Button
                         size="sm"
@@ -331,7 +338,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                           uploadTarget.current = payout.eventId;
                           fileInput.current?.click();
                         }}
-                        disabled={busyKey === `bill:${payout.eventId}`}
+                        disabled={busyKey === `bill:${payout.eventId}` || (!paid && (payout.pendingRefunds ?? 0) > 0)}
                         icon={<UploadCloud className="h-3.5 w-3.5" />}
                       >
                         {busyKey === `bill:${payout.eventId}`

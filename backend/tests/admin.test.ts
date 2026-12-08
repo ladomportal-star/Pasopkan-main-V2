@@ -293,6 +293,22 @@ describe("admin: payouts", () => {
     const row = list.body.payouts.find((p: { eventId: string }) => p.eventId === event.id);
     // Two verified payments of 100,000; one fully refunded; the unpaid order ignored.
     expect(row.grossKip).toBe(100000);
+    expect(row.pendingRefunds).toBe(0);
+  });
+
+  it("tells the admin how many refund requests still block a payout", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const waiting = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: waiting.order.orderNumber, reason: "Cannot attend" });
+
+    const list = await request(app).get("/api/admin/payouts").set(adminAuth);
+    const row = list.body.payouts.find((p: { eventId: string }) => p.eventId === event.id);
+    expect(row.pendingRefunds).toBe(1);
   });
 });
 

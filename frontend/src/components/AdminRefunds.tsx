@@ -20,7 +20,7 @@ import {
   Toolbar,
 } from "./admin/AdminUI";
 import { api } from "../lib/api";
-import { tr } from "../lib/adminI18n";
+import { tr, trAs } from "../lib/adminI18n";
 
 export type AdminRefundItem = {
   id: string;
@@ -576,7 +576,7 @@ export default function AdminRefunds({
                       </td>
                       <td className={`${table.td} whitespace-nowrap text-right`}>
                         <p className="font-medium tabular-nums text-slate-900">{kip(refund.amountKip)}</p>
-                        <p className="text-xs text-slate-500">{tier.count}  {tr("ປີ້")}</p>
+                        <p className="text-xs text-slate-500">{tier.count}  {tier.count === 1 ? trAs("ປີ້", "ticket") : trAs("ປີ້", "tickets")}</p>
                       </td>
                       <td className={table.td}><StatusBadge status={refund.status} /></td>
                       <td className={table.td}>
