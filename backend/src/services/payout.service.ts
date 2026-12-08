@@ -18,13 +18,34 @@ type PayoutRow = {
   eventId: string;
   eventTitle: string;
   eventStatus: string;
+  /** Event dates, so the admin can see whether the event has already taken place. */
+  eventDateType: string;
+  eventStartDate: string | null;
+  eventStartTime: string | null;
+  eventEndDate: string | null;
   organizer: {
     id: string;
     name: string;
     bankName: string | null;
     accountNumber: string | null;
     accountHolder: string | null;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    /** The account that owns the organizer profile: the person who will be paid. */
+    owner: {
+      publicId: string | null;
+      name: string;
+      email: string;
+      phone: string | null;
+    };
   };
+  /** Confirmed orders with a provider-verified payment, and the valid tickets in them. */
+  paidOrders: number;
+  ticketsSold: number;
+  /** Refunds approved, in progress or completed (already subtracted from grossKip). */
+  refundedKip: number;
+  /** Admin who recorded the transfer. */
+  paidBy: string | null;
   grossKip: number;
   feePercent: number;
   feeKip: number;
@@ -72,12 +93,64 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       id: true,
       title: true,
       status: true,
+      dateType: true,
+      startDate: true,
+      startTime: true,
+      endDate: true,
       organizer: {
-        select: { id: true, name: true, bankName: true, accountNumber: true, accountHolder: true },
+        select: {
+          id: true,
+          name: true,
+          bankName: true,
+          accountNumber: true,
+          accountHolder: true,
+          contactEmail: true,
+          contactPhone: true,
+          user: {
+            select: { publicId: true, firstName: true, lastName: true, email: true, phone: true },
+          },
+        },
       },
-      payout: true,
+      payout: {
+        include: { paidBy: { select: { firstName: true, lastName: true, email: true } } },
+      },
     },
   });
+  const sales = await db.$queryRaw<
+    Array<{ eventId: string; paidOrders: number; ticketsSold: number }>
+  >`
+    SELECT o."eventId" AS "eventId",
+           COUNT(*)::int AS "paidOrders",
+           COALESCE(SUM((
+             SELECT COUNT(*) FROM "OrderItem" oi
+             WHERE oi."orderId" = o.id AND oi.status IN ('valid', 'checked_in')
+           )), 0)::int AS "ticketsSold"
+    FROM "Order" o
+    WHERE o."eventId" = ANY(${eventIds}::uuid[]) AND o.status = 'confirmed'
+      AND EXISTS (
+        SELECT 1 FROM "Payment" p
+        WHERE p."orderId" = o.id AND p.state = 'completed' AND p."verifiedAt" IS NOT NULL
+      )
+    GROUP BY o."eventId"
+  `;
+  const refunded = await db.$queryRaw<Array<{ eventId: string; refundedKip: bigint }>>`
+    SELECT o."eventId" AS "eventId", SUM(r."amountKip")::bigint AS "refundedKip"
+    FROM "Refund" r
+    JOIN "Payment" p ON p.id = r."paymentId"
+    JOIN "Order" o ON o.id = p."orderId"
+    WHERE r.status IN ('approved', 'processing', 'succeeded')
+      AND o."eventId" = ANY(${eventIds}::uuid[])
+    GROUP BY o."eventId"
+  `;
+  const salesByEvent = new Map(sales.map((row) => [row.eventId, row]));
+  const refundedByEvent = new Map(refunded.map((row) => [row.eventId, Number(row.refundedKip)]));
+  const personName = (
+    person: { firstName: string | null; lastName: string | null; email: string } | null | undefined,
+  ) =>
+    person
+      ? [person.firstName, person.lastName].filter(Boolean).join(" ").trim() || person.email
+      : null;
+  const day = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : null);
   const waiting = await db.refund.findMany({
     where: { status: "pending_approval", payment: { order: { eventId: { in: eventIds } } } },
     select: { payment: { select: { order: { select: { eventId: true } } } } },
@@ -98,7 +171,29 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       eventId: event.id,
       eventTitle: event.title,
       eventStatus: event.status,
-      organizer: event.organizer,
+      eventDateType: event.dateType,
+      eventStartDate: day(event.startDate),
+      eventStartTime: event.startTime,
+      eventEndDate: day(event.endDate),
+      organizer: {
+        id: event.organizer.id,
+        name: event.organizer.name,
+        bankName: event.organizer.bankName,
+        accountNumber: event.organizer.accountNumber,
+        accountHolder: event.organizer.accountHolder,
+        contactEmail: event.organizer.contactEmail,
+        contactPhone: event.organizer.contactPhone,
+        owner: {
+          publicId: event.organizer.user.publicId,
+          name: personName(event.organizer.user) ?? "",
+          email: event.organizer.user.email,
+          phone: event.organizer.user.phone,
+        },
+      },
+      paidOrders: salesByEvent.get(event.id)?.paidOrders ?? 0,
+      ticketsSold: salesByEvent.get(event.id)?.ticketsSold ?? 0,
+      refundedKip: refundedByEvent.get(event.id) ?? 0,
+      paidBy: paid ? personName(event.payout?.paidBy) : null,
       grossKip,
       feePercent,
       feeKip: paid ? (event.payout?.feeKip ?? computed.feeKip) : computed.feeKip,

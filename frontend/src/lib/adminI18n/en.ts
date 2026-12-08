@@ -325,4 +325,10 @@ export const ADMIN_EN: Record<string, string> = {
   "ເມື່ອຍົກເລີກ: ປີ້ທັງໝົດຈະໃຊ້ບໍ່ໄດ້, ລະບົບຈະສ້າງຄຳຂໍຄືນເງິນເຕັມຈຳນວນໃຫ້ທຸກຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ ແລະ ແຈ້ງຜູ້ຊື້ ແລະ ຜູ້ຈັດງານ. ເງິນຈະຍັງບໍ່ຖືກໂອນຄືນ ຈົນກວ່າທ່ານຈະອະນຸມັດໃນໜ້າ ການຄືນເງິນ. ບໍ່ສາມາດຍົກເລີກການກະທຳນີ້ໄດ້.": "When cancelled: all tickets stop working, a full refund request is created for every paid order, and buyers and the organizer are notified. No money is returned until you approve the refunds on the Refunds page. This cannot be undone.",
   "ຂ້ອຍເຂົ້າໃຈ ແລະ ຕ້ອງການຍົກເລີກກິດຈະກຳນີ້": "I understand and want to cancel this event",
   "ມີຄຳຂໍຄືນເງິນ {0} ລາຍການລໍຖ້າຢູ່. ອະນຸມັດ ຫຼື ປະຕິເສດກ່ອນ ຈຶ່ງໂອນເງິນໃຫ້ຜູ້ຈັດງານໄດ້.": "{0} refund request(s) waiting. Approve or reject them before paying the organizer.",
+  "ຈັດງານແລ້ວ": "Event over",
+  "ຍັງບໍ່ທັນຈັດງານ": "Not held yet",
+  "{0} ປີ້ · {1} ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ": "{0} tickets · {1} paid orders",
+  "ຄືນເງິນແລ້ວ {0}": "Refunded {0}",
+  "ເຈົ້າຂອງບັນຊີຜູ້ຈັດງານ": "Organizer account owner",
+  " ໂດຍ {0}": " by {0}",
 };
