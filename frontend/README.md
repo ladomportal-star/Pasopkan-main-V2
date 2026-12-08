@@ -1,6 +1,6 @@
 # Pasopkan frontend
 
-React 19 + Vite + Tailwind CSS v4. Business data uses the backend /api endpoints. Supabase Auth handles Google sign-in.
+React 19 + Vite + Tailwind CSS v4, deployed to Vercel as https://pasopkan.la. Business data uses the backend /api endpoints. Supabase Auth handles Google and phone (OTP) sign-in.
 
 ## Setup
 
@@ -10,10 +10,13 @@ Run npm run dev. Vite proxies /api to localhost:3000; VITE_API_PROXY_TARGET over
 
 ## Commands
 
-- npm run lint: TypeScript checking.
-- npm run build: production output in dist.
+- npm run typecheck (also npm run lint): TypeScript checking.
+- npm run build: type-check, then production output in dist. CI runs this.
 - npm run preview: local build preview.
 
-## Integration status
+## Notes
 
-Phone login and paid checkout are disabled pending verified backend provider adapters. Never embed gateway credentials or Supabase service-role keys in browser code. Admin review UI and Supabase Storage form integration still require work. See [implementation status](../docs/prisma-implementation-status.md).
+- Never embed payment gateway credentials or Supabase service-role keys in browser code; only public values belong in `VITE_*` variables.
+- Organizer-written HTML (event descriptions) must go through `src/lib/sanitizeHtml.ts` before any `dangerouslySetInnerHTML` or `innerHTML`.
+- The Content-Security-Policy and caching headers are in `vercel.json`. A new third-party script, font, image or API host must be added there or the browser blocks it.
+- The interface is in Lao and English (`src/context/LanguageContext.tsx`).
