@@ -70,7 +70,8 @@ function mergeBackendUser(supabaseUser: User, backendUser: BackendUser): AppUser
     lastName: backendUser.lastName ?? undefined,
     phone: backendUser.phone ?? undefined,
     gender: backendUser.gender ?? undefined,
-    dateOfBirth: backendUser.dateOfBirth ?? undefined,
+    // The API returns a full timestamp; the profile works with the calendar day (YYYY-MM-DD).
+    dateOfBirth: backendUser.dateOfBirth?.slice(0, 10) || undefined,
     avatar: backendUser.avatarUrlDisplay ?? backendUser.avatarUrl ?? undefined,
     avatarReference: backendUser.avatarUrl ?? undefined,
     role: backendUser.role,
