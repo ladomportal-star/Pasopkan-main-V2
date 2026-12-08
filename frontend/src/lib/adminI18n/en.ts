@@ -317,4 +317,11 @@ export const ADMIN_EN: Record<string, string> = {
   "ລົ້ມເຫຼວ": "Failed",
   "ຢືນຢັນແລ້ວ": "Confirmed",
   "ຈ່າຍແລ້ວ": "Paid",
+  "ຍົກເລີກກິດຈະກຳແລ້ວ. ສ້າງຄຳຂໍຄືນເງິນ ແລະ ແຈ້ງຜູ້ຊື້ແລ້ວ — ກວດ ແລະ ອະນຸມັດໃນໜ້າ ການຄືນເງິນ": "Event cancelled. Refund requests were created and buyers notified — review and approve them on the Refunds page",
+  "ຍົກເລີກກິດຈະກຳ": "Cancel event",
+  "ກັບຄືນ": "Go back",
+  "ຢືນຢັນການຍົກເລີກ": "Confirm cancellation",
+  "ປີ້ທີ່ຂາຍແລ້ວ: {0}": "Tickets sold: {0}",
+  "ເມື່ອຍົກເລີກ: ປີ້ທັງໝົດຈະໃຊ້ບໍ່ໄດ້, ລະບົບຈະສ້າງຄຳຂໍຄືນເງິນເຕັມຈຳນວນໃຫ້ທຸກຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ ແລະ ແຈ້ງຜູ້ຊື້ ແລະ ຜູ້ຈັດງານ. ເງິນຈະຍັງບໍ່ຖືກໂອນຄືນ ຈົນກວ່າທ່ານຈະອະນຸມັດໃນໜ້າ ການຄືນເງິນ. ບໍ່ສາມາດຍົກເລີກການກະທຳນີ້ໄດ້.": "When cancelled: all tickets stop working, a full refund request is created for every paid order, and buyers and the organizer are notified. No money is returned until you approve the refunds on the Refunds page. This cannot be undone.",
+  "ຂ້ອຍເຂົ້າໃຈ ແລະ ຕ້ອງການຍົກເລີກກິດຈະກຳນີ້": "I understand and want to cancel this event",
 };

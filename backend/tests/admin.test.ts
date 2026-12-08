@@ -180,6 +180,22 @@ describe("admin: refunds", () => {
     });
     expect(refunds).toHaveLength(2);
     expect(refunds.every((r) => r.amountKip === 200000)).toBe(true);
+
+    // Each buyer and the organizer are told; a second cancel notifies nobody again.
+    const orders = await db.order.findMany({
+      where: { id: { in: [fresh.order.id, alreadyRequested.order.id] } },
+      select: { userId: true },
+    });
+    const notes = await db.notification.findMany({ where: { data: { path: ["eventId"], equals: event.id } } });
+    for (const { userId } of orders) {
+      const mine = notes.filter((n) => n.userId === userId);
+      expect(mine).toHaveLength(1);
+      expect(mine[0].title).toBe("Event cancelled");
+      expect(mine[0].message).toMatch(/full refund/);
+    }
+    expect(notes.filter((n) => n.title === "Your event was cancelled")).toHaveLength(1);
+    expect((await request(app).post(`/api/admin/events/${event.id}/cancel`).set(adminAuth)).status).toBe(200);
+    expect(await db.notification.count({ where: { data: { path: ["eventId"], equals: event.id } } })).toBe(3);
   });
 
   it("refuses to approve a refund once the organizer has been paid out", async () => {

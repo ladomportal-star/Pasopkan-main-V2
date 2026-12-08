@@ -228,6 +228,9 @@ const emptyOverview: Overview = {
   payouts: { enabled: false },
 };
 
+/** Statuses an admin can cancel; drafts and rejected events have no buyers to protect. */
+const CANCELLABLE = ["published", "sold_out", "pending_review"];
+
 const money = (amount: number, locale: string) =>
   `${new Intl.NumberFormat(locale).format(amount)} LAK`;
 const dateTime = (value: string, locale: string) =>
@@ -281,6 +284,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
   const [eventSearch, setEventSearch] = useState("");
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [rejectingEventId, setRejectingEventId] = useState<string | null>(null);
+  const [cancelCandidate, setCancelCandidate] = useState<Event | null>(null);
+  const [cancelConfirmed, setCancelConfirmed] = useState(false);
   const [loadingPage, setLoadingPage] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -455,6 +460,16 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
         ),
       approve ? tr("ອະນຸມັດ Organizer ສຳເລັດ") : tr("ປະຕິເສດຄຳຂໍສຳເລັດ"),
     );
+  }
+
+  /** Cancel an event: tickets are voided, paid buyers get full refund requests and everyone is notified. */
+  async function cancelEvent(event: Event) {
+    const done = await runAction(
+      `cancel:${event.id}`,
+      () => api.post(`/admin/events/${event.id}/cancel`, {}, authOptions),
+      tr("ຍົກເລີກກິດຈະກຳແລ້ວ. ສ້າງຄຳຂໍຄືນເງິນ ແລະ ແຈ້ງຜູ້ຊື້ແລ້ວ — ກວດ ແລະ ອະນຸມັດໃນໜ້າ ການຄືນເງິນ"),
+    );
+    if (done) setCancelCandidate(null);
   }
 
   async function updateEventStatus(
@@ -1369,6 +1384,20 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                       >
                                         <Pencil className="h-4 w-4" />
                                       </Link>
+                                      {CANCELLABLE.includes(event.status) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setCancelConfirmed(false);
+                                            setCancelCandidate(event);
+                                          }}
+                                          aria-label={tr("ຍົກເລີກກິດຈະກຳ")}
+                                          title={tr("ຍົກເລີກກິດຈະກຳ")}
+                                          className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                                        >
+                                          <Ban className="h-4 w-4" />
+                                        </button>
+                                      )}
                                     </div>
                                   </td>
                                 </tr>
@@ -1396,13 +1425,28 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                   <Link to={`/event/${event.id}`} className="line-clamp-2 font-medium text-slate-900">
                                     {event.title}
                                   </Link>
-                                  <Link
-                                    to={`/create?adminEdit=${encodeURIComponent(event.id)}`}
-                                    aria-label={tr("ແກ້ໄຂກິດຈະກຳ")}
-                                    className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </Link>
+                                  <div className="-mr-1 flex shrink-0">
+                                    <Link
+                                      to={`/create?adminEdit=${encodeURIComponent(event.id)}`}
+                                      aria-label={tr("ແກ້ໄຂກິດຈະກຳ")}
+                                      className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </Link>
+                                    {CANCELLABLE.includes(event.status) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCancelConfirmed(false);
+                                          setCancelCandidate(event);
+                                        }}
+                                        aria-label={tr("ຍົກເລີກກິດຈະກຳ")}
+                                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                                      >
+                                        <Ban className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                                 <p className="mt-0.5 truncate text-xs text-slate-500">
                                   {event.organizer.name} ·{" "}
@@ -1633,6 +1677,47 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
           <ShieldCheck className="h-3.5 w-3.5" />  {tr("ທຸກການດຳເນີນການຖືກກວດສອບສິດທີ່ເຊີບເວີ ແລະ ບັນທຶກໄວ້ໃນປະຫວັດ")}
         </p>
       </AdminShell>
+
+      {cancelCandidate && (
+        <Modal
+          tone="danger"
+          title={tr("ຍົກເລີກກິດຈະກຳ")}
+          subtitle={cancelCandidate.title}
+          icon={<Ban />}
+          onClose={() => setCancelCandidate(null)}
+          footer={
+            <>
+              <Button onClick={() => setCancelCandidate(null)}>{tr("ກັບຄືນ")}</Button>
+              <Button
+                variant="danger"
+                disabled={!cancelConfirmed || busyKey === `cancel:${cancelCandidate.id}`}
+                onClick={() => void cancelEvent(cancelCandidate)}
+                icon={<Ban className="h-4 w-4" />}
+              >
+                {tr("ຢືນຢັນການຍົກເລີກ")}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4 p-5">
+            <p className="text-sm text-slate-600">
+              {tr("ປີ້ທີ່ຂາຍແລ້ວ: {0}", cancelCandidate.tiers.reduce((total, tier) => total + (tier.quantitySold ?? 0), 0).toLocaleString())}
+            </p>
+            <Alert tone="warning">
+              {tr("ເມື່ອຍົກເລີກ: ປີ້ທັງໝົດຈະໃຊ້ບໍ່ໄດ້, ລະບົບຈະສ້າງຄຳຂໍຄືນເງິນເຕັມຈຳນວນໃຫ້ທຸກຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ ແລະ ແຈ້ງຜູ້ຊື້ ແລະ ຜູ້ຈັດງານ. ເງິນຈະຍັງບໍ່ຖືກໂອນຄືນ ຈົນກວ່າທ່ານຈະອະນຸມັດໃນໜ້າ ການຄືນເງິນ. ບໍ່ສາມາດຍົກເລີກການກະທຳນີ້ໄດ້.")}
+            </Alert>
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                checked={cancelConfirmed}
+                onChange={(e) => setCancelConfirmed(e.target.checked)}
+              />
+              {tr("ຂ້ອຍເຂົ້າໃຈ ແລະ ຕ້ອງການຍົກເລີກກິດຈະກຳນີ້")}
+            </label>
+          </div>
+        </Modal>
+      )}
 
       {organizerCandidate && (
         <Modal
