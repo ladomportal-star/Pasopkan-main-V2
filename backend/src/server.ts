@@ -50,6 +50,17 @@ const sweep = setInterval(
 );
 sweep.unref();
 
+// Refunds sent to PhaJay settle on PhaJay's side; check the open ones every 15 minutes so
+// buyers hear the outcome without an admin clicking "Check status".
+const refundSync = setInterval(
+  () =>
+    paymentService
+      .syncProcessingRefunds()
+      .catch((err) => logger.error("[refunds] automatic status check failed:", err.message)),
+  15 * 60 * 1000,
+);
+refundSync.unref();
+
 // Listen-time errors (e.g. port already taken) - clear message, clean exit
 server.on("error", (err: NodeJS.ErrnoException) => {
   if (err.code === "EADDRINUSE") {

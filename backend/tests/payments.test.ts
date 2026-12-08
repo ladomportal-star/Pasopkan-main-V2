@@ -262,6 +262,72 @@ describe("sending refunds to PhaJay", () => {
     expect((await db.refund.findUniqueOrThrow({ where: { id: refund.id } })).status).toBe("failed");
   });
 
+  it("records a refund made outside Pasopkan without sending money", async () => {
+    const { order, payment, refund, admin } = await approvedRefund("refund-outside");
+    const res = await request(app)
+      .post(`/api/admin/refunds/${refund.id}/mark-external`)
+      .set(admin)
+      .send({ reference: "PJ-PORTAL-123", note: "Refunded in the PhaJay portal" });
+    expect(res.status).toBe(200);
+    expect(res.body.refund.status).toBe("succeeded");
+    expect(refundCalls).toBe(0);
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).state).toBe(
+      "refunded",
+    );
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("refunded");
+    const log = await db.auditLog.findFirstOrThrow({
+      where: { action: "refund.marked_external", entityId: refund.id },
+    });
+    expect(log.metadata).toMatchObject({ reference: "PJ-PORTAL-123", previousStatus: "approved" });
+    // It is final: the refund can no longer be sent to PhaJay.
+    expect((await send(refund.id, admin)).body.refund.status).toBe("succeeded");
+    expect(refundCalls).toBe(0);
+  });
+
+  it("refuses to record an outside refund that is unapproved or already with PhaJay", async () => {
+    const { refund, admin } = await approvedRefund("refund-outside-no");
+    const mark = () =>
+      request(app)
+        .post(`/api/admin/refunds/${refund.id}/mark-external`)
+        .set(admin)
+        .send({ reference: "X" });
+    await db.refund.update({ where: { id: refund.id }, data: { status: "pending_approval" } });
+    expect((await mark()).status).toBe(409);
+    await db.refund.update({ where: { id: refund.id }, data: { status: "processing" } });
+    expect((await mark()).status).toBe(409);
+    expect(
+      (await request(app).post(`/api/admin/refunds/${refund.id}/mark-external`).set(admin).send({}))
+        .status,
+    ).toBe(400);
+  });
+
+  it("checks refunds left processing and settles them automatically", async () => {
+    const stale = await approvedRefund("refund-auto");
+    const fresh = await approvedRefund("refund-auto-fresh");
+    await send(stale.refund.id, stale.admin);
+    await send(fresh.refund.id, fresh.admin);
+    // Only refunds processing for more than a few minutes are checked.
+    await db.$executeRaw`UPDATE "Refund" SET "updatedAt" = now() - interval '10 minutes' WHERE id = ${stale.refund.id}::uuid`;
+
+    checkRefundResult = "succeeded";
+    const result = await paymentService.syncProcessingRefunds();
+    expect(result).toEqual({ checked: 1, settled: 1 });
+    expect((await db.refund.findUniqueOrThrow({ where: { id: stale.refund.id } })).status).toBe(
+      "succeeded",
+    );
+    expect((await db.payment.findUniqueOrThrow({ where: { id: stale.payment.id } })).state).toBe(
+      "refunded",
+    );
+    expect((await db.refund.findUniqueOrThrow({ where: { id: fresh.refund.id } })).status).toBe(
+      "processing",
+    );
+    expect(
+      await db.notification.count({
+        where: { user: { authId: "refund-auto" }, title: "Refund sent" },
+      }),
+    ).toBe(1);
+  });
+
   it("does not resend a refund that is still processing", async () => {
     const { refund, admin } = await approvedRefund("refund-processing");
     await send(refund.id, admin);
