@@ -34,7 +34,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'nav' | 'floating' | 'banner
         <button
           id="pwa-install-nav-btn"
           onClick={handleAction}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-full text-xs font-bold shadow-sm transition-all hover:scale-105 active:scale-95 shrink-0"
+          className="flex lg:hidden items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-full text-xs font-bold shadow-sm transition-all hover:scale-105 active:scale-95 shrink-0"
           title={label}
         >
           <Download className="w-3.5 h-3.5" />
