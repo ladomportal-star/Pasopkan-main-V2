@@ -47,9 +47,6 @@ import {
   ShieldAlert,
   BarChart3,
   Building2,
-  Facebook,
-  Instagram,
-  MessageSquare,
   Share2,
 } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -487,11 +484,6 @@ export default function Account() {
   const [eventOrganizerLogo, setEventOrganizerLogo] = useState("");
   const [eventOrganizerEmail, setEventOrganizerEmail] = useState("");
   const [eventOrganizerPhone, setEventOrganizerPhone] = useState("");
-  const [eventFacebook, setEventFacebook] = useState("");
-  const [eventInstagram, setEventInstagram] = useState("");
-  const [eventWhatsapp, setEventWhatsapp] = useState("");
-  const [eventTiktok, setEventTiktok] = useState("");
-  const [eventWebsite, setEventWebsite] = useState("");
   const [isSavingEventProfile, setIsSavingEventProfile] = useState(false);
   const [eventLogoUploading, setEventLogoUploading] = useState(false);
   const eventLogoInputRef = useRef<HTMLInputElement>(null);
@@ -1322,11 +1314,6 @@ export default function Account() {
       selectedEvent.organizerContact ||
       ""
     );
-    setEventFacebook(osl.facebook || "");
-    setEventInstagram(osl.instagram || "");
-    setEventWhatsapp(osl.whatsapp || "");
-    setEventTiktok(osl.tiktok || "");
-    setEventWebsite(osl.website || "");
   }, [
     selectedEvent?.id,
     selectedEvent?.organizer,
@@ -1374,11 +1361,6 @@ export default function Account() {
         eventOrganizerLogo: eventOrganizerLogo,
         eventOrganizerEmail: eventOrganizerEmail.trim(),
         eventOrganizerPhone: eventOrganizerPhone.trim(),
-        facebook: eventFacebook.trim(),
-        instagram: eventInstagram.trim(),
-        whatsapp: eventWhatsapp.trim(),
-        tiktok: eventTiktok.trim(),
-        website: eventWebsite.trim(),
       };
 
       const payload = {
@@ -3016,99 +2998,6 @@ export default function Account() {
                       </div>
                     </div>
 
-                    {/* Social Links */}
-                    <div className="pt-2 border-t border-gray-100 dark:border-zinc-800">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-                        {lang === "lo" ? "ຊ່ອງທາງໂຊຊຽວມີເດຍ (Social Media)" : "Social Media & Website"}
-                      </h4>
-                      <div className="space-y-3">
-                        <div className="relative">
-                          <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2">
-                            <Facebook className="w-4 h-4" />
-                          </div>
-                          <input
-                            type="text"
-                            value={eventFacebook}
-                            onChange={(e) => setEventFacebook(e.target.value)}
-                            placeholder="https://facebook.com/your-event-page"
-                            className={`w-full pl-12 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                              theme === "dark"
-                                ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                            }`}
-                          />
-                        </div>
-
-                        <div className="relative">
-                          <div className="w-8 h-8 rounded-lg bg-pink-50 dark:bg-pink-950/40 text-pink-600 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2">
-                            <Instagram className="w-4 h-4" />
-                          </div>
-                          <input
-                            type="text"
-                            value={eventInstagram}
-                            onChange={(e) => setEventInstagram(e.target.value)}
-                            placeholder="https://instagram.com/yourprofile or @username"
-                            className={`w-full pl-12 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                              theme === "dark"
-                                ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                            }`}
-                          />
-                        </div>
-
-                        <div className="relative">
-                          <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2">
-                            <MessageSquare className="w-4 h-4" />
-                          </div>
-                          <input
-                            type="text"
-                            value={eventWhatsapp}
-                            onChange={(e) => setEventWhatsapp(e.target.value)}
-                            placeholder="WhatsApp (e.g. +856 20 5555 1234 or wa.me link)"
-                            className={`w-full pl-12 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                              theme === "dark"
-                                ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                            }`}
-                          />
-                        </div>
-
-                        <div className="relative">
-                          <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2">
-                            <Share2 className="w-4 h-4" />
-                          </div>
-                          <input
-                            type="text"
-                            value={eventTiktok}
-                            onChange={(e) => setEventTiktok(e.target.value)}
-                            placeholder="TikTok profile / @username"
-                            className={`w-full pl-12 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                              theme === "dark"
-                                ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                            }`}
-                          />
-                        </div>
-
-                        <div className="relative">
-                          <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2">
-                            <Globe className="w-4 h-4 text-adv-orange" />
-                          </div>
-                          <input
-                            type="text"
-                            value={eventWebsite}
-                            onChange={(e) => setEventWebsite(e.target.value)}
-                            placeholder="https://yourwebsite.com"
-                            className={`w-full pl-12 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                              theme === "dark"
-                                ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                            }`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
                     {/* Submit Action */}
                     <div className="pt-3">
                       <button
@@ -3189,12 +3078,7 @@ export default function Account() {
                       </div>
 
                       {/* Contact badges preview */}
-                      {(eventOrganizerEmail ||
-                        eventOrganizerPhone ||
-                        eventFacebook ||
-                        eventInstagram ||
-                        eventWhatsapp ||
-                        eventWebsite) && (
+                      {(eventOrganizerEmail || eventOrganizerPhone) && (
                         <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-1.5">
                           {eventOrganizerEmail && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200/60 text-[10px] font-semibold">
@@ -3206,30 +3090,6 @@ export default function Account() {
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200/60 text-[10px] font-semibold">
                               <Phone className="w-2.5 h-2.5 text-adv-orange" />
                               <span>{eventOrganizerPhone}</span>
-                            </span>
-                          )}
-                          {eventFacebook && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/50 text-[10px] font-bold">
-                              <Facebook className="w-2.5 h-2.5" />
-                              <span>Facebook</span>
-                            </span>
-                          )}
-                          {eventInstagram && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pink-50 text-pink-600 border border-pink-200/50 text-[10px] font-bold">
-                              <Instagram className="w-2.5 h-2.5" />
-                              <span>Instagram</span>
-                            </span>
-                          )}
-                          {eventWhatsapp && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/50 text-[10px] font-bold">
-                              <MessageSquare className="w-2.5 h-2.5" />
-                              <span>WhatsApp</span>
-                            </span>
-                          )}
-                          {eventWebsite && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 text-gray-700 border border-gray-200/60 text-[10px] font-bold">
-                              <Globe className="w-2.5 h-2.5 text-adv-orange" />
-                              <span>Website</span>
                             </span>
                           )}
                         </div>
