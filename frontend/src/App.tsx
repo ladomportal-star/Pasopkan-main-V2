@@ -12,6 +12,7 @@ import { LOGIN_RETURN_KEY, safeLoginReturn } from './lib/authAccess';
 import { NotificationsProvider } from './context/NotificationsContext';
 import Layout from './components/Layout';
 import BottomNav from './components/BottomNav';
+import { showsBottomNav } from './lib/bottomNav';
 import ScrollToTop from './components/ScrollToTop';
 import DotsLoader from './components/DotsLoader';
 import { ThemeProvider } from './context/ThemeContext';
@@ -150,7 +151,7 @@ function SessionContent() {
   }, [isAuthenticated, location.pathname, navigate]);
   return (
     <NotificationsProvider key={isAuthenticated ? user!.id : 'signed-out'}>
-      <div className="pb-16 md:pb-0 min-h-screen flex flex-col bg-white text-adv-slate transition-colors duration-300">
+      <div className={`${showsBottomNav(location.pathname) ? "pb-16 md:pb-0 " : ""}min-h-screen flex flex-col bg-white text-adv-slate transition-colors duration-300`}>
         <Suspense fallback={<div className="grid min-h-screen place-items-center" role="status"><DotsLoader /></div>}>
           <AnimatedRoutes />
         </Suspense>
