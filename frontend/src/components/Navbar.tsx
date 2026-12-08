@@ -161,76 +161,68 @@ export default function Navbar() {
   return (
     <>
       <nav className="fixed top-0 z-[60] w-full bg-white/95 backdrop-blur-md shadow-sm border-b border-gray-100">
-        <div className="mx-auto flex h-16 sm:h-20 lg:h-24 max-w-[1400px] items-center justify-between px-3 sm:px-8 lg:px-12">
+        <div className="mx-auto flex h-16 sm:h-[72px] lg:h-20 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-12">
           {/* Brand/Logo Section */}
-          <div className="flex items-center gap-10">
+          <div className="flex min-w-0 items-center gap-8 xl:gap-10">
             <Link to="/" className="flex items-center shrink-0">
               <img
                 src="/pasopkan_logo.png"
                 alt="Pasopkan Logo"
-                className="h-10 sm:h-12 lg:h-14 w-auto object-contain transition-transform duration-300 hover:scale-105"
+                className="h-9 sm:h-11 lg:h-12 w-auto object-contain transition-transform duration-300 hover:scale-105"
                 referrerPolicy="no-referrer"
               />
             </Link>
 
             {/* Desktop Navigation */}
-            <div className="hidden lg:flex items-center gap-8 text-sm font-semibold text-adv-slate/70">
+            <div className="hidden xl:flex items-center gap-7 text-sm font-semibold text-adv-slate/70 whitespace-nowrap">
               <Link
                 to="/category/workshop"
-                className="hover:text-adv-orange transition-colors"
+                className="py-2 hover:text-adv-orange transition-colors"
               >
                 {t.workshop}
               </Link>
               <Link
                 to="/category/sports"
-                className="hover:text-adv-orange transition-colors"
+                className="py-2 hover:text-adv-orange transition-colors"
               >
                 {t.sports}
               </Link>
               <Link
                 to="/category/festival"
-                className="hover:text-adv-orange transition-colors"
+                className="py-2 hover:text-adv-orange transition-colors"
               >
                 {t.festivals}
               </Link>
               <Link
                 to="/category/voucher"
-                className="hover:text-adv-orange transition-colors"
+                className="py-2 hover:text-adv-orange transition-colors"
               >
                 {t.voucher}
               </Link>
-              <div className="w-px h-4 bg-gray-200 mx-2" />
-              <button
-                onClick={handleCreateEventClick}
-                className="flex items-center gap-2 text-adv-orange hover:text-orange-600 transition-colors font-bold cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                {t.createEvent}
-              </button>
             </div>
           </div>
 
           {/* Action Center */}
-          <div className="flex items-center gap-2 lg:gap-6">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* Search: an icon on every screen size (the wide desktop bar was removed). */}
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
-              className="p-2 text-adv-slate hover:text-adv-orange transition-all rounded-full hover:bg-gray-50 cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center text-adv-slate hover:text-adv-orange transition-all rounded-full hover:bg-gray-50 cursor-pointer"
               title={t.search}
               aria-label={t.search}
             >
               <Search className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-1.5 lg:gap-3">
+            <div className="flex items-center gap-1 sm:gap-2">
               <PWAInstallButton variant="nav" />
 
               {/* Language switch: shows the current language, tap to change. */}
               <button
                 type="button"
                 onClick={toggleLanguage}
-                className="flex items-center gap-1 min-h-10 min-w-10 justify-center px-2 rounded-full text-adv-slate hover:text-adv-orange hover:bg-gray-50 transition-all text-sm font-bold cursor-pointer"
+                className="flex h-10 items-center gap-1.5 min-w-10 justify-center px-2.5 rounded-full text-adv-slate hover:text-adv-orange hover:bg-gray-50 transition-all text-sm font-bold cursor-pointer"
                 aria-label={lang === "lo" ? "ປ່ຽນພາສາ (Change language)" : "Change language (ປ່ຽນພາສາ)"}
                 title={lang === "lo" ? "Switch to English" : "ປ່ຽນເປັນພາສາລາວ"}
               >
@@ -240,8 +232,9 @@ export default function Navbar() {
 
               <Link
                 to={isAuthenticated ? "/dashboard" : "/login"}
-                className="hidden md:block p-2 text-adv-slate hover:text-adv-orange transition-all"
+                className="hidden md:flex h-10 w-10 items-center justify-center rounded-full text-adv-slate hover:text-adv-orange hover:bg-gray-50 transition-all"
                 title={t.myTickets}
+                aria-label={t.myTickets}
               >
                 <Ticket className="w-5 h-5" />
               </Link>
@@ -258,13 +251,13 @@ export default function Navbar() {
                     setIsNotificationsOpen(willOpen);
                     if (willOpen) void refresh();
                   }}
-                  className="p-2 text-adv-slate hover:text-adv-orange transition-all relative rounded-full hover:bg-gray-50 cursor-pointer"
+                  className="flex h-10 w-10 items-center justify-center text-adv-slate hover:text-adv-orange transition-all relative rounded-full hover:bg-gray-50 cursor-pointer"
                   title={t.notifications}
                   aria-label={t.notifications}
                 >
                   <Bell className="w-5 h-5" />
                   {hasUnread && (
-                    <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-adv-orange rounded-full ring-2 ring-white animate-pulse" />
+                    <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-adv-orange rounded-full ring-2 ring-white animate-pulse" />
                   )}
                 </button>
 
@@ -374,12 +367,23 @@ export default function Navbar() {
 
               <Link
                 to={isAuthenticated ? "/account" : "/login"}
-                className="hidden sm:block p-2 text-adv-slate hover:text-adv-orange transition-all"
+                className="hidden sm:flex h-10 w-10 items-center justify-center rounded-full text-adv-slate hover:text-adv-orange hover:bg-gray-50 transition-all"
                 title={t.account}
+                aria-label={t.account}
               >
                 <User className="w-5 h-5" />
               </Link>
             </div>
+
+            {/* Main action, last on the right from tablet width up. */}
+            <button
+              type="button"
+              onClick={handleCreateEventClick}
+              className="hidden md:inline-flex h-10 items-center gap-1.5 rounded-full bg-adv-orange px-4 text-sm font-bold text-white shadow-sm shadow-orange-500/20 hover:bg-orange-600 transition-colors whitespace-nowrap cursor-pointer ml-1"
+            >
+              <Plus className="w-4 h-4" />
+              {t.createEvent}
+            </button>
           </div>
         </div>
       </nav>
