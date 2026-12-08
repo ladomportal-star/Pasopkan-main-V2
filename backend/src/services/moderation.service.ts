@@ -2,7 +2,7 @@ import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { getOrCreateUser } from "./user.service.ts";
 import { requireVerifiedPhone } from "./verified-phone.service.ts";
-import { createNotification } from "./notification.service.ts";
+import { activeAdminUids, createNotification } from "./notification.service.ts";
 
 export async function applyAsOrganizer(uid: string, name: string, description?: string) {
   const phone = await requireVerifiedPhone(uid);
@@ -18,13 +18,9 @@ export async function applyAsOrganizer(uid: string, name: string, description?: 
     const application = await tx.organizerApplication.create({
       data: { userId: user.id, name, description },
     });
-    const admins = await tx.user.findMany({
-      where: { role: "admin" },
-      select: { authId: true },
-    });
-    for (const admin of admins) {
+    for (const adminUid of await activeAdminUids(tx)) {
       await createNotification(
-        admin.authId,
+        adminUid,
         {
           type: "noted",
           title: "Organizer application awaiting review",
@@ -200,7 +196,10 @@ export async function cancelEvent(uid: string, id: string) {
         data,
       })),
     });
-    const owner = await tx.organizer.findUnique({ where: { id: event.organizerId }, select: { userId: true } });
+    const owner = await tx.organizer.findUnique({
+      where: { id: event.organizerId },
+      select: { userId: true },
+    });
     if (owner)
       await tx.notification.create({
         data: {
@@ -305,6 +304,7 @@ export async function approveRefund(uid: string, id: string) {
       refund.payment.order.user.authId,
       {
         type: "ticket",
+        topic: "refunds",
         title: "Refund approved",
         titleLo: "ຄຳຮ້ອງຂໍຄືນເງິນໄດ້ຮັບອະນຸມັດ",
         message: `Your refund for ${refund.payment.order.eventTitle} (${refund.payment.order.orderNumber}) has been approved.`,
@@ -330,13 +330,32 @@ export async function rejectRefund(uid: string, id: string) {
   return db.$transaction(async (tx) => {
     const admin = await tx.user.findUnique({ where: { authId: uid } });
     if (admin?.role !== "admin") throw new HttpError(403, "Admins only");
-    const refund = await tx.refund.findUnique({ where: { id } });
+    const refund = await tx.refund.findUnique({
+      where: { id },
+      include: {
+        payment: { include: { order: { include: { user: { select: { authId: true } } } } } },
+      },
+    });
     if (!refund) throw new HttpError(404, "Refund not found");
     if (refund.status !== "pending_approval") throw new HttpError(409, "Refund already reviewed");
     const result = await tx.refund.update({
       where: { id },
       data: { status: "rejected", reviewedAt: new Date(), reviewedByUserId: admin.id },
     });
+    const { order } = refund.payment;
+    await createNotification(
+      order.user.authId,
+      {
+        type: "ticket",
+        topic: "refunds",
+        title: "Refund request not approved",
+        titleLo: "ຄຳຮ້ອງຂໍຄືນເງິນບໍ່ໄດ້ຮັບອະນຸມັດ",
+        message: `Your refund request for ${order.eventTitle} (${order.orderNumber}) was not approved. Your ticket is still valid. Contact Pasopkan if you have questions.`,
+        messageLo: `ຄຳຮ້ອງຂໍຄືນເງິນສຳລັບ ${order.eventTitle} (${order.orderNumber}) ບໍ່ໄດ້ຮັບອະນຸມັດ. ປີ້ຂອງທ່ານຍັງໃຊ້ໄດ້. ຕິດຕໍ່ Pasopkan ຖ້າມີຄຳຖາມ.`,
+        data: { orderId: order.id, refundId: id },
+      },
+      tx,
+    );
     await tx.auditLog.create({
       data: { actorId: admin.id, action: "refund.rejected", entityType: "Refund", entityId: id },
     });

@@ -2,6 +2,7 @@ import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { uploadImage, resolvePrivateImageAsAdmin } from "./media.service.ts";
 import { env } from "../config/env.ts";
+import { createNotification } from "./notification.service.ts";
 
 /** Default platform fee (percent of gross ticket sales) before an admin edits it. */
 export const DEFAULT_PAYOUT_FEE_PERCENT = 10;
@@ -317,6 +318,26 @@ export async function attachPayoutBill(adminUid: string, eventId: string, dataUr
         metadata: { feePercent, grossKip: gross, payoutKip: amounts.payoutKip },
       },
     });
+    if (firstPayment) {
+      const event = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { title: true, organizer: { select: { user: { select: { authId: true } } } } },
+      });
+      const amount = amounts.payoutKip.toLocaleString("en-US");
+      await createNotification(
+        event.organizer.user.authId,
+        {
+          type: "verified",
+          topic: "payouts",
+          title: "Payout transferred",
+          titleLo: "ໂອນເງິນໃຫ້ທ່ານແລ້ວ",
+          message: `Pasopkan transferred ${amount} LAK for "${event.title}" (after the ${feePercent}% fee). The transfer receipt is in Account › Payout Bills.`,
+          messageLo: `Pasopkan ໄດ້ໂອນເງິນ ${amount} ກີບ ສຳລັບ "${event.title}" (ຫັກຄ່າທຳນຽມ ${feePercent}% ແລ້ວ). ໃບບິນການໂອນຢູ່ໃນ ບັນຊີ › ໃບບິນເບີກຈ່າຍ.`,
+          data: { eventId },
+        },
+        tx,
+      );
+    }
   });
 }
 

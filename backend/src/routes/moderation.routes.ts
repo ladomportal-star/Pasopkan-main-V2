@@ -1,3 +1,4 @@
+import { wantsSystemUpdates } from "../services/notification.service.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
@@ -1227,6 +1228,8 @@ router.post(
         deletedAt: null,
         isSuspended: false,
         ...(req.body.audience === "organizers" ? { role: "organizer" } : {}),
+        // Announcements respect "System updates and announcements"; urgent notices always go out.
+        ...(req.body.category === "urgent" ? {} : wantsSystemUpdates),
       },
       select: { id: true },
     });
