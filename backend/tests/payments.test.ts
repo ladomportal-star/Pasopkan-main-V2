@@ -18,9 +18,16 @@ const fakeProvider: PaymentProvider = {
   verifyWebhook: async ({ rawBody }) => JSON.parse(rawBody.toString("utf8")),
   createCheckout: async () => ({ transactionId: null, checkoutUrl: null }),
   checkTransaction: async (transactionId) => pollResult ?? { outcome: "pending", transactionId },
-  refund: async () => ({ refundId: "R1", status: "processing" }),
-  checkRefund: async () => ({ status: "processing" }),
+  refund: async () => {
+    refundCalls += 1;
+    return { refundId: `R${refundCalls}`, status: refundResult };
+  },
+  checkRefund: async () => ({ status: checkRefundResult }),
 };
+type RefundState = "succeeded" | "processing" | "failed";
+let refundCalls = 0;
+let refundResult: RefundState = "processing";
+let checkRefundResult: RefundState = "processing";
 const providerSlot = paymentService as unknown as { provider: PaymentProvider | null };
 const paymentEnv = env.payment as { provider: string };
 
@@ -60,6 +67,9 @@ describe("payment settlement", () => {
     providerSlot.provider = fakeProvider;
     paymentEnv.provider = "phajay";
     pollResult = null;
+    refundCalls = 0;
+    refundResult = "processing";
+    checkRefundResult = "processing";
   });
   afterEach(() => {
     providerSlot.provider = null;
@@ -150,6 +160,113 @@ describe("payment settlement", () => {
     expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(
       "confirmed",
     );
+  });
+});
+
+describe("sending refunds to PhaJay", () => {
+  beforeEach(() => {
+    providerSlot.provider = fakeProvider;
+    paymentEnv.provider = "phajay";
+    pollResult = null;
+    refundCalls = 0;
+    refundResult = "processing";
+    checkRefundResult = "processing";
+  });
+  afterEach(() => {
+    providerSlot.provider = null;
+    paymentEnv.provider = "";
+  });
+
+  /** A paid order with an approved full refund, ready to send to PhaJay. */
+  async function approvedRefund(buyer: string) {
+    const { order } = await pendingOrder(buyer);
+    await webhook(order.orderNumber, `TX-${buyer}`, "paid");
+    const payment = await db.payment.findFirstOrThrow({ where: { orderId: order.id } });
+    const refund = await db.refund.create({
+      data: {
+        paymentId: payment.id,
+        amountKip: payment.amountKip,
+        reason: "Test",
+        status: "approved",
+      },
+    });
+    const adminUid = `${buyer}-admin`;
+    await db.user.create({ data: { authId: adminUid, role: "admin" } });
+    return { order, payment, refund, admin: await as(adminUid) };
+  }
+  const send = (refundId: string, admin: Record<string, string>) =>
+    request(app).post(`/api/admin/refunds/${refundId}/execute`).set(admin);
+
+  it("marks the payment refunded as soon as PhaJay confirms the refund", async () => {
+    refundResult = "succeeded";
+    const { order, payment, refund, admin } = await approvedRefund("refund-now");
+    const res = await send(refund.id, admin);
+    expect(res.status).toBe(200);
+    expect(res.body.refund.status).toBe("succeeded");
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).state).toBe(
+      "refunded",
+    );
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("refunded");
+    const notices = await db.notification.findMany({
+      where: { user: { authId: "refund-now" }, title: "Refund sent" },
+    });
+    expect(notices).toHaveLength(1);
+  });
+
+  it("lets an admin retry a refund PhaJay reported as failed", async () => {
+    refundResult = "failed";
+    const { payment, refund, admin } = await approvedRefund("refund-retry");
+    expect((await send(refund.id, admin)).body.refund.status).toBe("failed");
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).state).toBe(
+      "completed",
+    );
+
+    // PhaJay still says the first attempt failed, so a second one is sent.
+    checkRefundResult = "failed";
+    refundResult = "succeeded";
+    const retry = await send(refund.id, admin);
+    expect(retry.status).toBe(200);
+    expect(retry.body.refund).toMatchObject({ status: "succeeded", providerRefundId: "R2" });
+    expect(refundCalls).toBe(2);
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).state).toBe(
+      "refunded",
+    );
+  });
+
+  it("does not send the money twice when the failed attempt went through late", async () => {
+    refundResult = "failed";
+    const { payment, refund, admin } = await approvedRefund("refund-late");
+    await send(refund.id, admin);
+
+    checkRefundResult = "succeeded";
+    const retry = await send(refund.id, admin);
+    expect(retry.body.refund.status).toBe("succeeded");
+    expect(refundCalls).toBe(1);
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).state).toBe(
+      "refunded",
+    );
+  });
+
+  it("refuses a retry while another refund for the same payment is open", async () => {
+    refundResult = "failed";
+    const { payment, refund, admin } = await approvedRefund("refund-other");
+    await send(refund.id, admin);
+    await db.refund.create({
+      data: { paymentId: payment.id, amountKip: payment.amountKip, reason: "Event cancelled" },
+    });
+
+    checkRefundResult = "failed";
+    const retry = await send(refund.id, admin);
+    expect(retry.status).toBe(409);
+    expect(refundCalls).toBe(1);
+    expect((await db.refund.findUniqueOrThrow({ where: { id: refund.id } })).status).toBe("failed");
+  });
+
+  it("does not resend a refund that is still processing", async () => {
+    const { refund, admin } = await approvedRefund("refund-processing");
+    await send(refund.id, admin);
+    await send(refund.id, admin);
+    expect(refundCalls).toBe(1);
   });
 });
 describe("unconfigured payment provider fails closed", () => {
