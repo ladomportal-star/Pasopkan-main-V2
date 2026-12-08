@@ -20,6 +20,7 @@ import {
   Toolbar,
 } from "./admin/AdminUI";
 import { api } from "../lib/api";
+import { tr } from "../lib/adminI18n";
 
 export type AdminRefundItem = {
   id: string;
@@ -85,7 +86,7 @@ function buyerDisplayName(refund: AdminRefundItem) {
   if (order.buyerName?.trim()) return order.buyerName.trim();
   const full = [order.user.firstName, order.user.lastName].filter(Boolean).join(" ").trim();
   if (full) return full;
-  return order.user.email.split("@")[0] || "ຜູ້ຊື້ປີ້";
+  return order.user.email.split("@")[0] || tr("ຜູ້ຊື້ປີ້");
 }
 
 function tierSummary(refund: AdminRefundItem) {
@@ -234,7 +235,7 @@ export default function AdminRefunds({
     setMessage("");
     try {
       await api.post(`/admin/refunds/${refund.id}/${action}`, undefined, authOptions);
-      setMessage(action === "approve" ? "ອະນຸມັດການຄືນເງິນແລ້ວ" : "ປະຕິເສດຄຳຮ້ອງຂໍຄືນເງິນແລ້ວ");
+      setMessage(action === "approve" ? tr("ອະນຸມັດການຄືນເງິນແລ້ວ") : tr("ປະຕິເສດຄຳຮ້ອງຂໍຄືນເງິນແລ້ວ"));
       setSelectedIds((prev) => prev.filter((id) => id !== refund.id));
       await load();
       onUpdated?.();
@@ -256,8 +257,8 @@ export default function AdminRefunds({
       await api.post(`/admin/refunds/${refund.id}/${action}`, undefined, authOptions);
       setMessage(
         action === "execute"
-          ? "ສົ່ງຄຳສັ່ງຄືນເງິນໄປຫາ PhaJay ສຳເລັດແລ້ວ"
-          : "ກວດສອບສະຖານະການຄືນເງິນຈາກ PhaJay ສຳເລັດແລ້ວ",
+          ? tr("ສົ່ງຄຳສັ່ງຄືນເງິນໄປຫາ PhaJay ສຳເລັດແລ້ວ")
+          : tr("ກວດສອບສະຖານະການຄືນເງິນຈາກ PhaJay ສຳເລັດແລ້ວ"),
       );
       await load();
       onUpdated?.();
@@ -292,11 +293,11 @@ export default function AdminRefunds({
       }
       const done =
         action === "approve"
-          ? `ອະນຸມັດການຄືນເງິນສຳເລັດ ${succeeded} ລາຍການ`
-          : `ປະຕິເສດສຳເລັດ ${succeeded} ລາຍການ`;
+          ? tr("ອະນຸມັດການຄືນເງິນສຳເລັດ {0} ລາຍການ", succeeded)
+          : tr("ປະຕິເສດສຳເລັດ {0} ລາຍການ", succeeded);
       setMessage(done);
       if (failures.length > 0)
-        setError(`ບໍ່ສຳເລັດ ${failures.length} ລາຍການ — ${failures.join(" · ")}`);
+        setError(tr("ບໍ່ສຳເລັດ {0} ລາຍການ — {1}", failures.length, failures.join(" · ")));
       setSelectedIds([]);
       await load();
       onUpdated?.();
@@ -310,7 +311,7 @@ export default function AdminRefunds({
   async function handleCreateRefund(event: React.FormEvent) {
     event.preventDefault();
     if (!newReference.trim() || !newReason.trim()) {
-      setError("ກະລຸນາປ້ອນລະຫັດ Order/ປີ້ ແລະເຫດຜົນ");
+      setError(tr("ກະລຸນາປ້ອນລະຫັດ Order/ປີ້ ແລະເຫດຜົນ"));
       return;
     }
     setBusyKey("create");
@@ -328,7 +329,7 @@ export default function AdminRefunds({
       setCreating(false);
       setNewReference("");
       setNewReason("");
-      setMessage("ສ້າງລາຍການຄືນເງິນໃໝ່ສຳເລັດ");
+      setMessage(tr("ສ້າງລາຍການຄືນເງິນໃໝ່ສຳເລັດ"));
       await load();
       onUpdated?.();
     } catch (err) {
@@ -398,16 +399,16 @@ export default function AdminRefunds({
 
       <StatGrid>
         <StatCard
-          label="ລໍຖ້າອະນຸມັດ"
+          label={tr("ລໍຖ້າອະນຸມັດ")}
           value={counts.pending}
-          hint={counts.pending ? "ຕ້ອງກວດສອບ" : "ບໍ່ມີລາຍການຄ້າງ"}
+          hint={counts.pending ? tr("ຕ້ອງກວດສອບ") : tr("ບໍ່ມີລາຍການຄ້າງ")}
           icon={<Clock />}
           tone={counts.pending ? "warning" : "neutral"}
           onClick={() => setFilter("pending")}
         />
-        <StatCard label="ອະນຸມັດ / ຄືນແລ້ວ" value={counts.approved} icon={<CircleCheck />} tone="success" onClick={() => setFilter("approved")} />
-        <StatCard label="ປະຕິເສດ / ລົ້ມເຫຼວ" value={counts.rejected} icon={<X />} onClick={() => setFilter("rejected")} />
-        <StatCard label="ຍອດຄືນເງິນທີ່ອະນຸມັດ" value={kip(counts.approvedKip)} icon={<DollarSign />} />
+        <StatCard label={tr("ອະນຸມັດ / ຄືນແລ້ວ")} value={counts.approved} icon={<CircleCheck />} tone="success" onClick={() => setFilter("approved")} />
+        <StatCard label={tr("ປະຕິເສດ / ລົ້ມເຫຼວ")} value={counts.rejected} icon={<X />} onClick={() => setFilter("rejected")} />
+        <StatCard label={tr("ຍອດຄືນເງິນທີ່ອະນຸມັດ")} value={kip(counts.approvedKip)} icon={<DollarSign />} />
       </StatGrid>
 
       <Card padded={false}>
@@ -416,24 +417,25 @@ export default function AdminRefunds({
             <SearchInput
               value={tableSearch}
               onChange={setTableSearch}
-              placeholder="ຄົ້ນຫາຊື່, ລະຫັດປີ້, ກິດຈະກຳ, ເຫດຜົນ"
+              placeholder={tr("ຄົ້ນຫາຊື່, ລະຫັດປີ້, ກິດຈະກຳ, ເຫດຜົນ")}
               className="sm:flex-1"
             />
             <Segmented
-              label="ສະຖານະ"
+              label={tr("ສະຖານະ")}
               value={filter}
               onChange={(value) => setFilter(value as FilterTab)}
               options={[
-                { value: "all", label: "ທັງໝົດ", count: counts.total },
-                { value: "pending", label: "ລໍຖ້າ", count: counts.pending },
-                { value: "approved", label: "ອະນຸມັດ", count: counts.approved },
-                { value: "rejected", label: "ປະຕິເສດ", count: counts.rejected },
+                { value: "all", label: tr("ທັງໝົດ"), count: counts.total },
+                { value: "pending", label: tr("ລໍຖ້າ"), count: counts.pending },
+                { value: "approved", label: tr("ອະນຸມັດ"), count: counts.approved },
+                { value: "rejected", label: tr("ປະຕິເສດ"), count: counts.rejected },
               ]}
             />
             <div className="flex gap-2">
               <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>CSV</Button>
               <Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="h-4 w-4" />}>
-                ສ້າງການຄືນເງິນ
+                
+                {tr("ສ້າງການຄືນເງິນ")}
               </Button>
             </div>
           </Toolbar>
@@ -443,15 +445,15 @@ export default function AdminRefunds({
           <div className="flex flex-col gap-2 border-b border-slate-100 bg-amber-50/50 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p className="text-amber-900">
               {selectedPendingCount > 0
-                ? `ເລືອກ ${selectedPendingCount} ລາຍການທີ່ລໍຖ້າອະນຸມັດ`
-                : `${pendingTargets.length} ລາຍການລໍຖ້າອະນຸມັດ`}
+                ? tr("ເລືອກ {0} ລາຍການທີ່ລໍຖ້າອະນຸມັດ", selectedPendingCount)
+                : tr("{0} ລາຍການລໍຖ້າອະນຸມັດ", pendingTargets.length)}
             </p>
             <div className="flex gap-2">
               <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleBatchAction("reject")} icon={<X className="h-3.5 w-3.5" />}>
-                {selectedPendingCount > 0 ? "ປະຕິເສດທີ່ເລືອກ" : "ປະຕິເສດທັງໝົດ"}
+                {selectedPendingCount > 0 ? tr("ປະຕິເສດທີ່ເລືອກ") : tr("ປະຕິເສດທັງໝົດ")}
               </Button>
               <Button size="sm" variant="primary" disabled={Boolean(busyKey)} onClick={() => void handleBatchAction("approve")} icon={<Check className="h-3.5 w-3.5" />}>
-                {selectedPendingCount > 0 ? "ອະນຸມັດທີ່ເລືອກ" : "ອະນຸມັດທັງໝົດ"}
+                {selectedPendingCount > 0 ? tr("ອະນຸມັດທີ່ເລືອກ") : tr("ອະນຸມັດທັງໝົດ")}
               </Button>
             </div>
           </div>
@@ -460,7 +462,7 @@ export default function AdminRefunds({
         {loading && refunds.length === 0 ? (
           <div className="space-y-2 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : visible.length === 0 ? (
-          <EmptyState icon={<RotateCcw />} title="ບໍ່ມີລາຍການຄືນເງິນ" description={filter === "all" ? undefined : "ລອງເລືອກສະຖານະອື່ນ."} />
+          <EmptyState icon={<RotateCcw />} title={tr("ບໍ່ມີລາຍການຄືນເງິນ")} description={filter === "all" ? undefined : tr("ລອງເລືອກສະຖານະອື່ນ.")} />
         ) : (
           <>
           <ul className="divide-y divide-slate-100 md:hidden">
@@ -484,14 +486,16 @@ export default function AdminRefunds({
                       {pending && (
                         <>
                           <Button size="sm" variant="ghost" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "reject")}>
-                            ປະຕິເສດ
+                            
+                            {tr("ປະຕິເສດ")}
                           </Button>
                           <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "approve")}>
-                            ອະນຸມັດ
+                            
+                            {tr("ອະນຸມັດ")}
                           </Button>
                         </>
                       )}
-                      <IconButton label="ເບິ່ງລາຍລະອຽດ" onClick={() => setViewing(refund)}>
+                      <IconButton label={tr("ເບິ່ງລາຍລະອຽດ")} onClick={() => setViewing(refund)}>
                         <Eye className="h-4 w-4" />
                       </IconButton>
                     </div>
@@ -507,18 +511,18 @@ export default function AdminRefunds({
                   <th className={`${table.th} w-10`}>
                     <input
                       type="checkbox"
-                      aria-label="ເລືອກທັງໝົດ"
+                      aria-label={tr("ເລືອກທັງໝົດ")}
                       checked={allVisibleSelected}
                       onChange={(event) => setSelectedIds(event.target.checked ? visible.map((item) => item.id) : [])}
                       className="h-4 w-4 rounded border-slate-300 accent-orange-600"
                     />
                   </th>
-                  <th className={table.th}>ຄຳຂໍ</th>
-                  <th className={table.th}>ຜູ້ຊື້</th>
-                  <th className={table.th}>ກິດຈະກຳ</th>
-                  <th className={`${table.th} text-right`}>ຍອດເງິນ</th>
-                  <th className={table.th}>ສະຖານະ</th>
-                  <th className={`${table.th} w-44`}><span className="sr-only">ຈັດການ</span></th>
+                  <th className={table.th}>{tr("ຄຳຂໍ")}</th>
+                  <th className={table.th}>{tr("ຜູ້ຊື້")}</th>
+                  <th className={table.th}>{tr("ກິດຈະກຳ")}</th>
+                  <th className={`${table.th} text-right`}>{tr("ຍອດເງິນ")}</th>
+                  <th className={table.th}>{tr("ສະຖານະ")}</th>
+                  <th className={`${table.th} w-44`}><span className="sr-only">{tr("ຈັດການ")}</span></th>
                 </tr>
               </thead>
               <tbody className={table.tbody}>
@@ -535,7 +539,7 @@ export default function AdminRefunds({
                       <td className={table.td}>
                         <input
                           type="checkbox"
-                          aria-label={`ເລືອກ ${code}`}
+                          aria-label={tr("ເລືອກ {0}", code)}
                           checked={selectedIds.includes(refund.id)}
                           onChange={(event) =>
                             setSelectedIds((prev) =>
@@ -550,8 +554,8 @@ export default function AdminRefunds({
                           {code}
                           <button
                             type="button"
-                            title="ສຳເນົາລະຫັດ"
-                            aria-label="ສຳເນົາລະຫັດ"
+                            title={tr("ສຳເນົາລະຫັດ")}
+                            aria-label={tr("ສຳເນົາລະຫັດ")}
                             onClick={() => void navigator.clipboard?.writeText(code)}
                             className="text-slate-300 hover:text-slate-600"
                           >
@@ -572,7 +576,7 @@ export default function AdminRefunds({
                       </td>
                       <td className={`${table.td} whitespace-nowrap text-right`}>
                         <p className="font-medium tabular-nums text-slate-900">{kip(refund.amountKip)}</p>
-                        <p className="text-xs text-slate-500">{tier.count} ປີ້</p>
+                        <p className="text-xs text-slate-500">{tier.count}  {tr("ປີ້")}</p>
                       </td>
                       <td className={table.td}><StatusBadge status={refund.status} /></td>
                       <td className={table.td}>
@@ -580,24 +584,28 @@ export default function AdminRefunds({
                           {pending && (
                             <>
                               <Button size="sm" variant="ghost" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "reject")}>
-                                ປະຕິເສດ
+                                
+                                {tr("ປະຕິເສດ")}
                               </Button>
                               <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleSingleAction(refund, "approve")}>
-                                ອະນຸມັດ
+                                
+                                {tr("ອະນຸມັດ")}
                               </Button>
                             </>
                           )}
                           {canExecute && (
                             <Button size="sm" variant="primary" disabled={Boolean(busyKey)} onClick={() => void handleProviderRefundAction(refund, "execute")}>
-                              ໂອນຄືນ
+                              
+                              {tr("ໂອນຄືນ")}
                             </Button>
                           )}
                           {canSync && (
                             <Button size="sm" disabled={Boolean(busyKey)} onClick={() => void handleProviderRefundAction(refund, "sync")}>
-                              ກວດສະຖານະ
+                              
+                              {tr("ກວດສະຖານະ")}
                             </Button>
                           )}
-                          <IconButton label="ເບິ່ງລາຍລະອຽດ" onClick={() => setViewing(refund)}>
+                          <IconButton label={tr("ເບິ່ງລາຍລະອຽດ")} onClick={() => setViewing(refund)}>
                             <Eye className="h-4 w-4" />
                           </IconButton>
                         </div>
@@ -613,7 +621,7 @@ export default function AdminRefunds({
         {nextCursor && (
           <div className="flex justify-center border-t border-slate-100 p-3">
             <Button onClick={() => void load(nextCursor)} disabled={loading}>
-              {loading ? "ກຳລັງໂຫຼດ…" : "ໂຫຼດເພີ່ມ"}
+              {loading ? tr("ກຳລັງໂຫຼດ…") : tr("ໂຫຼດເພີ່ມ")}
             </Button>
           </div>
         )}
@@ -621,14 +629,14 @@ export default function AdminRefunds({
 
       {viewing && (
         <Modal
-          title={`ຄຳຂໍຄືນເງິນ ${refundCode(viewing)}`}
+          title={tr("ຄຳຂໍຄືນເງິນ {0}", refundCode(viewing))}
           subtitle={formatDateTime(viewing.createdAt)}
           icon={<RotateCcw />}
           size="lg"
           onClose={() => setViewing(null)}
           footer={
             <>
-              <Button onClick={() => setViewing(null)}>ປິດ</Button>
+              <Button onClick={() => setViewing(null)}>{tr("ປິດ")}</Button>
               {viewing.status === "pending_approval" && (
                 <>
                   <Button
@@ -639,7 +647,8 @@ export default function AdminRefunds({
                       void handleSingleAction(target, "reject");
                     }}
                   >
-                    ປະຕິເສດ
+                    
+                    {tr("ປະຕິເສດ")}
                   </Button>
                   <Button
                     variant="primary"
@@ -650,7 +659,8 @@ export default function AdminRefunds({
                       void handleSingleAction(target, "approve");
                     }}
                   >
-                    ອະນຸມັດການຄືນເງິນ
+                    
+                    {tr("ອະນຸມັດການຄືນເງິນ")}
                   </Button>
                 </>
               )}
@@ -664,7 +674,8 @@ export default function AdminRefunds({
                     void handleProviderRefundAction(target, "execute");
                   }}
                 >
-                  ໂອນຄືນຜ່ານ PhaJay
+                  
+                  {tr("ໂອນຄືນຜ່ານ PhaJay")}
                 </Button>
               )}
               {(viewing.status === "processing" || Boolean(viewing.providerRefundId)) && viewing.status !== "succeeded" && (
@@ -676,7 +687,8 @@ export default function AdminRefunds({
                     void handleProviderRefundAction(target, "sync");
                   }}
                 >
-                  ກວດສະຖານະຈາກ PhaJay
+                  
+                  {tr("ກວດສະຖານະຈາກ PhaJay")}
                 </Button>
               )}
             </>
@@ -684,15 +696,15 @@ export default function AdminRefunds({
         >
           <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-slate-500">ສະຖານະ</dt>
+              <dt className="text-xs text-slate-500">{tr("ສະຖານະ")}</dt>
               <dd className="mt-1"><StatusBadge status={viewing.status} /></dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">ຍອດຄືນ</dt>
+              <dt className="text-xs text-slate-500">{tr("ຍອດຄືນ")}</dt>
               <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{kip(viewing.amountKip)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">ຜູ້ຊື້</dt>
+              <dt className="text-xs text-slate-500">{tr("ຜູ້ຊື້")}</dt>
               <dd className="mt-0.5 font-medium text-slate-900">{buyerDisplayName(viewing)}</dd>
               <dd className="text-slate-500">{viewing.payment.order.buyerEmail || viewing.payment.order.user.email}</dd>
               {(viewing.payment.order.buyerPhone || viewing.payment.order.user.phone) && (
@@ -700,12 +712,12 @@ export default function AdminRefunds({
               )}
             </div>
             <div>
-              <dt className="text-xs text-slate-500">ກິດຈະກຳ</dt>
+              <dt className="text-xs text-slate-500">{tr("ກິດຈະກຳ")}</dt>
               <dd className="mt-0.5 font-medium text-slate-900">{viewing.payment.order.eventTitle}</dd>
               <dd className="text-slate-500">{tierSummary(viewing).label}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs text-slate-500">ເຫດຜົນ</dt>
+              <dt className="text-xs text-slate-500">{tr("ເຫດຜົນ")}</dt>
               <dd className="mt-0.5 text-slate-700">{viewing.reason}</dd>
             </div>
             <div className="rounded-lg bg-slate-50 p-3 font-mono text-xs text-slate-600 sm:col-span-2">
@@ -719,35 +731,35 @@ export default function AdminRefunds({
       )}
 
       {creating && (
-        <Modal title="ສ້າງການຄືນເງິນ" subtitle="ສ້າງຄຳຂໍທີ່ຕ້ອງອະນຸມັດອີກຄັ້ງ" icon={<Plus />} onClose={() => setCreating(false)}>
+        <Modal title={tr("ສ້າງການຄືນເງິນ")} subtitle={tr("ສ້າງຄຳຂໍທີ່ຕ້ອງອະນຸມັດອີກຄັ້ງ")} icon={<Plus />} onClose={() => setCreating(false)}>
           <form onSubmit={(event) => void handleCreateRefund(event)}>
             <div className="space-y-4 p-5">
-              <Field label="ລະຫັດຄຳສັ່ງຊື້ ຫຼື ລະຫັດປີ້">
+              <Field label={tr("ລະຫັດຄຳສັ່ງຊື້ ຫຼື ລະຫັດປີ້")}>
                 <input
                   required
                   value={newReference}
                   onChange={(event) => setNewReference(event.target.value)}
-                  placeholder="ເຊັ່ນ ORD-… ຫຼື PSK-…"
+                  placeholder={tr("ເຊັ່ນ ORD-… ຫຼື PSK-…")}
                   className={inputClass}
                 />
               </Field>
-              <Field label="ເຫດຜົນ">
+              <Field label={tr("ເຫດຜົນ")}>
                 <textarea
                   required
                   rows={3}
                   value={newReason}
                   onChange={(event) => setNewReason(event.target.value)}
-                  placeholder="ເປັນຫຍັງຈຶ່ງຄືນເງິນ"
+                  placeholder={tr("ເປັນຫຍັງຈຶ່ງຄືນເງິນ")}
                   className={textareaClass}
                 />
               </Field>
               {/* PhaJay refunds whole transactions only, so there is no amount field. */}
-              <Alert tone="info">ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ. PhaJay ບໍ່ຮອງຮັບການຄືນເງິນບາງສ່ວນ.</Alert>
+              <Alert tone="info">{tr("ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ. PhaJay ບໍ່ຮອງຮັບການຄືນເງິນບາງສ່ວນ.")}</Alert>
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:flex-row sm:justify-end">
-              <Button onClick={() => setCreating(false)}>ຍົກເລີກ</Button>
+              <Button onClick={() => setCreating(false)}>{tr("ຍົກເລີກ")}</Button>
               <Button type="submit" variant="primary" disabled={busyKey === "create"}>
-                {busyKey === "create" ? "ກຳລັງບັນທຶກ…" : "ສ້າງ"}
+                {busyKey === "create" ? tr("ກຳລັງບັນທຶກ…") : tr("ສ້າງ")}
               </Button>
             </div>
           </form>

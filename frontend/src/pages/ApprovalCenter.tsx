@@ -71,6 +71,8 @@ import {
   textareaClass,
   Toolbar,
 } from "../components/admin/AdminUI";
+import { adminLocale, tr, trAs } from "../lib/adminI18n";
+import { useLanguage } from "../context/LanguageContext";
 
 type Application = {
   id: string;
@@ -238,13 +240,15 @@ const displayName = (firstName?: string | null, lastName?: string | null) =>
 
 /** Admin actions and facts are fetched from guarded backend endpoints only. */
 export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
+  // Re-render every admin screen when the ລາວ / EN switch changes.
+  const { lang } = useLanguage();
   const { user, loading, token } = useAuth();
   const allowed =
     !!user &&
     (admin
       ? user.role === "admin"
       : user.role === "organizer" || user.role === "admin");
-  const locale = "lo-LA";
+  const locale = adminLocale();
   const [overview, setOverview] = useState<Overview>(emptyOverview);
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
@@ -449,7 +453,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
           { approve, ...(approve ? {} : { reason }) },
           authOptions,
         ),
-      approve ? "ອະນຸມັດ Organizer ສຳເລັດ" : "ປະຕິເສດຄຳຂໍສຳເລັດ",
+      approve ? tr("ອະນຸມັດ Organizer ສຳເລັດ") : tr("ປະຕິເສດຄຳຂໍສຳເລັດ"),
     );
   }
 
@@ -471,10 +475,10 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
           authOptions,
         ),
       status === "published"
-        ? "ອະນຸມັດເຜີຍແຜ່ Event ສຳເລັດ"
+        ? tr("ອະນຸມັດເຜີຍແຜ່ Event ສຳເລັດ")
         : status === "rejected"
-          ? "ສົ່ງຄຳປະຕິເສດແລ້ວ"
-          : "ສົ່ງ Event ເຂົ້າກວດແລ້ວ",
+          ? tr("ສົ່ງຄຳປະຕິເສດແລ້ວ")
+          : tr("ສົ່ງ Event ເຂົ້າກວດແລ້ວ"),
     );
   }
 
@@ -493,10 +497,10 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       `user:${item.id}`,
       () => api.patch(`/admin/users/${item.id}`, patch, authOptions),
       patch.role
-        ? "ປັບສິດຜູ້ໃຊ້ສຳເລັດ"
+        ? tr("ປັບສິດຜູ້ໃຊ້ສຳເລັດ")
         : patch.suspended
-          ? "ລະງັບບັນຊີສຳເລັດ"
-          : "ຄືນສະຖານະບັນຊີສຳເລັດ",
+          ? tr("ລະງັບບັນຊີສຳເລັດ")
+          : tr("ຄືນສະຖານະບັນຊີສຳເລັດ"),
     );
   }
 
@@ -532,7 +536,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     const deleted = await runAction(
       `user:${item.id}`,
       () => api.delete(`/admin/users/${item.id}`, authOptions),
-      "ລົບບັນຊີອອກຈາກລາຍການສຳເລັດ",
+      tr("ລົບບັນຊີອອກຈາກລາຍການສຳເລັດ"),
     );
     if (deleted) setDeletingUser(null);
   }
@@ -754,7 +758,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
   }
 
   const gate = (body: React.ReactNode) => (
-    <main className="grid min-h-screen place-items-center bg-slate-50 p-6">
+    <main className="font-admin grid min-h-screen place-items-center bg-slate-50 p-6">
       <Card className="w-full max-w-sm text-center">{body}</Card>
     </main>
   );
@@ -762,65 +766,65 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     return gate(
       <div className="space-y-3 py-4">
         <Skeleton className="mx-auto h-10 w-10 rounded-full" />
-        <p className="text-sm text-slate-500">ກຳລັງກວດສອບການເຂົ້າລະບົບ…</p>
+        <p className="text-sm text-slate-500">{tr("ກຳລັງກວດສອບການເຂົ້າລະບົບ…")}</p>
       </div>,
     );
   if (!user)
     return gate(
       <EmptyState
         icon={<ShieldCheck />}
-        title="ກະລຸນາເຂົ້າລະບົບ"
-        description="ໜ້ານີ້ສຳລັບຜູ້ດູແລລະບົບເທົ່ານັ້ນ."
-        action={<Link to="/login" className={buttonClass("primary")}>ເຂົ້າລະບົບ</Link>}
+        title={tr("ກະລຸນາເຂົ້າລະບົບ")}
+        description={tr("ໜ້ານີ້ສຳລັບຜູ້ດູແລລະບົບເທົ່ານັ້ນ.")}
+        action={<Link to="/login" className={buttonClass("primary")}>{tr("ເຂົ້າລະບົບ")}</Link>}
       />,
     );
   if (!allowed || !admin)
     return gate(
       <EmptyState
         icon={<Ban />}
-        title="ບໍ່ມີສິດເຂົ້າເຖິງ"
-        description="ບັນຊີນີ້ບໍ່ແມ່ນຜູ້ດູແລລະບົບ Pasopkan."
-        action={<Link to="/account" className={buttonClass()}>ກັບໄປບັນຊີ</Link>}
+        title={tr("ບໍ່ມີສິດເຂົ້າເຖິງ")}
+        description={tr("ບັນຊີນີ້ບໍ່ແມ່ນຜູ້ດູແລລະບົບ Pasopkan.")}
+        action={<Link to="/account" className={buttonClass()}>{tr("ກັບໄປບັນຊີ")}</Link>}
       />,
     );
 
   const pendingApplications = applications.filter((item) => item.status === "pending").length;
   const pendingRefunds = overview.refunds.pendingApproval;
   const navGroups: AdminNavGroup[] = [
-    { items: [{ id: "overview", label: "ພາບລວມ", icon: LayoutDashboard }] },
+    { items: [{ id: "overview", label: tr("ພາບລວມ"), icon: LayoutDashboard }] },
     {
-      label: "ລໍຖ້າດຳເນີນການ",
+      label: tr("ລໍຖ້າດຳເນີນການ"),
       items: [
-        { id: "pending", label: "ກິດຈະກຳລໍຖ້າອະນຸມັດ", icon: ClipboardCheck, count: pendingReviewSummary.total },
-        { id: "applications", label: "ຄຳຂໍເປັນຜູ້ຈັດງານ", icon: UserPlus, count: pendingApplications },
-        { id: "refunds", label: "ການຄືນເງິນ", icon: RotateCcw, count: pendingRefunds },
+        { id: "pending", label: tr("ກິດຈະກຳລໍຖ້າອະນຸມັດ"), icon: ClipboardCheck, count: pendingReviewSummary.total },
+        { id: "applications", label: tr("ຄຳຂໍເປັນຜູ້ຈັດງານ"), icon: UserPlus, count: pendingApplications },
+        { id: "refunds", label: tr("ການຄືນເງິນ"), icon: RotateCcw, count: pendingRefunds },
       ],
     },
     {
-      label: "ກິດຈະກຳ",
+      label: tr("ກິດຈະກຳ"),
       items: [
-        { id: "events", label: "ກິດຈະກຳທົ່ວໄປ", icon: CalendarDays },
-        { id: "event-booking", label: "ກິດຈະກຳແບບຈອງ", icon: Clock },
-        { id: "past", label: "ກິດຈະກຳທີ່ສຳເລັດ", icon: CircleCheck },
+        { id: "events", label: tr("ກິດຈະກຳທົ່ວໄປ"), icon: CalendarDays },
+        { id: "event-booking", label: tr("ກິດຈະກຳແບບຈອງ"), icon: Clock },
+        { id: "past", label: tr("ກິດຈະກຳທີ່ສຳເລັດ"), icon: CircleCheck },
       ],
     },
     {
-      label: "ຜູ້ໃຊ້",
+      label: tr("ຜູ້ໃຊ້"),
       items: [
-        { id: "users", label: "ຜູ້ໃຊ້", icon: Users },
-        { id: "organizers", label: "ຜູ້ຈັດງານ", icon: Building2 },
+        { id: "users", label: tr("ຜູ້ໃຊ້"), icon: Users },
+        { id: "organizers", label: tr("ຜູ້ຈັດງານ"), icon: Building2 },
       ],
     },
-    { label: "ການເງິນ", items: [{ id: "payments", label: "ການເບີກຈ່າຍ", icon: Banknote }] },
+    { label: tr("ການເງິນ"), items: [{ id: "payments", label: tr("ການເບີກຈ່າຍ"), icon: Banknote }] },
     {
-      label: "ເນື້ອຫາ",
+      label: tr("ເນື້ອຫາ"),
       items: [
-        { id: "notifications", label: "ການແຈ້ງເຕືອນ", icon: Bell },
-        { id: "blogs", label: "ບົດຄວາມ", icon: BookOpen },
-        { id: "settings", label: "ຕັ້ງຄ່າເວັບໄຊ", icon: Settings },
+        { id: "notifications", label: tr("ການແຈ້ງເຕືອນ"), icon: Bell },
+        { id: "blogs", label: tr("ບົດຄວາມ"), icon: BookOpen },
+        { id: "settings", label: tr("ຕັ້ງຄ່າເວັບໄຊ"), icon: Settings },
       ],
     },
-    { label: "ລະບົບ", items: [{ id: "activity", label: "ປະຫວັດການເຮັດວຽກ", icon: Activity }] },
+    { label: tr("ລະບົບ"), items: [{ id: "activity", label: tr("ປະຫວັດການເຮັດວຽກ"), icon: Activity }] },
   ];
 
   const refreshButton = (
@@ -829,7 +833,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       disabled={refreshing || loadingPage}
       icon={<RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />}
     >
-      ໂຫຼດໃໝ່
+      
+      {tr("ໂຫຼດໃໝ່")}
     </Button>
   );
   const createEventLink = (type?: "booking") => (
@@ -838,60 +843,61 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       className={buttonClass("primary")}
     >
       <Plus className="h-4 w-4" />
-      {type ? "ສ້າງກິດຈະກຳຈອງ" : "ສ້າງກິດຈະກຳ"}
+      {type ? tr("ສ້າງກິດຈະກຳຈອງ") : tr("ສ້າງກິດຈະກຳ")}
     </Link>
   );
   const pages: Record<string, { title: string; description: string; actions?: React.ReactNode }> = {
     overview: {
-      title: "ພາບລວມ",
-      description: "ຍອດຂາຍ, ຄຳສັ່ງຊື້ ແລະ ກິດຈະກຳ ຈາກການຊຳລະທີ່ຢືນຢັນແລ້ວເທົ່ານັ້ນ",
+      title: tr("ພາບລວມ"),
+      description: tr("ຍອດຂາຍ, ຄຳສັ່ງຊື້ ແລະ ກິດຈະກຳ ຈາກການຊຳລະທີ່ຢືນຢັນແລ້ວເທົ່ານັ້ນ"),
       actions: (
         <>
           {refreshButton}
           <Button onClick={exportOverview} disabled={loadingPage} icon={<Download className="h-4 w-4" />}>
-            ສົ່ງອອກ CSV
+            
+            {tr("ສົ່ງອອກ CSV")}
           </Button>
         </>
       ),
     },
     pending: {
-      title: "ກິດຈະກຳລໍຖ້າອະນຸມັດ",
-      description: "ກວດຂໍ້ມູນ, ຜູ້ຈັດງານ ແລະ ບັນຊີຮັບເງິນ ກ່ອນເຜີຍແຜ່ສູ່ສາທາລະນະ",
+      title: tr("ກິດຈະກຳລໍຖ້າອະນຸມັດ"),
+      description: tr("ກວດຂໍ້ມູນ, ຜູ້ຈັດງານ ແລະ ບັນຊີຮັບເງິນ ກ່ອນເຜີຍແຜ່ສູ່ສາທາລະນະ"),
       actions: refreshButton,
     },
     applications: {
-      title: "ຄຳຂໍເປັນຜູ້ຈັດງານ",
-      description: "ອະນຸມັດ ຫຼື ປະຕິເສດຜູ້ທີ່ຂໍສິດສ້າງກິດຈະກຳ",
+      title: tr("ຄຳຂໍເປັນຜູ້ຈັດງານ"),
+      description: tr("ອະນຸມັດ ຫຼື ປະຕິເສດຜູ້ທີ່ຂໍສິດສ້າງກິດຈະກຳ"),
       actions: refreshButton,
     },
     events: {
-      title: "ກິດຈະກຳທົ່ວໄປ",
-      description: "ກິດຈະກຳທີ່ມີວັນ ແລະ ເວລາແນ່ນອນ",
+      title: tr("ກິດຈະກຳທົ່ວໄປ"),
+      description: tr("ກິດຈະກຳທີ່ມີວັນ ແລະ ເວລາແນ່ນອນ"),
       actions: (
         <>
-          <Button onClick={exportEvents} icon={<Download className="h-4 w-4" />}>ສົ່ງອອກ CSV</Button>
+          <Button onClick={exportEvents} icon={<Download className="h-4 w-4" />}>{tr("ສົ່ງອອກ CSV")}</Button>
           {createEventLink()}
         </>
       ),
     },
     "event-booking": {
-      title: "ກິດຈະກຳແບບຈອງ",
-      description: "ກິດຈະກຳທີ່ລູກຄ້າເລືອກມື້ ແລະ ຮອບເວລາເອງ",
+      title: tr("ກິດຈະກຳແບບຈອງ"),
+      description: tr("ກິດຈະກຳທີ່ລູກຄ້າເລືອກມື້ ແລະ ຮອບເວລາເອງ"),
       actions: (
         <>
-          <Button onClick={exportEvents} icon={<Download className="h-4 w-4" />}>ສົ່ງອອກ CSV</Button>
+          <Button onClick={exportEvents} icon={<Download className="h-4 w-4" />}>{tr("ສົ່ງອອກ CSV")}</Button>
           {createEventLink("booking")}
         </>
       ),
     },
     past: {
-      title: "ກິດຈະກຳທີ່ສຳເລັດ",
-      description: "ຍອດຂາຍຂອງກິດຈະກຳທີ່ຈົບແລ້ວ ແລະ ຍອດທີ່ຕ້ອງໂອນໃຫ້ຜູ້ຈັດງານ",
-      actions: <Button onClick={exportEvents} icon={<Download className="h-4 w-4" />}>ສົ່ງອອກ CSV</Button>,
+      title: tr("ກິດຈະກຳທີ່ສຳເລັດ"),
+      description: tr("ຍອດຂາຍຂອງກິດຈະກຳທີ່ຈົບແລ້ວ ແລະ ຍອດທີ່ຕ້ອງໂອນໃຫ້ຜູ້ຈັດງານ"),
+      actions: <Button onClick={exportEvents} icon={<Download className="h-4 w-4" />}>{tr("ສົ່ງອອກ CSV")}</Button>,
     },
     users: {
-      title: "ຜູ້ໃຊ້",
-      description: "ຄົ້ນຫາບັນຊີ, ປ່ຽນສິດ ແລະ ລະງັບການໃຊ້ງານ",
+      title: tr("ຜູ້ໃຊ້"),
+      description: tr("ຄົ້ນຫາບັນຊີ, ປ່ຽນສິດ ແລະ ລະງັບການໃຊ້ງານ"),
       actions: (
         <>
           <Button
@@ -899,25 +905,27 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
             disabled={usersLoading}
             icon={<RefreshCw className={`h-4 w-4 ${usersLoading ? "animate-spin" : ""}`} />}
           >
-            ໂຫຼດໃໝ່
+            
+            {tr("ໂຫຼດໃໝ່")}
           </Button>
           <Button
             onClick={() => void exportUsers()}
             disabled={busyKey === "users:export"}
             icon={<Download className="h-4 w-4" />}
           >
-            ສົ່ງອອກ CSV
+            
+            {tr("ສົ່ງອອກ CSV")}
           </Button>
         </>
       ),
     },
-    organizers: { title: "ຜູ້ຈັດງານ", description: "ຂໍ້ມູນຕິດຕໍ່, ບັນຊີທະນາຄານ ແລະ ກິດຈະກຳຂອງຜູ້ຈັດງານແຕ່ລະຄົນ" },
-    payments: { title: "ການເບີກຈ່າຍ", description: "ຄິດໄລ່ຍອດ ແລະ ບັນທຶກການໂອນເງິນໃຫ້ຜູ້ຈັດງານ" },
-    refunds: { title: "ການຄືນເງິນ", description: "ກວດ ແລະ ອະນຸມັດຄຳຂໍຄືນເງິນ. PhaJay ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ" },
-    activity: { title: "ປະຫວັດການເຮັດວຽກ", description: "ທຸກການປ່ຽນແປງທີ່ສຳຄັນ ພ້ອມຜູ້ດຳເນີນການ ແລະ ເວລາ" },
-    notifications: { title: "ການແຈ້ງເຕືອນ", description: "ສົ່ງຂໍ້ຄວາມຫາຜູ້ໃຊ້ທັງໝົດ ຫຼື ສະເພາະຜູ້ຈັດງານ" },
-    settings: { title: "ຕັ້ງຄ່າເວັບໄຊ", description: "ໜ້າຫຼັກ, ຂໍ້ມູນຕິດຕໍ່, ເງື່ອນໄຂ ແລະ ຜູ້ສະໜັບສະໜູນ" },
-    blogs: { title: "ບົດຄວາມ", description: "ຂຽນ ແລະ ເຜີຍແຜ່ບົດຄວາມທີ່ສະແດງໃນໜ້າຫຼັກ" },
+    organizers: { title: tr("ຜູ້ຈັດງານ"), description: tr("ຂໍ້ມູນຕິດຕໍ່, ບັນຊີທະນາຄານ ແລະ ກິດຈະກຳຂອງຜູ້ຈັດງານແຕ່ລະຄົນ") },
+    payments: { title: tr("ການເບີກຈ່າຍ"), description: tr("ຄິດໄລ່ຍອດ ແລະ ບັນທຶກການໂອນເງິນໃຫ້ຜູ້ຈັດງານ") },
+    refunds: { title: tr("ການຄືນເງິນ"), description: tr("ກວດ ແລະ ອະນຸມັດຄຳຂໍຄືນເງິນ. PhaJay ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ") },
+    activity: { title: tr("ປະຫວັດການເຮັດວຽກ"), description: tr("ທຸກການປ່ຽນແປງທີ່ສຳຄັນ ພ້ອມຜູ້ດຳເນີນການ ແລະ ເວລາ") },
+    notifications: { title: tr("ການແຈ້ງເຕືອນ"), description: tr("ສົ່ງຂໍ້ຄວາມຫາຜູ້ໃຊ້ທັງໝົດ ຫຼື ສະເພາະຜູ້ຈັດງານ") },
+    settings: { title: tr("ຕັ້ງຄ່າເວັບໄຊ"), description: tr("ໜ້າຫຼັກ, ຂໍ້ມູນຕິດຕໍ່, ເງື່ອນໄຂ ແລະ ຜູ້ສະໜັບສະໜູນ") },
+    blogs: { title: tr("ບົດຄວາມ"), description: tr("ຂຽນ ແລະ ເຜີຍແຜ່ບົດຄວາມທີ່ສະແດງໃນໜ້າຫຼັກ") },
   };
   const page = pages[activeTab] ?? pages.overview;
   const accountName = displayName(user.firstName ?? null, user.lastName ?? null);
@@ -956,8 +964,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                 {applications.length === 0 ? (
                   <EmptyState
                     icon={<UserPlus />}
-                    title="ບໍ່ມີຄຳຂໍທີ່ລໍຖ້າກວດ"
-                    description="ຄຳຂໍໃໝ່ຈະປາກົດຢູ່ບ່ອນນີ້."
+                    title={tr("ບໍ່ມີຄຳຂໍທີ່ລໍຖ້າກວດ")}
+                    description={tr("ຄຳຂໍໃໝ່ຈະປາກົດຢູ່ບ່ອນນີ້.")}
                   />
                 ) : (
                   <ul className="divide-y divide-slate-100">
@@ -987,12 +995,12 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                           </div>
                           <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-[420px]">
                             <input
-                              aria-label="ເຫດຜົນທີ່ປະຕິເສດ"
+                              aria-label={tr("ເຫດຜົນທີ່ປະຕິເສດ")}
                               value={reasons[application.id] ?? ""}
                               onChange={(event) =>
                                 setReasons((current) => ({ ...current, [application.id]: event.target.value }))
                               }
-                              placeholder="ເຫດຜົນ (ຕ້ອງໃສ່ເມື່ອປະຕິເສດ)"
+                              placeholder={tr("ເຫດຜົນ (ຕ້ອງໃສ່ເມື່ອປະຕິເສດ)")}
                               className={inputClass}
                             />
                             <div className="flex gap-2">
@@ -1001,7 +1009,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                 onClick={() => void decideApplication(application.id, false)}
                                 icon={<X className="h-4 w-4" />}
                               >
-                                ປະຕິເສດ
+                                
+                                {tr("ປະຕິເສດ")}
                               </Button>
                               <Button
                                 variant="primary"
@@ -1009,7 +1018,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                 onClick={() => void decideApplication(application.id, true)}
                                 icon={<Check className="h-4 w-4" />}
                               >
-                                ອະນຸມັດ
+                                
+                                {tr("ອະນຸມັດ")}
                               </Button>
                             </div>
                           </div>
@@ -1025,16 +1035,16 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
               <div className="space-y-4">
                 <StatGrid cols={2}>
                   <StatCard
-                    label="ລໍຖ້າອະນຸມັດ"
+                    label={tr("ລໍຖ້າອະນຸມັດ")}
                     value={pendingReviewSummary.total}
-                    hint="ກວດກ່ອນເຜີຍແຜ່"
+                    hint={tr("ກວດກ່ອນເຜີຍແຜ່")}
                     icon={<ClipboardCheck />}
                     tone="warning"
                   />
                   <StatCard
-                    label="ຈັດງານພາຍໃນ 14 ມື້"
+                    label={tr("ຈັດງານພາຍໃນ 14 ມື້")}
                     value={pendingReviewSummary.urgent}
-                    hint="ຄວນກວດກ່ອນ"
+                    hint={tr("ຄວນກວດກ່ອນ")}
                     icon={<AlertTriangle />}
                     tone={pendingReviewSummary.urgent > 0 ? "danger" : "neutral"}
                   />
@@ -1044,8 +1054,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   <Card padded={false}>
                     <EmptyState
                       icon={<CircleCheck />}
-                      title="ບໍ່ມີກິດຈະກຳລໍຖ້າອະນຸມັດ"
-                      description="ທຸກຄຳຂໍໄດ້ຮັບການກວດແລ້ວ."
+                      title={tr("ບໍ່ມີກິດຈະກຳລໍຖ້າອະນຸມັດ")}
+                      description={tr("ທຸກຄຳຂໍໄດ້ຮັບການກວດແລ້ວ.")}
                     />
                   </Card>
                 ) : (
@@ -1079,52 +1089,52 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap gap-1.5">
-                                  <Badge>{event.dateType === "booking" ? "ແບບຈອງ" : "ທົ່ວໄປ"}</Badge>
+                                  <Badge>{event.dateType === "booking" ? tr("ແບບຈອງ") : tr("ທົ່ວໄປ")}</Badge>
                                   {event.category && <Badge>{event.category}</Badge>}
-                                  {urgent && <Badge tone="danger">ອີກ {daysUntil} ມື້</Badge>}
+                                  {urgent && <Badge tone="danger">{tr("ອີກ")} {daysUntil}  {tr("ມື້")}</Badge>}
                                 </div>
                                 <h3 className="mt-1.5 line-clamp-2 font-semibold text-slate-900">{event.title}</h3>
                                 <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
                                   <CalendarDays className="h-3.5 w-3.5 shrink-0" />
                                   {event.startDate
                                     ? formatEventDateDDMMYYYY(event.startDate)
-                                    : `ສ້າງ ${dateTime(event.createdAt, locale)}`}
+                                    : tr("ສ້າງ {0}", dateTime(event.createdAt, locale))}
                                 </p>
                                 <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-500">
                                   <MapPin className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="truncate">{location || "ບໍ່ໄດ້ລະບຸສະຖານທີ່"}</span>
+                                  <span className="truncate">{location || tr("ບໍ່ໄດ້ລະບຸສະຖານທີ່")}</span>
                                 </p>
                               </div>
                             </div>
 
                             <dl className="grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 text-sm sm:grid-cols-3">
                               <div className="bg-white p-3">
-                                <dt className="text-xs text-slate-500">ຜູ້ຈັດງານ</dt>
+                                <dt className="text-xs text-slate-500">{trAs("ຜູ້ຈັດງານ", "Organizer")}</dt>
                                 <dd className="mt-0.5 truncate font-medium text-slate-900">{event.organizer.name}</dd>
                                 <dd className="truncate text-xs text-slate-500">{contact || "—"}</dd>
                               </div>
                               <div className="bg-white p-3">
-                                <dt className="text-xs text-slate-500">ບັນຊີຮັບເງິນ</dt>
+                                <dt className="text-xs text-slate-500">{tr("ບັນຊີຮັບເງິນ")}</dt>
                                 <dd className="mt-0.5 truncate font-medium text-slate-900">
-                                  {event.privateDetails?.bankName || "ບໍ່ໄດ້ລະບຸ"}
+                                  {event.privateDetails?.bankName || tr("ບໍ່ໄດ້ລະບຸ")}
                                 </dd>
                                 <dd className="truncate text-xs text-slate-500">
                                   {event.privateDetails?.accountNumber || "—"}
                                 </dd>
                               </div>
                               <div className="bg-white p-3">
-                                <dt className="text-xs text-slate-500">ປີ້</dt>
+                                <dt className="text-xs text-slate-500">{tr("ປີ້")}</dt>
                                 <dd className="mt-0.5 font-medium text-slate-900">
-                                  {minPrice > 0 ? `ເລີ່ມ ${money(minPrice, locale)}` : "ບໍ່ເສຍຄ່າ"}
+                                  {minPrice > 0 ? tr("ເລີ່ມ {0}", money(minPrice, locale)) : tr("ບໍ່ເສຍຄ່າ")}
                                 </dd>
                                 <dd className="text-xs text-slate-500">
-                                  {event.tiers.length} ປະເພດ · {totalCapacity || "ບໍ່ຈຳກັດ"} ບ່ອນ
+                                  {event.tiers.length}  {tr("ປະເພດ ·")} {totalCapacity || tr("ບໍ່ຈຳກັດ")}  {tr("ບ່ອນ")}
                                 </dd>
                               </div>
                             </dl>
 
                             {rejectingEventId === event.id && (
-                              <Field label="ເຫດຜົນທີ່ປະຕິເສດ" hint="ຜູ້ຈັດງານຈະເຫັນຂໍ້ຄວາມນີ້ ແລະ ສາມາດແກ້ໄຂແລ້ວສົ່ງໃໝ່.">
+                              <Field label={tr("ເຫດຜົນທີ່ປະຕິເສດ")} hint={tr("ຜູ້ຈັດງານຈະເຫັນຂໍ້ຄວາມນີ້ ແລະ ສາມາດແກ້ໄຂແລ້ວສົ່ງໃໝ່.")}>
                                 <textarea
                                   value={reasons[event.id] ?? ""}
                                   onChange={(e) =>
@@ -1133,7 +1143,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                   rows={3}
                                   autoFocus
                                   className={textareaClass}
-                                  placeholder="ລະບຸຈຸດທີ່ຜູ້ຈັດງານຕ້ອງແກ້ໄຂ"
+                                  placeholder={tr("ລະບຸຈຸດທີ່ຜູ້ຈັດງານຕ້ອງແກ້ໄຂ")}
                                 />
                               </Field>
                             )}
@@ -1146,13 +1156,14 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                               rel="noreferrer"
                               className={buttonClass("ghost", "sm")}
                             >
-                              <Eye className="h-4 w-4" /> ເບິ່ງຕົວຢ່າງ
+                              <Eye className="h-4 w-4" />  {tr("ເບິ່ງຕົວຢ່າງ")}
                               <ExternalLink className="h-3.5 w-3.5" />
                             </Link>
                             <div className="flex gap-2">
                               {rejectingEventId === event.id && (
                                 <Button size="sm" variant="ghost" onClick={() => setRejectingEventId(null)}>
-                                  ຍົກເລີກ
+                                  
+                                  {tr("ຍົກເລີກ")}
                                 </Button>
                               )}
                               <Button
@@ -1168,7 +1179,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                 icon={<X className="h-4 w-4" />}
                                 className={rejectingEventId === event.id ? "border-rose-200 text-rose-700 hover:bg-rose-50" : undefined}
                               >
-                                {rejectingEventId === event.id ? "ຢືນຢັນປະຕິເສດ" : "ປະຕິເສດ"}
+                                {rejectingEventId === event.id ? tr("ຢືນຢັນປະຕິເສດ") : tr("ປະຕິເສດ")}
                               </Button>
                               <Button
                                 size="sm"
@@ -1177,7 +1188,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                 onClick={() => void updateEventStatus(event, "published")}
                                 icon={<Check className="h-4 w-4" />}
                               >
-                                ອະນຸມັດ ແລະ ເຜີຍແຜ່
+                                
+                                {tr("ອະນຸມັດ ແລະ ເຜີຍແຜ່")}
                               </Button>
                             </div>
                           </div>
@@ -1193,21 +1205,21 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
               <div className="space-y-4">
                 {activeTab === "event-booking" && (
                   <StatGrid>
-                    <StatCard label="ກິດຈະກຳຈອງ" value={bookingSummary.total} icon={<CalendarDays />} />
-                    <StatCard label="ລໍຖ້າກວດ" value={bookingSummary.pending} icon={<Clock />} tone={bookingSummary.pending ? "warning" : "neutral"} />
-                    <StatCard label="ການຈອງທັງໝົດ" value={bookingSummary.tickets.toLocaleString()} icon={<Ticket />} />
-                    <StatCard label="ມູນຄ່າການຈອງ" value={money(bookingSummary.valueKip, locale)} icon={<Banknote />} tone="success" />
+                    <StatCard label={tr("ກິດຈະກຳຈອງ")} value={bookingSummary.total} icon={<CalendarDays />} />
+                    <StatCard label={tr("ລໍຖ້າກວດ")} value={bookingSummary.pending} icon={<Clock />} tone={bookingSummary.pending ? "warning" : "neutral"} />
+                    <StatCard label={tr("ການຈອງທັງໝົດ")} value={bookingSummary.tickets.toLocaleString()} icon={<Ticket />} />
+                    <StatCard label={tr("ມູນຄ່າການຈອງ")} value={money(bookingSummary.valueKip, locale)} icon={<Banknote />} tone="success" />
                   </StatGrid>
                 )}
                 {activeTab === "past" && (
                   <StatGrid>
-                    <StatCard label="ກິດຈະກຳທີ່ສຳເລັດ" value={pastSummary.total} icon={<CircleCheck />} />
-                    <StatCard label="ປີ້ທີ່ຂາຍໄດ້" value={pastSummary.tickets.toLocaleString()} icon={<Ticket />} />
-                    <StatCard label="ຍອດຂາຍລວມ" value={money(pastSummary.salesKip, locale)} hint="ກ່ອນຫັກຄ່າທຳນຽມ" icon={<TrendingUp />} />
+                    <StatCard label={tr("ກິດຈະກຳທີ່ສຳເລັດ")} value={pastSummary.total} icon={<CircleCheck />} />
+                    <StatCard label={tr("ປີ້ທີ່ຂາຍໄດ້")} value={pastSummary.tickets.toLocaleString()} icon={<Ticket />} />
+                    <StatCard label={tr("ຍອດຂາຍລວມ")} value={money(pastSummary.salesKip, locale)} hint={tr("ກ່ອນຫັກຄ່າທຳນຽມ")} icon={<TrendingUp />} />
                     <StatCard
-                      label="ຍອດໂອນໃຫ້ຜູ້ຈັດງານ"
+                      label={tr("ຍອດໂອນໃຫ້ຜູ້ຈັດງານ")}
                       value={money(pastSummary.payoutKip, locale)}
-                      hint={`ຫຼັງຫັກຄ່າທຳນຽມ ${Math.round(PLATFORM_FEE_RATE * 100)}%`}
+                      hint={tr("ຫຼັງຫັກຄ່າທຳນຽມ {0}%", Math.round(PLATFORM_FEE_RATE * 100))}
                       icon={<Banknote />}
                       tone="success"
                     />
@@ -1220,33 +1232,33 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                       <SearchInput
                         value={eventSearch}
                         onChange={setEventSearch}
-                        placeholder="ຄົ້ນຫາຊື່ກິດຈະກຳ, ຜູ້ຈັດງານ, ສະຖານທີ່"
+                        placeholder={tr("ຄົ້ນຫາຊື່ກິດຈະກຳ, ຜູ້ຈັດງານ, ສະຖານທີ່")}
                         className="sm:flex-1"
                       />
                       <div className="flex gap-2">
                         <select
-                          aria-label="ເດືອນ"
+                          aria-label={tr("ເດືອນ")}
                           value={eventMonth}
                           onChange={(event) => setEventMonth(event.target.value)}
                           className={`${selectClass} sm:w-36`}
                         >
-                          <option value="all">ທຸກເດືອນ</option>
+                          <option value="all">{tr("ທຸກເດືອນ")}</option>
                           {Array.from({ length: 12 }, (_, index) => {
                             const month = String(index + 1).padStart(2, "0");
                             return (
                               <option key={month} value={month}>
-                                {new Intl.DateTimeFormat("lo-LA", { month: "long" }).format(new Date(2000, index, 1))}
+                                {new Intl.DateTimeFormat(adminLocale(), { month: "long" }).format(new Date(2000, index, 1))}
                               </option>
                             );
                           })}
                         </select>
                         <select
-                          aria-label="ປີ"
+                          aria-label={tr("ປີ")}
                           value={eventYear}
                           onChange={(event) => setEventYear(event.target.value)}
                           className={`${selectClass} sm:w-28`}
                         >
-                          <option value="all">ທຸກປີ</option>
+                          <option value="all">{tr("ທຸກປີ")}</option>
                           {eventYearOptions.map((year) => (
                             <option key={year} value={year}>
                               {year}
@@ -1262,16 +1274,16 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                       icon={<CalendarDays />}
                       title={
                         activeTab === "event-booking"
-                          ? "ຍັງບໍ່ມີກິດຈະກຳແບບຈອງ"
+                          ? tr("ຍັງບໍ່ມີກິດຈະກຳແບບຈອງ")
                           : activeTab === "past"
-                            ? "ຍັງບໍ່ມີກິດຈະກຳທີ່ສຳເລັດ"
-                            : "ບໍ່ພົບກິດຈະກຳ"
+                            ? tr("ຍັງບໍ່ມີກິດຈະກຳທີ່ສຳເລັດ")
+                            : tr("ບໍ່ພົບກິດຈະກຳ")
                       }
                       description={
                         eventSearch || eventMonth !== "all" || eventYear !== "all"
-                          ? "ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ຕົວກັ່ນຕອງ."
+                          ? tr("ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ຕົວກັ່ນຕອງ.")
                           : activeTab === "event-booking"
-                            ? "ສ້າງກິດຈະກຳແບບຈອງ ເພື່ອກຳນົດມື້, ເວລາ ແລະ ຈຳນວນທີ່ຮັບຈອງ."
+                            ? tr("ສ້າງກິດຈະກຳແບບຈອງ ເພື່ອກຳນົດມື້, ເວລາ ແລະ ຈຳນວນທີ່ຮັບຈອງ.")
                             : undefined
                       }
                       action={activeTab === "event-booking" ? createEventLink("booking") : undefined}
@@ -1283,12 +1295,12 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                         <table className={table.table}>
                           <thead className={table.thead}>
                             <tr>
-                              <th className={table.th}>ກິດຈະກຳ</th>
-                              <th className={table.th}>ສະຖານະ</th>
-                              <th className={table.th}>ວັນທີ</th>
-                              <th className={`${table.th} text-right`}>ປີ້ທີ່ຂາຍ</th>
-                              <th className={`${table.th} text-right`}>ມູນຄ່າ</th>
-                              <th className={`${table.th} w-24`}><span className="sr-only">ຈັດການ</span></th>
+                              <th className={table.th}>{tr("ກິດຈະກຳ")}</th>
+                              <th className={table.th}>{tr("ສະຖານະ")}</th>
+                              <th className={table.th}>{tr("ວັນທີ")}</th>
+                              <th className={`${table.th} text-right`}>{tr("ປີ້ທີ່ຂາຍ")}</th>
+                              <th className={`${table.th} text-right`}>{tr("ມູນຄ່າ")}</th>
+                              <th className={`${table.th} w-24`}><span className="sr-only">{tr("ຈັດການ")}</span></th>
                             </tr>
                           </thead>
                           <tbody className={table.tbody}>
@@ -1343,16 +1355,16 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                         to={`/event/${event.id}`}
                                         target="_blank"
                                         rel="noreferrer"
-                                        aria-label="ເບິ່ງໜ້າກິດຈະກຳ"
-                                        title="ເບິ່ງໜ້າກິດຈະກຳ"
+                                        aria-label={tr("ເບິ່ງໜ້າກິດຈະກຳ")}
+                                        title={tr("ເບິ່ງໜ້າກິດຈະກຳ")}
                                         className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                                       >
                                         <Eye className="h-4 w-4" />
                                       </Link>
                                       <Link
                                         to={`/create?adminEdit=${encodeURIComponent(event.id)}`}
-                                        aria-label="ແກ້ໄຂກິດຈະກຳ"
-                                        title="ແກ້ໄຂກິດຈະກຳ"
+                                        aria-label={tr("ແກ້ໄຂກິດຈະກຳ")}
+                                        title={tr("ແກ້ໄຂກິດຈະກຳ")}
                                         className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                                       >
                                         <Pencil className="h-4 w-4" />
@@ -1386,7 +1398,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                   </Link>
                                   <Link
                                     to={`/create?adminEdit=${encodeURIComponent(event.id)}`}
-                                    aria-label="ແກ້ໄຂກິດຈະກຳ"
+                                    aria-label={tr("ແກ້ໄຂກິດຈະກຳ")}
                                     className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
                                   >
                                     <Pencil className="h-4 w-4" />
@@ -1398,7 +1410,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                 </p>
                                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                                   <StatusBadge status={event.status} />
-                                  <span className="tabular-nums">{sold} ປີ້</span>
+                                  <span className="tabular-nums">{sold}  {tr("ປີ້")}</span>
                                   <span className="tabular-nums font-medium text-slate-900">{money(ticketValue, locale)}</span>
                                 </div>
                               </div>
@@ -1411,7 +1423,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   {eventCursor && (
                     <div className="flex justify-center border-t border-slate-100 p-3">
                       <Button disabled={!!busyKey} onClick={() => void loadMoreEvents()}>
-                        ໂຫຼດເພີ່ມ
+                        
+                        {tr("ໂຫຼດເພີ່ມ")}
                       </Button>
                     </div>
                   )}
@@ -1422,10 +1435,10 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
             {activeTab === "users" && (
               <div className="space-y-4">
                 <StatGrid cols={3}>
-                  <StatCard label="ຜູ້ໃຊ້ທັງໝົດ" value={userSummary.total.toLocaleString()} icon={<Users />} />
-                  <StatCard label="ໃຊ້ງານ" value={userSummary.active.toLocaleString()} icon={<CircleCheck />} tone="success" />
+                  <StatCard label={tr("ຜູ້ໃຊ້ທັງໝົດ")} value={userSummary.total.toLocaleString()} icon={<Users />} />
+                  <StatCard label={tr("ໃຊ້ງານ")} value={userSummary.active.toLocaleString()} icon={<CircleCheck />} tone="success" />
                   <StatCard
-                    label="ຖືກລະງັບ"
+                    label={tr("ຖືກລະງັບ")}
                     value={userSummary.suspended.toLocaleString()}
                     icon={<Ban />}
                     tone={userSummary.suspended ? "danger" : "neutral"}
@@ -1445,28 +1458,28 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                         <SearchInput
                           value={userSearch}
                           onChange={setUserSearch}
-                          placeholder="ຄົ້ນຫາຊື່, email, ເບີໂທ ຫຼື ID"
+                          placeholder={tr("ຄົ້ນຫາຊື່, email, ເບີໂທ ຫຼື ID")}
                         />
                       </form>
                       <Segmented
-                        label="ບົດບາດ"
+                        label={tr("ບົດບາດ")}
                         value={userRole}
                         onChange={setUserRole}
                         options={[
-                          { value: "all", label: "ທຸກບົດບາດ" },
-                          { value: "user", label: "ຜູ້ໃຊ້" },
-                          { value: "organizer", label: "ຜູ້ຈັດງານ" },
-                          { value: "admin", label: "ຜູ້ດູແລ" },
+                          { value: "all", label: tr("ທຸກບົດບາດ") },
+                          { value: "user", label: trAs("ຜູ້ໃຊ້", "User") },
+                          { value: "organizer", label: trAs("ຜູ້ຈັດງານ", "Organizer") },
+                          { value: "admin", label: tr("ຜູ້ດູແລ") },
                         ]}
                       />
                       <Segmented
-                        label="ສະຖານະ"
+                        label={tr("ສະຖານະ")}
                         value={userStatus}
                         onChange={setUserStatus}
                         options={[
-                          { value: "all", label: "ທັງໝົດ" },
-                          { value: "active", label: "ໃຊ້ງານ" },
-                          { value: "suspended", label: "ລະງັບ" },
+                          { value: "all", label: tr("ທັງໝົດ") },
+                          { value: "active", label: tr("ໃຊ້ງານ") },
+                          { value: "suspended", label: tr("ລະງັບ") },
                         ]}
                       />
                     </Toolbar>
@@ -1482,12 +1495,12 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                     <table className={table.table}>
                       <thead className={table.thead}>
                         <tr>
-                          <th className={table.th}>ຜູ້ໃຊ້</th>
-                          <th className={table.th}>ຕິດຕໍ່</th>
-                          <th className={table.th}>ບົດບາດ</th>
-                          <th className={table.th}>ສະຖານະ</th>
-                          <th className={`${table.th} text-right`}>ຄຳສັ່ງຊື້</th>
-                          <th className={`${table.th} w-40`}><span className="sr-only">ຈັດການ</span></th>
+                          <th className={table.th}>{trAs("ຜູ້ໃຊ້", "User")}</th>
+                          <th className={table.th}>{tr("ຕິດຕໍ່")}</th>
+                          <th className={table.th}>{tr("ບົດບາດ")}</th>
+                          <th className={table.th}>{tr("ສະຖານະ")}</th>
+                          <th className={`${table.th} text-right`}>{tr("ຄຳສັ່ງຊື້")}</th>
+                          <th className={`${table.th} w-40`}><span className="sr-only">{tr("ຈັດການ")}</span></th>
                         </tr>
                       </thead>
                       <tbody className={table.tbody}>
@@ -1501,7 +1514,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                     {displayName(item.firstName, item.lastName)}
                                   </p>
                                   <p className="text-xs text-slate-500">
-                                    {item.publicId || "—"} · ເຂົ້າຮ່ວມ{" "}
+                                    {item.publicId || "—"}  {tr("· ເຂົ້າຮ່ວມ")}{" "}
                                     {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(item.createdAt))}
                                   </p>
                                 </div>
@@ -1524,14 +1537,15 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                     onClick={() => setOrganizerCandidate(item)}
                                     icon={<UserPlus className="h-3.5 w-3.5" />}
                                   >
-                                    ເປັນຜູ້ຈັດງານ
+                                    
+                                    {tr("ເປັນຜູ້ຈັດງານ")}
                                   </Button>
                                 )}
-                                <IconButton label="ແກ້ໄຂຜູ້ໃຊ້" disabled={!!busyKey} onClick={() => openUserEditor(item)}>
+                                <IconButton label={tr("ແກ້ໄຂຜູ້ໃຊ້")} disabled={!!busyKey} onClick={() => openUserEditor(item)}>
                                   <Pencil className="h-4 w-4" />
                                 </IconButton>
                                 <IconButton
-                                  label="ລົບຜູ້ໃຊ້"
+                                  label={tr("ລົບຜູ້ໃຊ້")}
                                   tone="danger"
                                   disabled={!!busyKey}
                                   onClick={() => setDeletingUser(item)}
@@ -1559,10 +1573,10 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                           </div>
                         </div>
                         <div className="flex">
-                          <IconButton label="ແກ້ໄຂຜູ້ໃຊ້" disabled={!!busyKey} onClick={() => openUserEditor(item)}>
+                          <IconButton label={tr("ແກ້ໄຂຜູ້ໃຊ້")} disabled={!!busyKey} onClick={() => openUserEditor(item)}>
                             <Pencil className="h-4 w-4" />
                           </IconButton>
-                          <IconButton label="ລົບຜູ້ໃຊ້" tone="danger" disabled={!!busyKey} onClick={() => setDeletingUser(item)}>
+                          <IconButton label={tr("ລົບຜູ້ໃຊ້")} tone="danger" disabled={!!busyKey} onClick={() => setDeletingUser(item)}>
                             <Trash2 className="h-4 w-4" />
                           </IconButton>
                         </div>
@@ -1571,7 +1585,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   </ul>
 
                   {users.length === 0 && !usersLoading && (
-                    <EmptyState icon={<Users />} title="ບໍ່ພົບຜູ້ໃຊ້" description="ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ຕົວກັ່ນຕອງ." />
+                    <EmptyState icon={<Users />} title={tr("ບໍ່ພົບຜູ້ໃຊ້")} description={tr("ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ຕົວກັ່ນຕອງ.")} />
                   )}
                   {usersLoading && users.length === 0 && (
                     <div className="space-y-2 p-4">
@@ -1581,7 +1595,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   {usersCursor && (
                     <div className="flex justify-center border-t border-slate-100 p-3">
                       <Button disabled={usersLoading} onClick={() => void loadUsers(usersCursor, true)}>
-                        {usersLoading ? "ກຳລັງໂຫຼດ…" : "ໂຫຼດເພີ່ມ"}
+                        {usersLoading ? tr("ກຳລັງໂຫຼດ…") : tr("ໂຫຼດເພີ່ມ")}
                       </Button>
                     </div>
                   )}
@@ -1603,7 +1617,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
 
             {activeTab === "settings" && (
               <Card>
-                <SiteSettingsTab lang="lo" t={{}} addActivityLog={() => void refresh(true)} />
+                <SiteSettingsTab lang={lang} t={{}} addActivityLog={() => void refresh(true)} />
               </Card>
             )}
 
@@ -1616,19 +1630,19 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
         )}
 
         <p className="flex items-center justify-center gap-1.5 pt-2 text-xs text-slate-400">
-          <ShieldCheck className="h-3.5 w-3.5" /> ທຸກການດຳເນີນການຖືກກວດສອບສິດທີ່ເຊີບເວີ ແລະ ບັນທຶກໄວ້ໃນປະຫວັດ
+          <ShieldCheck className="h-3.5 w-3.5" />  {tr("ທຸກການດຳເນີນການຖືກກວດສອບສິດທີ່ເຊີບເວີ ແລະ ບັນທຶກໄວ້ໃນປະຫວັດ")}
         </p>
       </AdminShell>
 
       {organizerCandidate && (
         <Modal
-          title="ປ່ຽນເປັນຜູ້ຈັດງານ"
-          subtitle="ຜູ້ໃຊ້ນີ້ຈະສາມາດສ້າງ ແລະ ຈັດການກິດຈະກຳໄດ້"
+          title={tr("ປ່ຽນເປັນຜູ້ຈັດງານ")}
+          subtitle={tr("ຜູ້ໃຊ້ນີ້ຈະສາມາດສ້າງ ແລະ ຈັດການກິດຈະກຳໄດ້")}
           icon={<Building2 />}
           onClose={() => setOrganizerCandidate(null)}
           footer={
             <>
-              <Button onClick={() => setOrganizerCandidate(null)}>ຍົກເລີກ</Button>
+              <Button onClick={() => setOrganizerCandidate(null)}>{tr("ຍົກເລີກ")}</Button>
               <Button
                 variant="primary"
                 disabled={busyKey === `user:${organizerCandidate.id}`}
@@ -1638,7 +1652,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                 }}
                 icon={<CircleCheck className="h-4 w-4" />}
               >
-                ຢືນຢັນ
+                
+                {tr("ຢືນຢັນ")}
               </Button>
             </>
           }
@@ -1658,14 +1673,14 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
               <span aria-hidden>→</span>
               <StatusBadge status="organizer" />
             </div>
-            <Alert tone="warning">ເມື່ອຢືນຢັນ ຜູ້ໃຊ້ຈະສາມາດສ້າງກິດຈະກຳ, ຂາຍປີ້ ແລະ ເບິ່ງຄຳສັ່ງຊື້ຂອງກິດຈະກຳຕົນເອງ.</Alert>
+            <Alert tone="warning">{tr("ເມື່ອຢືນຢັນ ຜູ້ໃຊ້ຈະສາມາດສ້າງກິດຈະກຳ, ຂາຍປີ້ ແລະ ເບິ່ງຄຳສັ່ງຊື້ຂອງກິດຈະກຳຕົນເອງ.")}</Alert>
           </div>
         </Modal>
       )}
 
       {editingUser && editDraft && (
         <Modal
-          title="ແກ້ໄຂຜູ້ໃຊ້"
+          title={tr("ແກ້ໄຂຜູ້ໃຊ້")}
           subtitle={`ID: ${editingUser.publicId || editingUser.id}`}
           icon={<Pencil />}
           size="lg"
@@ -1681,21 +1696,21 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
             }}
           >
             <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <Field label="ຊື່">
+              <Field label={tr("ຊື່")}>
                 <input
                   value={editDraft.firstName}
                   onChange={(event) => setEditDraft({ ...editDraft, firstName: event.target.value })}
                   className={inputClass}
                 />
               </Field>
-              <Field label="ນາມສະກຸນ">
+              <Field label={tr("ນາມສະກຸນ")}>
                 <input
                   value={editDraft.lastName}
                   onChange={(event) => setEditDraft({ ...editDraft, lastName: event.target.value })}
                   className={inputClass}
                 />
               </Field>
-              <Field label="Email" className="sm:col-span-2" hint="Email ໃນໂປຣໄຟລ໌. ການເຂົ້າລະບົບບໍ່ປ່ຽນ.">
+              <Field label="Email" className="sm:col-span-2" hint={tr("Email ໃນໂປຣໄຟລ໌. ການເຂົ້າລະບົບບໍ່ປ່ຽນ.")}>
                 <input
                   required
                   type="email"
@@ -1704,7 +1719,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   className={inputClass}
                 />
               </Field>
-              <Field label="ເບີໂທ" className="sm:col-span-2">
+              <Field label={tr("ເບີໂທ")} className="sm:col-span-2">
                 <input
                   value={editDraft.phone}
                   onChange={(event) => setEditDraft({ ...editDraft, phone: event.target.value })}
@@ -1712,18 +1727,18 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   className={inputClass}
                 />
               </Field>
-              <Field label="ບົດບາດ">
+              <Field label={tr("ບົດບາດ")}>
                 <select
                   value={editDraft.role}
                   onChange={(event) => setEditDraft({ ...editDraft, role: event.target.value as AdminUser["role"] })}
                   className={selectClass}
                 >
-                  <option value="user">ຜູ້ໃຊ້</option>
-                  <option value="organizer">ຜູ້ຈັດງານ</option>
-                  <option value="admin">ຜູ້ດູແລລະບົບ</option>
+                  <option value="user">{trAs("ຜູ້ໃຊ້", "User")}</option>
+                  <option value="organizer">{trAs("ຜູ້ຈັດງານ", "Organizer")}</option>
+                  <option value="admin">{tr("ຜູ້ດູແລລະບົບ")}</option>
                 </select>
               </Field>
-              <Field label="ສະຖານະ">
+              <Field label={tr("ສະຖານະ")}>
                 <select
                   value={editDraft.status}
                   onChange={(event) =>
@@ -1731,8 +1746,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   }
                   className={selectClass}
                 >
-                  <option value="active">ໃຊ້ງານ</option>
-                  <option value="suspended">ລະງັບ</option>
+                  <option value="active">{tr("ໃຊ້ງານ")}</option>
+                  <option value="suspended">{tr("ລະງັບ")}</option>
                 </select>
               </Field>
             </div>
@@ -1743,14 +1758,16 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                   setEditDraft(null);
                 }}
               >
-                ຍົກເລີກ
+                
+                {tr("ຍົກເລີກ")}
               </Button>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={busyKey === `user:${editingUser.id}` || !editDraft.email.trim()}
               >
-                ບັນທຶກ
+                
+                {tr("ບັນທຶກ")}
               </Button>
             </div>
           </form>
@@ -1759,21 +1776,22 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
 
       {deletingUser && (
         <Modal
-          title="ລົບຜູ້ໃຊ້"
-          subtitle="ບັນຊີຈະເຂົ້າລະບົບບໍ່ໄດ້ທັນທີ"
+          title={tr("ລົບຜູ້ໃຊ້")}
+          subtitle={tr("ບັນຊີຈະເຂົ້າລະບົບບໍ່ໄດ້ທັນທີ")}
           icon={<Trash2 />}
           tone="danger"
           onClose={() => setDeletingUser(null)}
           footer={
             <>
-              <Button onClick={() => setDeletingUser(null)}>ຍົກເລີກ</Button>
+              <Button onClick={() => setDeletingUser(null)}>{tr("ຍົກເລີກ")}</Button>
               <Button
                 variant="danger"
                 disabled={busyKey === `user:${deletingUser.id}`}
                 onClick={() => void deleteUserAccount(deletingUser)}
                 icon={<Trash2 className="h-4 w-4" />}
               >
-                ລົບຜູ້ໃຊ້
+                
+                {tr("ລົບຜູ້ໃຊ້")}
               </Button>
             </>
           }
@@ -1789,7 +1807,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
               </div>
             </div>
             <p className="text-sm text-slate-600">
-              ບັນຊີຈະຖືກນຳອອກຈາກລາຍການ ແລະ ເຂົ້າລະບົບບໍ່ໄດ້. ປະຫວັດຄຳສັ່ງຊື້ ແລະ ກິດຈະກຳຈະຍັງເກັບໄວ້ເພື່ອບັນຊີ.
+              
+              {tr("ບັນຊີຈະຖືກນຳອອກຈາກລາຍການ ແລະ ເຂົ້າລະບົບບໍ່ໄດ້. ປະຫວັດຄຳສັ່ງຊື້ ແລະ ກິດຈະກຳຈະຍັງເກັບໄວ້ເພື່ອບັນຊີ.")}
             </p>
           </div>
         </Modal>
@@ -1805,7 +1824,7 @@ function OrganizerManagement({
   token: string;
   onChanged: () => void;
 }) {
-  const locale = "lo-LA";
+  const locale = adminLocale();
   const authOptions = useMemo(
     () => ({ token, throwOnError: true as const }),
     [token],
@@ -1936,7 +1955,7 @@ function OrganizerManagement({
           },
           authOptions,
         ),
-      "ບັນທຶກຂໍ້ມູນຜູ້ຈັດງານສຳເລັດ",
+      tr("ບັນທຶກຂໍ້ມູນຜູ້ຈັດງານສຳເລັດ"),
     );
     if (saved) setEditing(null);
   }
@@ -1945,7 +1964,7 @@ function OrganizerManagement({
     const saved = await runOrganizerAction(
       `demote:${item.id}`,
       () => api.patch(`/admin/users/${item.user.id}`, { role: "user" }, authOptions),
-      "ປ່ຽນຜູ້ຈັດງານເປັນ User ສຳເລັດ",
+      tr("ປ່ຽນຜູ້ຈັດງານເປັນ User ສຳເລັດ"),
     );
     if (saved) setDemoting(null);
   }
@@ -1954,7 +1973,7 @@ function OrganizerManagement({
     const saved = await runOrganizerAction(
       `delete:${item.id}`,
       () => api.delete(`/admin/users/${item.user.id}`, authOptions),
-      "ລົບບັນຊີຜູ້ຈັດງານສຳເລັດ",
+      tr("ລົບບັນຊີຜູ້ຈັດງານສຳເລັດ"),
     );
     if (saved) setDeleting(null);
   }
@@ -2008,10 +2027,10 @@ function OrganizerManagement({
       {error && <Alert tone="error" onDismiss={() => setError("")}>{error}</Alert>}
 
       <StatGrid>
-        <StatCard label="ຜູ້ຈັດງານທັງໝົດ" value={summary.total.toLocaleString()} icon={<Building2 />} />
-        <StatCard label="ໃຊ້ງານ" value={summary.active.toLocaleString()} icon={<CircleCheck />} tone="success" />
-        <StatCard label="ຖືກລະງັບ" value={summary.suspended.toLocaleString()} icon={<Ban />} tone={summary.suspended ? "danger" : "neutral"} />
-        <StatCard label="ກິດຈະກຳທີ່ສ້າງ" value={summary.events.toLocaleString()} icon={<CalendarDays />} />
+        <StatCard label={tr("ຜູ້ຈັດງານທັງໝົດ")} value={summary.total.toLocaleString()} icon={<Building2 />} />
+        <StatCard label={tr("ໃຊ້ງານ")} value={summary.active.toLocaleString()} icon={<CircleCheck />} tone="success" />
+        <StatCard label={tr("ຖືກລະງັບ")} value={summary.suspended.toLocaleString()} icon={<Ban />} tone={summary.suspended ? "danger" : "neutral"} />
+        <StatCard label={tr("ກິດຈະກຳທີ່ສ້າງ")} value={summary.events.toLocaleString()} icon={<CalendarDays />} />
       </StatGrid>
 
       <Card padded={false}>
@@ -2020,17 +2039,17 @@ function OrganizerManagement({
             <SearchInput
               value={search}
               onChange={setSearch}
-              placeholder="ຄົ້ນຫາຊື່, email, ເບີໂທ ຫຼື ເລກບັນຊີ"
+              placeholder={tr("ຄົ້ນຫາຊື່, email, ເບີໂທ ຫຼື ເລກບັນຊີ")}
               className="sm:flex-1"
             />
             <Segmented
-              label="ສະຖານະ"
+              label={tr("ສະຖານະ")}
               value={status}
               onChange={setStatus}
               options={[
-                { value: "all", label: "ທັງໝົດ" },
-                { value: "active", label: "ໃຊ້ງານ" },
-                { value: "suspended", label: "ລະງັບ" },
+                { value: "all", label: tr("ທັງໝົດ") },
+                { value: "active", label: tr("ໃຊ້ງານ") },
+                { value: "suspended", label: tr("ລະງັບ") },
               ]}
             />
             <div className="flex gap-2">
@@ -2039,14 +2058,16 @@ function OrganizerManagement({
                 disabled={loading}
                 icon={<RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />}
               >
-                ໂຫຼດໃໝ່
+                
+                {tr("ໂຫຼດໃໝ່")}
               </Button>
               <Button
                 onClick={() => void exportOrganizers()}
                 disabled={busy === "export"}
                 icon={<Download className="h-4 w-4" />}
               >
-                ສົ່ງອອກ CSV
+                
+                {tr("ສົ່ງອອກ CSV")}
               </Button>
             </div>
           </Toolbar>
@@ -2056,12 +2077,12 @@ function OrganizerManagement({
           <table className={table.table}>
             <thead className={table.thead}>
               <tr>
-                <th className={table.th}>ຜູ້ຈັດງານ</th>
-                <th className={table.th}>ຕິດຕໍ່</th>
-                <th className={table.th}>ບັນຊີທະນາຄານ</th>
-                <th className={`${table.th} text-right`}>ກິດຈະກຳ</th>
-                <th className={table.th}>ສະຖານະ</th>
-                <th className={`${table.th} w-36`}><span className="sr-only">ຈັດການ</span></th>
+                <th className={table.th}>{trAs("ຜູ້ຈັດງານ", "Organizer")}</th>
+                <th className={table.th}>{tr("ຕິດຕໍ່")}</th>
+                <th className={table.th}>{tr("ບັນຊີທະນາຄານ")}</th>
+                <th className={`${table.th} text-right`}>{tr("ກິດຈະກຳ")}</th>
+                <th className={table.th}>{tr("ສະຖານະ")}</th>
+                <th className={`${table.th} w-36`}><span className="sr-only">{tr("ຈັດການ")}</span></th>
               </tr>
             </thead>
             <tbody className={table.tbody}>
@@ -2073,7 +2094,8 @@ function OrganizerManagement({
                       <div className="min-w-0">
                         <p className="truncate font-medium text-slate-900">{item.name}</p>
                         <p className="text-xs text-slate-500">
-                          ເຂົ້າຮ່ວມ {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(item.createdAt))}
+                          
+                          {tr("ເຂົ້າຮ່ວມ")} {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(item.createdAt))}
                         </p>
                       </div>
                     </div>
@@ -2089,7 +2111,7 @@ function OrganizerManagement({
                         <p className="font-mono text-xs text-slate-500">{item.accountNumber || "—"}</p>
                       </>
                     ) : (
-                      <Badge tone="warning">ຍັງບໍ່ຕັ້ງຄ່າ</Badge>
+                      <Badge tone="warning">{tr("ຍັງບໍ່ຕັ້ງຄ່າ")}</Badge>
                     )}
                   </td>
                   <td className={`${table.td} text-right`}>
@@ -2106,10 +2128,10 @@ function OrganizerManagement({
                   </td>
                   <td className={table.td}>
                     <div className="flex justify-end gap-1">
-                      <IconButton label="ເບິ່ງກິດຈະກຳ" onClick={() => void openDetails(item)}><Eye className="h-4 w-4" /></IconButton>
-                      <IconButton label="ແກ້ໄຂ" onClick={() => openEditor(item)}><Pencil className="h-4 w-4" /></IconButton>
-                      <IconButton label="ປ່ຽນເປັນຜູ້ໃຊ້ທົ່ວໄປ" onClick={() => setDemoting(item)}><UserMinus className="h-4 w-4" /></IconButton>
-                      <IconButton label="ລົບ" tone="danger" onClick={() => setDeleting(item)}><Trash2 className="h-4 w-4" /></IconButton>
+                      <IconButton label={tr("ເບິ່ງກິດຈະກຳ")} onClick={() => void openDetails(item)}><Eye className="h-4 w-4" /></IconButton>
+                      <IconButton label={tr("ແກ້ໄຂ")} onClick={() => openEditor(item)}><Pencil className="h-4 w-4" /></IconButton>
+                      <IconButton label={tr("ປ່ຽນເປັນຜູ້ໃຊ້ທົ່ວໄປ")} onClick={() => setDemoting(item)}><UserMinus className="h-4 w-4" /></IconButton>
+                      <IconButton label={tr("ລົບ")} tone="danger" onClick={() => setDeleting(item)}><Trash2 className="h-4 w-4" /></IconButton>
                     </div>
                   </td>
                 </tr>
@@ -2126,18 +2148,18 @@ function OrganizerManagement({
                 <p className="truncate text-xs text-slate-500">{item.contactEmail || item.user.email}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
                   <StatusBadge status={item.user.isSuspended ? "suspended" : "active"} />
-                  <span>{item._count.events} ກິດຈະກຳ</span>
+                  <span>{item._count.events}  {tr("ກິດຈະກຳ")}</span>
                 </div>
               </div>
               <div className="flex">
-                <IconButton label="ເບິ່ງກິດຈະກຳ" onClick={() => void openDetails(item)}><Eye className="h-4 w-4" /></IconButton>
-                <IconButton label="ແກ້ໄຂ" onClick={() => openEditor(item)}><Pencil className="h-4 w-4" /></IconButton>
+                <IconButton label={tr("ເບິ່ງກິດຈະກຳ")} onClick={() => void openDetails(item)}><Eye className="h-4 w-4" /></IconButton>
+                <IconButton label={tr("ແກ້ໄຂ")} onClick={() => openEditor(item)}><Pencil className="h-4 w-4" /></IconButton>
               </div>
             </li>
           ))}
         </ul>
         {!loading && organizers.length === 0 && (
-          <EmptyState icon={<Building2 />} title="ບໍ່ພົບຜູ້ຈັດງານ" description="ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ຕົວກັ່ນຕອງ." />
+          <EmptyState icon={<Building2 />} title={tr("ບໍ່ພົບຜູ້ຈັດງານ")} description={tr("ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ຕົວກັ່ນຕອງ.")} />
         )}
         {loading && organizers.length === 0 && (
           <div className="space-y-2 p-4">
@@ -2158,12 +2180,12 @@ function OrganizerManagement({
           }}
         >
           <div className="p-5">
-            <p className="mb-3 text-xs font-medium text-slate-500">ກິດຈະກຳຂອງຜູ້ຈັດງານນີ້</p>
+            <p className="mb-3 text-xs font-medium text-slate-500">{tr("ກິດຈະກຳຂອງຜູ້ຈັດງານນີ້")}</p>
             {busy === `detail:${viewing.id}` && (
               <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
             )}
             {detail && detail.events.length === 0 && (
-              <EmptyState icon={<CalendarDays />} title="ຍັງບໍ່ມີກິດຈະກຳ" className="py-6" />
+              <EmptyState icon={<CalendarDays />} title={tr("ຍັງບໍ່ມີກິດຈະກຳ")} className="py-6" />
             )}
             {detail && detail.events.length > 0 && (
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
@@ -2179,7 +2201,7 @@ function OrganizerManagement({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-900">{event.title}</p>
                       <p className="truncate text-xs text-slate-500">
-                        {event.category || event.eventType || "ກິດຈະກຳ"}
+                        {event.category || event.eventType || tr("ກິດຈະກຳ")}
                         {event.startDate ? ` · ${formatEventDateDDMMYYYY(event.startDate)}` : ""}
                         {event.venueName ? ` · ${event.venueName}` : ""}
                       </p>
@@ -2195,7 +2217,7 @@ function OrganizerManagement({
 
       {editing && (
         <Modal
-          title="ແກ້ໄຂຜູ້ຈັດງານ"
+          title={tr("ແກ້ໄຂຜູ້ຈັດງານ")}
           subtitle={`ID: ${editing.user.publicId || editing.user.id}`}
           icon={<Pencil />}
           size="lg"
@@ -2208,37 +2230,38 @@ function OrganizerManagement({
             }}
           >
             <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <OrganizerField label="ຊື່ຜູ້ຈັດງານ" value={draft.name} onChange={(value) => setDraft({ ...draft, name: value })} className="sm:col-span-2" required />
-              <OrganizerField label="Email ຕິດຕໍ່" type="email" value={draft.contactEmail} onChange={(value) => setDraft({ ...draft, contactEmail: value })} required />
-              <OrganizerField label="ເບີໂທ" value={draft.contactPhone} onChange={(value) => setDraft({ ...draft, contactPhone: value })} />
-              <Field label="ສະຖານະ" className="sm:col-span-2">
+              <OrganizerField label={tr("ຊື່ຜູ້ຈັດງານ")} value={draft.name} onChange={(value) => setDraft({ ...draft, name: value })} className="sm:col-span-2" required />
+              <OrganizerField label={tr("Email ຕິດຕໍ່")} type="email" value={draft.contactEmail} onChange={(value) => setDraft({ ...draft, contactEmail: value })} required />
+              <OrganizerField label={tr("ເບີໂທ")} value={draft.contactPhone} onChange={(value) => setDraft({ ...draft, contactPhone: value })} />
+              <Field label={tr("ສະຖານະ")} className="sm:col-span-2">
                 <select
                   value={draft.status}
                   onChange={(event) => setDraft({ ...draft, status: event.target.value as "active" | "suspended" })}
                   className={selectClass}
                 >
-                  <option value="active">ໃຊ້ງານ</option>
-                  <option value="suspended">ລະງັບ (ກິດຈະກຳຈະຖືກເຊື່ອງ)</option>
+                  <option value="active">{tr("ໃຊ້ງານ")}</option>
+                  <option value="suspended">{tr("ລະງັບ (ກິດຈະກຳຈະຖືກເຊື່ອງ)")}</option>
                 </select>
               </Field>
               <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 sm:col-span-2">
-                <legend className="px-1 text-sm font-medium text-slate-700">ບັນຊີຮັບເງິນ</legend>
-                <OrganizerField label="ຊື່ບັນຊີ / ບໍລິສັດ" value={draft.accountHolder} onChange={(value) => setDraft({ ...draft, accountHolder: value })} />
+                <legend className="px-1 text-sm font-medium text-slate-700">{tr("ບັນຊີຮັບເງິນ")}</legend>
+                <OrganizerField label={tr("ຊື່ບັນຊີ / ບໍລິສັດ")} value={draft.accountHolder} onChange={(value) => setDraft({ ...draft, accountHolder: value })} />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <OrganizerField label="ທະນາຄານ" value={draft.bankName} onChange={(value) => setDraft({ ...draft, bankName: value })} />
-                  <OrganizerField label="ເລກບັນຊີ" value={draft.accountNumber} onChange={(value) => setDraft({ ...draft, accountNumber: value })} />
+                  <OrganizerField label={tr("ທະນາຄານ")} value={draft.bankName} onChange={(value) => setDraft({ ...draft, bankName: value })} />
+                  <OrganizerField label={tr("ເລກບັນຊີ")} value={draft.accountNumber} onChange={(value) => setDraft({ ...draft, accountNumber: value })} />
                 </div>
-                <p className="text-xs text-slate-500">ການປ່ຽນບັນຊີຖືກບັນທຶກໄວ້ໃນປະຫວັດການເຮັດວຽກ ພ້ອມຄ່າເກົ່າ ແລະ ໃໝ່.</p>
+                <p className="text-xs text-slate-500">{tr("ການປ່ຽນບັນຊີຖືກບັນທຶກໄວ້ໃນປະຫວັດການເຮັດວຽກ ພ້ອມຄ່າເກົ່າ ແລະ ໃໝ່.")}</p>
               </fieldset>
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:flex-row sm:justify-end">
-              <Button onClick={() => setEditing(null)}>ຍົກເລີກ</Button>
+              <Button onClick={() => setEditing(null)}>{tr("ຍົກເລີກ")}</Button>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={busy === `edit:${editing.id}` || !draft.name.trim() || !draft.contactEmail.trim()}
               >
-                ບັນທຶກ
+                
+                {tr("ບັນທຶກ")}
               </Button>
             </div>
           </form>
@@ -2247,15 +2270,16 @@ function OrganizerManagement({
 
       {demoting && (
         <Modal
-          title="ປ່ຽນເປັນຜູ້ໃຊ້ທົ່ວໄປ"
-          subtitle="ປິດສິດສ້າງ ແລະ ຈັດການກິດຈະກຳ"
+          title={tr("ປ່ຽນເປັນຜູ້ໃຊ້ທົ່ວໄປ")}
+          subtitle={tr("ປິດສິດສ້າງ ແລະ ຈັດການກິດຈະກຳ")}
           icon={<UserMinus />}
           onClose={() => setDemoting(null)}
           footer={
             <>
-              <Button onClick={() => setDemoting(null)}>ຍົກເລີກ</Button>
+              <Button onClick={() => setDemoting(null)}>{tr("ຍົກເລີກ")}</Button>
               <Button variant="dark" disabled={busy === `demote:${demoting.id}`} onClick={() => void demoteOrganizer(demoting)}>
-                ຢືນຢັນ
+                
+                {tr("ຢືນຢັນ")}
               </Button>
             </>
           }
@@ -2270,28 +2294,29 @@ function OrganizerManagement({
               <span aria-hidden>→</span>
               <StatusBadge status="user" />
             </div>
-            <Alert tone="warning">ກິດຈະກຳ ແລະ ປະຫວັດເກົ່າຈະຍັງເກັບໄວ້.</Alert>
+            <Alert tone="warning">{tr("ກິດຈະກຳ ແລະ ປະຫວັດເກົ່າຈະຍັງເກັບໄວ້.")}</Alert>
           </div>
         </Modal>
       )}
 
       {deleting && (
         <Modal
-          title="ລົບຜູ້ຈັດງານ"
-          subtitle="ບັນຊີຈະເຂົ້າລະບົບບໍ່ໄດ້ທັນທີ"
+          title={tr("ລົບຜູ້ຈັດງານ")}
+          subtitle={tr("ບັນຊີຈະເຂົ້າລະບົບບໍ່ໄດ້ທັນທີ")}
           icon={<Trash2 />}
           tone="danger"
           onClose={() => setDeleting(null)}
           footer={
             <>
-              <Button onClick={() => setDeleting(null)}>ຍົກເລີກ</Button>
+              <Button onClick={() => setDeleting(null)}>{tr("ຍົກເລີກ")}</Button>
               <Button
                 variant="danger"
                 disabled={busy === `delete:${deleting.id}`}
                 onClick={() => void deleteOrganizer(deleting)}
                 icon={<Trash2 className="h-4 w-4" />}
               >
-                ລົບຜູ້ຈັດງານ
+                
+                {tr("ລົບຜູ້ຈັດງານ")}
               </Button>
             </>
           }
@@ -2300,7 +2325,8 @@ function OrganizerManagement({
             <p className="font-medium text-slate-900">{deleting.name}</p>
             <p className="text-sm text-slate-500">{deleting.contactEmail || deleting.user.email}</p>
             <p className="pt-2 text-sm text-slate-600">
-              ບັນຊີຈະຖືກນຳອອກຈາກລາຍການ ແລະ ກິດຈະກຳຈະຖືກເຊື່ອງ. ປະຫວັດຈະຍັງເກັບໄວ້.
+              
+              {tr("ບັນຊີຈະຖືກນຳອອກຈາກລາຍການ ແລະ ກິດຈະກຳຈະຖືກເຊື່ອງ. ປະຫວັດຈະຍັງເກັບໄວ້.")}
             </p>
           </div>
         </Modal>

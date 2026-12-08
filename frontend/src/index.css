@@ -40,6 +40,33 @@ body {
   src: url('/fonts/Boon-Bold.woff2') format('woff2');
 }
 
+/* Phetsarath (official Lao font, OFL), self-hosted for the PskAdmin dashboard only.
+   Its own family name keeps the public site's font stack unchanged. */
+@font-face {
+  font-family: 'PskPhetsarath';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Phetsarath-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'PskPhetsarath';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Phetsarath-Bold.woff2') format('woff2');
+}
+
+.font-admin,
+.font-admin * {
+  font-family: 'PskPhetsarath', 'Phetsarath', 'Phetsarath OT', 'BoonHome', 'Noto Sans Lao', ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-admin .font-mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
 @theme {
   --font-sans: "Phetsarath", "Phetsarath OT", "Roboto", "BoonHome", "Noto Sans Lao", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Phetsarath", "Phetsarath OT", "Roboto", "BoonHome", "Space Grotesk", sans-serif;

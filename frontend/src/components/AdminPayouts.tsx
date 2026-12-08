@@ -15,6 +15,7 @@ import {
   Toolbar,
 } from "./admin/AdminUI";
 import { api } from "../lib/api";
+import { tr } from "../lib/adminI18n";
 
 type Payout = {
   eventId: string;
@@ -100,7 +101,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
   async function saveFee(payout: Payout) {
     const feePercent = Number(feeDraft);
     if (!Number.isInteger(feePercent) || feePercent < 0 || feePercent > 100) {
-      setError("ຄ່າທຳນຽມຕ້ອງເປັນຕົວເລກເຕັມ 0–100");
+      setError(tr("ຄ່າທຳນຽມຕ້ອງເປັນຕົວເລກເຕັມ 0–100"));
       return;
     }
     setBusyKey(`fee:${payout.eventId}`);
@@ -108,7 +109,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     try {
       await api.patch(`/admin/payouts/${payout.eventId}`, { feePercent }, options);
       setEditingId(null);
-      setMessage("ບັນທຶກຄ່າທຳນຽມແລ້ວ");
+      setMessage(tr("ບັນທຶກຄ່າທຳນຽມແລ້ວ"));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update the fee");
@@ -119,11 +120,11 @@ export default function AdminPayouts({ token }: { token: string | null }) {
 
   async function uploadBill(eventId: string, file: File) {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setError("ຮອງຮັບສະເພາະຮູບ PNG, JPEG ຫຼື WebP");
+      setError(tr("ຮອງຮັບສະເພາະຮູບ PNG, JPEG ຫຼື WebP"));
       return;
     }
     if (file.size > MAX_BILL_BYTES) {
-      setError("ຮູບຕ້ອງບໍ່ເກີນ 5 MB");
+      setError(tr("ຮູບຕ້ອງບໍ່ເກີນ 5 MB"));
       return;
     }
     setBusyKey(`bill:${eventId}`);
@@ -131,7 +132,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     try {
       const dataUrl = await readAsDataUrl(file);
       await api.post(`/admin/payouts/${eventId}/bill`, { dataUrl }, options);
-      setMessage("ອັບໂຫຼດບິນແລ້ວ — ສະຖານະເປັນ ຈ່າຍແລ້ວ");
+      setMessage(tr("ອັບໂຫຼດບິນແລ້ວ — ສະຖານະເປັນ ຈ່າຍແລ້ວ"));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bill upload failed");
@@ -206,30 +207,31 @@ export default function AdminPayouts({ token }: { token: string | null }) {
       {message && !error && <Alert tone="success" onDismiss={() => setMessage("")}>{message}</Alert>}
 
       <StatGrid cols={3}>
-        <StatCard label="ລໍຖ້າໂອນ" value={kip(pendingTotal)} hint={`${pendingCount} ກິດຈະກຳ`} icon={<Clock />} tone={pendingCount ? "warning" : "neutral"} />
-        <StatCard label="ໂອນແລ້ວ" value={kip(paidTotal)} icon={<CircleCheck />} tone="success" />
-        <StatCard label="ຄ່າທຳນຽມລະບົບ" value={kip(totalProfitKip)} hint="ຕາມຕົວກັ່ນຕອງທີ່ເລືອກ" icon={<DollarSign />} />
+        <StatCard label={tr("ລໍຖ້າໂອນ")} value={kip(pendingTotal)} hint={tr("{0} ກິດຈະກຳ", pendingCount)} icon={<Clock />} tone={pendingCount ? "warning" : "neutral"} />
+        <StatCard label={tr("ໂອນແລ້ວ")} value={kip(paidTotal)} icon={<CircleCheck />} tone="success" />
+        <StatCard label={tr("ຄ່າທຳນຽມລະບົບ")} value={kip(totalProfitKip)} hint={tr("ຕາມຕົວກັ່ນຕອງທີ່ເລືອກ")} icon={<DollarSign />} />
       </StatGrid>
 
       <Card padded={false}>
         <div className="border-b border-slate-100 p-3 sm:p-4">
           <Toolbar>
-            <SearchInput value={search} onChange={setSearch} placeholder="ຄົ້ນຫາກິດຈະກຳ ຫຼື ຜູ້ຈັດງານ" className="sm:flex-1" />
+            <SearchInput value={search} onChange={setSearch} placeholder={tr("ຄົ້ນຫາກິດຈະກຳ ຫຼື ຜູ້ຈັດງານ")} className="sm:flex-1" />
             <Segmented
-              label="ສະຖານະການໂອນ"
+              label={tr("ສະຖານະການໂອນ")}
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
               options={[
-                { value: "all", label: "ທັງໝົດ", count: payouts.length },
-                { value: "pending", label: "ລໍຖ້າໂອນ", count: pendingCount },
-                { value: "paid", label: "ໂອນແລ້ວ", count: payouts.length - pendingCount },
+                { value: "all", label: tr("ທັງໝົດ"), count: payouts.length },
+                { value: "pending", label: tr("ລໍຖ້າໂອນ"), count: pendingCount },
+                { value: "paid", label: tr("ໂອນແລ້ວ"), count: payouts.length - pendingCount },
               ]}
             />
             <div className="flex gap-2">
               <Button onClick={() => void load()} disabled={loading} icon={<RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />}>
-                ໂຫຼດໃໝ່
+                
+                {tr("ໂຫຼດໃໝ່")}
               </Button>
-              <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>ສົ່ງອອກ CSV</Button>
+              <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>{tr("ສົ່ງອອກ CSV")}</Button>
             </div>
           </Toolbar>
         </div>
@@ -237,7 +239,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
         {loading && payouts.length === 0 ? (
           <div className="space-y-3 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>
         ) : visible.length === 0 ? (
-          <EmptyState icon={<Banknote />} title="ບໍ່ມີລາຍການເບີກຈ່າຍ" description="ກິດຈະກຳທີ່ມີຍອດຂາຍຈະປາກົດຢູ່ບ່ອນນີ້." />
+          <EmptyState icon={<Banknote />} title={tr("ບໍ່ມີລາຍການເບີກຈ່າຍ")} description={tr("ກິດຈະກຳທີ່ມີຍອດຂາຍຈະປາກົດຢູ່ບ່ອນນີ້.")} />
         ) : (
           <ul className="divide-y divide-slate-100">
             {visible.map((payout) => {
@@ -253,16 +255,17 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                     </div>
                     <p className="mt-0.5 text-sm text-slate-500">
                       {payout.organizer.name}
-                      {paid && payout.paidAt ? ` · ໂອນເມື່ອ ${new Date(payout.paidAt).toLocaleDateString("en-GB")}` : ""}
+                      {paid && payout.paidAt ? tr(" · ໂອນເມື່ອ {0}", new Date(payout.paidAt).toLocaleDateString("en-GB")) : ""}
                     </p>
                     <dl className="mt-3 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 text-sm sm:grid-cols-3">
                       <div className="bg-white p-3">
-                        <dt className="text-xs text-slate-500">ຍອດຂາຍສຸດທິ</dt>
+                        <dt className="text-xs text-slate-500">{tr("ຍອດຂາຍສຸດທິ")}</dt>
                         <dd className="mt-0.5 font-medium tabular-nums text-slate-900">{kip(payout.grossKip)}</dd>
                       </div>
                       <div className="bg-white p-3">
                         <dt className="flex items-center gap-1 text-xs text-slate-500">
-                          ຄ່າທຳນຽມ
+                          
+                          {tr("ຄ່າທຳນຽມ")}
                           {!paid && !editing && (
                             <button
                               type="button"
@@ -272,14 +275,15 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                               }}
                               className="font-medium text-orange-600 hover:underline"
                             >
-                              ແກ້ໄຂ
+                              
+                              {tr("ແກ້ໄຂ")}
                             </button>
                           )}
                         </dt>
                         {editing ? (
                           <dd className="mt-1 flex flex-wrap items-center gap-1.5">
                             <input
-                              aria-label="ຄ່າທຳນຽມ (%)"
+                              aria-label={tr("ຄ່າທຳນຽມ (%)")}
                               type="number"
                               min={0}
                               max={100}
@@ -289,8 +293,8 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                               className={`${inputClass} h-8 w-16 px-2`}
                             />
                             <span className="text-xs text-slate-500">%</span>
-                            <Button size="sm" variant="primary" onClick={() => void saveFee(payout)} disabled={busyKey === `fee:${payout.eventId}`}>ບັນທຶກ</Button>
-                            <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>ຍົກເລີກ</Button>
+                            <Button size="sm" variant="primary" onClick={() => void saveFee(payout)} disabled={busyKey === `fee:${payout.eventId}`}>{tr("ບັນທຶກ")}</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>{tr("ຍົກເລີກ")}</Button>
                           </dd>
                         ) : (
                           <dd className="mt-0.5 font-medium tabular-nums text-slate-900">
@@ -299,7 +303,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                         )}
                       </div>
                       <div className="bg-white p-3">
-                        <dt className="text-xs text-slate-500">ຍອດໂອນ</dt>
+                        <dt className="text-xs text-slate-500">{tr("ຍອດໂອນ")}</dt>
                         <dd className="mt-0.5 font-semibold tabular-nums text-emerald-700">{kip(payout.payoutKip)}</dd>
                       </div>
                     </dl>
@@ -307,10 +311,10 @@ export default function AdminPayouts({ token }: { token: string | null }) {
 
                   <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                     <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                      <CreditCard className="h-3.5 w-3.5" /> ບັນຊີຮັບເງິນ
+                      <CreditCard className="h-3.5 w-3.5" />  {tr("ບັນຊີຮັບເງິນ")}
                     </p>
                     {missingBank ? (
-                      <Alert tone="warning">ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ</Alert>
+                      <Alert tone="warning">{tr("ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ")}</Alert>
                     ) : (
                       <div className="text-sm">
                         <p className="font-medium text-slate-900">{payout.organizer.accountHolder || "—"}</p>
@@ -331,14 +335,15 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                         icon={<UploadCloud className="h-3.5 w-3.5" />}
                       >
                         {busyKey === `bill:${payout.eventId}`
-                          ? "ກຳລັງອັບໂຫຼດ…"
+                          ? tr("ກຳລັງອັບໂຫຼດ…")
                           : paid
-                            ? "ປ່ຽນບິນ"
-                            : "ອັບໂຫຼດບິນ ແລະ ໝາຍວ່າໂອນແລ້ວ"}
+                            ? tr("ປ່ຽນບິນ")
+                            : tr("ອັບໂຫຼດບິນ ແລະ ໝາຍວ່າໂອນແລ້ວ")}
                       </Button>
                       {payout.hasBill && (
                         <Button size="sm" variant="ghost" onClick={() => void viewBill(payout.eventId)} disabled={busyKey === `view:${payout.eventId}`} icon={<Eye className="h-3.5 w-3.5" />}>
-                          ເບິ່ງບິນ
+                          
+                          {tr("ເບິ່ງບິນ")}
                         </Button>
                       )}
                     </div>

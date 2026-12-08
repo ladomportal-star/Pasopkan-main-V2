@@ -6,6 +6,7 @@
  */
 import React, { useEffect } from "react";
 import { Search, X, AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { adminLanguage, tr } from "../../lib/adminI18n";
 
 export const cx = (...classes: Array<string | false | null | undefined>) =>
   classes.filter(Boolean).join(" ");
@@ -281,8 +282,15 @@ const STATUS: Record<string, { label: string; tone: Tone | "dark" }> = {
   admin: { label: "ຜູ້ດູແລລະບົບ", tone: "dark" },
 };
 
+/** Role badges are singular in English; the same Lao words are plural menu labels. */
+const ROLE_EN: Record<string, string> = { user: "User", organizer: "Organizer", admin: "Administrator" };
+
+function labelFor(status: string, lao: string) {
+  return adminLanguage() === "en" && ROLE_EN[status] ? ROLE_EN[status] : tr(lao);
+}
+
 export function statusLabel(status: string) {
-  return STATUS[status]?.label ?? status.replaceAll("_", " ");
+  return STATUS[status] ? labelFor(status, STATUS[status].label) : status.replaceAll("_", " ");
 }
 
 export function StatusBadge({ status, dot = true }: { status: string; dot?: boolean }) {
@@ -290,7 +298,7 @@ export function StatusBadge({ status, dot = true }: { status: string; dot?: bool
   const isRole = status === "user" || status === "organizer" || status === "admin";
   return (
     <Badge tone={meta.tone} dot={dot && !isRole}>
-      {meta.label}
+      {STATUS[status] ? labelFor(status, meta.label) : meta.label}
     </Badge>
   );
 }
@@ -561,7 +569,7 @@ export function Modal({
             <h2 className="text-base font-semibold text-slate-900">{title}</h2>
             {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
           </div>
-          <IconButton label="ປິດ" onClick={onClose}>
+          <IconButton label={tr("ປິດ")} onClick={onClose}>
             <X className="h-4 w-4" />
           </IconButton>
         </header>
