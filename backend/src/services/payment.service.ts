@@ -6,6 +6,7 @@ import { createNotification } from "./notification.service.ts";
 import type { PaymentCheckoutMethod, PaymentProvider } from "./payment-provider.ts";
 import { PhajayProvider } from "./phajay-provider.ts";
 import { releaseOrderStock } from "./order-reservation.ts";
+import { logger } from "../utils/logger.ts";
 import type { Prisma } from "../lib/prisma.ts";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -460,6 +461,108 @@ class PaymentService {
       return updated;
     });
   }
+  /**
+   * Record a refund an admin already made outside Pasopkan, e.g. in the PhaJay portal.
+   * No money moves here: the refund is marked succeeded and the tickets and payout follow,
+   * so Pasopkan never sends a second refund for the same payment.
+   */
+  async markRefundedExternally(
+    refundId: string,
+    adminUid: string,
+    input: { reference: string; note?: string },
+  ) {
+    return db.$transaction(async (tx) => {
+      const actor = await tx.user.findUnique({ where: { authId: adminUid } });
+      if (actor?.role !== "admin") throw new HttpError(403, "Admins only");
+      const initial = await tx.refund.findUnique({ where: { id: refundId } });
+      if (!initial) throw new HttpError(404, "Refund not found");
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${initial.paymentId}::uuid FOR UPDATE`;
+      const refund = await tx.refund.findUniqueOrThrow({
+        where: { id: refundId },
+        include: { payment: true },
+      });
+      if (refund.status === "processing")
+        throw new HttpError(
+          409,
+          "Pasopkan already sent this refund to PhaJay. Use Check status instead.",
+        );
+      if (refund.status !== "approved" && refund.status !== "failed")
+        throw new HttpError(409, "Approve the refund first, then record the outside refund");
+      if (refund.payment.state !== "completed")
+        throw new HttpError(409, "This payment is no longer settled");
+      const updated = await applyRefundStatus(tx, refund, "succeeded");
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: "refund.marked_external",
+          entityType: "Refund",
+          entityId: refund.id,
+          metadata: {
+            reference: input.reference,
+            ...(input.note ? { note: input.note } : {}),
+            previousStatus: refund.status,
+            amountKip: refund.amountKip,
+          },
+        },
+      });
+      return updated;
+    });
+  }
+
+  /**
+   * Background check: ask PhaJay about refunds that have been processing for a while, so
+   * buyers hear the outcome without an admin clicking "Check status". Refunds whose PhaJay
+   * reply was lost (no refund ID) are left for an admin to look into.
+   */
+  async syncProcessingRefunds(limit = 25) {
+    const provider = this.provider;
+    if (!provider) return { checked: 0, settled: 0 };
+    const due = await db.refund.findMany({
+      where: {
+        status: "processing",
+        providerRefundId: { not: null },
+        updatedAt: { lt: new Date(Date.now() - 5 * 60_000) },
+      },
+      include: { payment: true },
+      orderBy: { updatedAt: "asc" },
+      take: limit,
+    });
+    let settled = 0;
+    for (const refund of due) {
+      try {
+        const result = await provider.checkRefund(refund.providerRefundId!);
+        await db.$transaction(async (tx) => {
+          const claimed = await tx.refund.updateMany({
+            where: { id: refund.id, status: "processing" },
+            data: { updatedAt: new Date() },
+          });
+          if (claimed.count !== 1) return;
+          await applyRefundStatus(tx, refund, result.status);
+          if (result.status !== "processing") {
+            settled += 1;
+            await tx.auditLog.create({
+              data: {
+                action: "refund.provider_status_synced",
+                entityType: "Refund",
+                entityId: refund.id,
+                metadata: {
+                  providerRefundId: refund.providerRefundId,
+                  status: result.status,
+                  source: "automatic",
+                },
+              },
+            });
+          }
+        });
+      } catch (err) {
+        logger.error(
+          `[refunds] automatic status check failed for ${refund.id}: ${(err as Error).message}`,
+        );
+      }
+    }
+    return { checked: due.length, settled };
+  }
+
   async getPaymentStatus(transactionId: string, uid?: string) {
     if (!uid) throw new HttpError(401, "Sign in to view payment status");
     const isUuid = UUID_REGEX.test(transactionId);

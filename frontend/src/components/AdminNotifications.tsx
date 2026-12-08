@@ -13,12 +13,14 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { tr } from "../lib/adminI18n";
+import { adminLanguage, tr } from "../lib/adminI18n";
 
 export type AdminBroadcastItem = {
   id: string;
   title: string;
+  titleLo?: string | null;
   message: string;
+  messageLo?: string | null;
   category: "new_event" | "urgent";
   audience: "all" | "organizers";
   imageUrl: string | null;
@@ -59,9 +61,11 @@ export default function AdminNotifications({ token }: { token: string | null }) 
   const [search, setSearch] = useState("");
 
   const [title, setTitle] = useState("");
+  const [titleEn, setTitleEn] = useState("");
   const [category, setCategory] = useState<"new_event" | "urgent">("new_event");
   const [audience, setAudience] = useState<"all" | "organizers">("all");
   const [bodyMessage, setBodyMessage] = useState("");
+  const [bodyMessageEn, setBodyMessageEn] = useState("");
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [imageName, setImageName] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
@@ -122,7 +126,8 @@ export default function AdminNotifications({ token }: { token: string | null }) 
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!title.trim() || !bodyMessage.trim()) {
+    // Lao and English are both optional; a missing one is shown in the other language.
+    if (!(title.trim() || titleEn.trim()) || !(bodyMessage.trim() || bodyMessageEn.trim())) {
       setError(tr("ກະລຸນາປ້ອນຫົວຂໍ້ ແລະ ຂໍ້ຄວາມການແຈ້ງເຕືອນ"));
       return;
     }
@@ -139,8 +144,10 @@ export default function AdminNotifications({ token }: { token: string | null }) 
       const result = await api.post<{ broadcast: AdminBroadcastItem }>(
         "/admin/notifications/broadcast",
         {
-          title: title.trim(),
-          message: bodyMessage.trim(),
+          titleLo: title.trim() || undefined,
+          title: titleEn.trim() || undefined,
+          messageLo: bodyMessage.trim() || undefined,
+          message: bodyMessageEn.trim() || undefined,
           category,
           audience,
           imageDataUrl,
@@ -154,7 +161,9 @@ export default function AdminNotifications({ token }: { token: string | null }) 
         await load();
       }
       setTitle("");
+      setTitleEn("");
       setBodyMessage("");
+      setBodyMessageEn("");
       setImageDataUrl(null);
       setImageName("");
       setScheduledAt("");
@@ -215,11 +224,24 @@ export default function AdminNotifications({ token }: { token: string | null }) 
               {tr("ຫົວຂໍ້ການແຈ້ງເຕືອນ")}
             </label>
             <input
+              id="broadcast-title-lo"
+              aria-label={tr("ຫົວຂໍ້ພາສາລາວ")}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder={tr("ຕົວຢ່າງ: ປີ້ໃກ້ຈະໝົດແລ້ວ!")}
+              placeholder={tr("ພາສາລາວ — ຕົວຢ່າງ: ປີ້ໃກ້ຈະໝົດແລ້ວ!")}
               className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
             />
+            <input
+              id="broadcast-title-en"
+              aria-label={tr("ຫົວຂໍ້ພາສາອັງກິດ")}
+              value={titleEn}
+              onChange={(event) => setTitleEn(event.target.value)}
+              placeholder="English — e.g. Tickets almost sold out!"
+              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
+            />
+            <p className="mt-1.5 text-[11px] text-slate-400">
+              {tr("ຂຽນໄດ້ທັງສອງພາສາ. ຖ້າປ່ອຍວ່າງພາສາໃດໜຶ່ງ, ຜູ້ໃຊ້ຈະເຫັນອີກພາສາແທນ.")}
+            </p>
           </div>
 
           <div>
@@ -285,10 +307,21 @@ export default function AdminNotifications({ token }: { token: string | null }) 
           <div>
             <label className="block text-xs font-bold text-slate-500">{tr("ຂໍ້ຄວາມ")}</label>
             <textarea
+              id="broadcast-message-lo"
+              aria-label={tr("ຂໍ້ຄວາມພາສາລາວ")}
               rows={4}
               value={bodyMessage}
               onChange={(event) => setBodyMessage(event.target.value)}
-              placeholder={tr("ພິມຂໍ້ຄວາມການແຈ້ງເຕືອນຂອງທ່ານຢູ່ນີ້...")}
+              placeholder={tr("ພາສາລາວ — ພິມຂໍ້ຄວາມການແຈ້ງເຕືອນຂອງທ່ານຢູ່ນີ້...")}
+              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
+            />
+            <textarea
+              id="broadcast-message-en"
+              aria-label={tr("ຂໍ້ຄວາມພາສາອັງກິດ")}
+              rows={4}
+              value={bodyMessageEn}
+              onChange={(event) => setBodyMessageEn(event.target.value)}
+              placeholder="English — type your notification message here..."
               className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
             />
           </div>
@@ -429,7 +462,9 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                     </div>
                   </div>
 
-                  <h3 className="mt-2.5 text-sm font-black text-slate-950">{item.title}</h3>
+                  <h3 className="mt-2.5 text-sm font-black text-slate-950">
+                    {adminLanguage() === "lo" ? item.titleLo || item.title : item.title}
+                  </h3>
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
                     <div className="flex items-center gap-3">

@@ -584,6 +584,36 @@ describe("admin: scheduled broadcasts", () => {
     expect(noZone.status).toBe(400);
   });
 
+  it("stores English and Lao separately, and fills a missing language from the other", async () => {
+    const adminAuth = await admin();
+    const uid = `bilingual-${randomUUID()}`;
+    const user = await db.user.create({ data: { authId: uid } });
+    const both = await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "Hello", titleLo: "ສະບາຍດີ", message: "New events", messageLo: "ກິດຈະກຳໃໝ່" });
+    expect(both.status).toBe(201);
+    const laoOnly = await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ titleLo: "ແຈ້ງການ", messageLo: "ຂໍ້ຄວາມ" });
+    expect(laoOnly.status).toBe(201);
+    const empty = await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "No message" });
+    expect(empty.status).toBe(400);
+
+    const rows = await db.notification.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(rows.map((n) => [n.title, n.titleLo, n.message, n.messageLo])).toEqual([
+      ["Hello", "ສະບາຍດີ", "New events", "ກິດຈະກຳໃໝ່"],
+      ["ແຈ້ງການ", "ແຈ້ງການ", "ຂໍ້ຄວາມ", "ຂໍ້ຄວາມ"],
+    ]);
+  });
+
   it("skips users who turned off system updates, unless the broadcast is urgent", async () => {
     const adminAuth = await admin();
     const optedOutUid = `quiet-${randomUUID()}`;

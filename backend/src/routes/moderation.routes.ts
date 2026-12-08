@@ -1139,6 +1139,23 @@ router.post(
   },
 );
 router.post(
+  "/admin/refunds/:id/mark-external",
+  requireAuth,
+  requireAdmin,
+  validate({
+    params: id,
+    body: z.object({
+      reference: z.string().trim().min(1).max(200),
+      note: z.string().trim().max(500).optional(),
+    }),
+  }),
+  async (req, res) => {
+    res.json({
+      refund: await paymentService.markRefundedExternally(req.params.id, req.user!.uid, req.body),
+    });
+  },
+);
+router.post(
   "/admin/refunds/:id/sync",
   requireAuth,
   requireAdmin,
@@ -1171,7 +1188,9 @@ router.get("/admin/notifications", requireAuth, requireAdmin, async (_req, res) 
       return {
         id: broadcastId,
         title: typeof meta.title === "string" ? meta.title : "Notification",
+        titleLo: typeof meta.titleLo === "string" ? meta.titleLo : null,
         message: typeof meta.message === "string" ? meta.message : "",
+        messageLo: typeof meta.messageLo === "string" ? meta.messageLo : null,
         category: meta.category === "urgent" ? "urgent" : "new_event",
         audience: meta.audience === "organizers" ? "organizers" : "all",
         imageUrl: typeof meta.imageUrl === "string" ? meta.imageUrl : null,
@@ -1192,24 +1211,40 @@ router.post(
   requireAuth,
   requireAdmin,
   validate({
-    body: z.object({
-      title: z.string().trim().min(1).max(200),
-      message: z.string().trim().min(1).max(2000),
-      category: z.enum(["new_event", "urgent"]).default("new_event"),
-      audience: z.enum(["all", "organizers"]).default("all"),
-      imageDataUrl: z
-        .string()
-        .max(7 * 1024 * 1024)
-        .nullable()
-        .optional(),
-      // ISO 8601 with an explicit offset, so the send time does not depend on
-      // the server's time zone.
-      scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
-    }),
+    body: z
+      .object({
+        // English and Lao versions; either may be left out and the other is shown instead.
+        title: z.string().trim().max(200).optional(),
+        titleLo: z.string().trim().max(200).optional(),
+        message: z.string().trim().max(2000).optional(),
+        messageLo: z.string().trim().max(2000).optional(),
+        category: z.enum(["new_event", "urgent"]).default("new_event"),
+        audience: z.enum(["all", "organizers"]).default("all"),
+        imageDataUrl: z
+          .string()
+          .max(7 * 1024 * 1024)
+          .nullable()
+          .optional(),
+        // ISO 8601 with an explicit offset, so the send time does not depend on
+        // the server's time zone.
+        scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
+      })
+      .refine((b) => Boolean(b.title || b.titleLo), {
+        message: "Write a title in English or Lao",
+        path: ["title"],
+      })
+      .refine((b) => Boolean(b.message || b.messageLo), {
+        message: "Write a message in English or Lao",
+        path: ["message"],
+      }),
   }),
   async (req, res) => {
     const admin = await db.user.findUnique({ where: { authId: req.user!.uid } });
     if (!admin || admin.role !== "admin") throw new HttpError(403, "Admins only");
+    const title = (req.body.title || req.body.titleLo)!;
+    const titleLo = req.body.titleLo || title;
+    const message = (req.body.message || req.body.messageLo)!;
+    const messageLo = req.body.messageLo || message;
     const now = new Date();
     const sendAt = req.body.scheduledAt ? new Date(req.body.scheduledAt) : now;
     if (sendAt.getTime() > now.getTime() + 366 * 24 * 60 * 60 * 1000)
@@ -1250,10 +1285,10 @@ router.post(
           data: recipients.map((recipient) => ({
             userId: recipient.id,
             type: notificationType,
-            title: req.body.title,
-            titleLo: req.body.title,
-            message: req.body.message,
-            messageLo: req.body.message,
+            title,
+            titleLo,
+            message,
+            messageLo,
             data: payloadData,
             createdAt: sendAt,
           })),
@@ -1267,8 +1302,10 @@ router.post(
           entityId: broadcastId,
           metadata: {
             broadcastId,
-            title: req.body.title,
-            message: req.body.message,
+            title,
+            titleLo,
+            message,
+            messageLo,
             category: req.body.category,
             audience: req.body.audience,
             imageUrl,
@@ -1283,8 +1320,10 @@ router.post(
     res.status(201).json({
       broadcast: {
         id: broadcastId,
-        title: req.body.title,
-        message: req.body.message,
+        title,
+        titleLo,
+        message,
+        messageLo,
         category: req.body.category,
         audience: req.body.audience,
         imageUrl,

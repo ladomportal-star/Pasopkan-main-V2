@@ -132,6 +132,11 @@ export default function AdminRefunds({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [viewing, setViewing] = useState<AdminRefundItem | null>(null);
   const [creating, setCreating] = useState(false);
+  const [confirmSendAll, setConfirmSendAll] = useState(false);
+  const [sendProgress, setSendProgress] = useState("");
+  const [markingExternal, setMarkingExternal] = useState<AdminRefundItem | null>(null);
+  const [externalReference, setExternalReference] = useState("");
+  const [externalNote, setExternalNote] = useState("");
   const [newReference, setNewReference] = useState("");
   const [newReason, setNewReason] = useState("");
 
@@ -228,6 +233,79 @@ export default function AdminRefunds({
     if (selectedPending.length > 0) return selectedPending;
     return refunds.filter((r) => r.status === "pending_approval");
   }, [refunds, selectedIds]);
+
+  // Approved refunds ready to send to PhaJay: the selected ones, or all of them.
+  const sendTargets = useMemo(() => {
+    const ready = (r: AdminRefundItem) =>
+      r.status === "approved" && Boolean(r.payment.providerTransactionId);
+    const selected = refunds.filter((r) => selectedIds.includes(r.id) && ready(r));
+    return selected.length > 0 ? selected : refunds.filter(ready);
+  }, [refunds, selectedIds]);
+  const sendTargetsTotal = sendTargets.reduce((sum, r) => sum + r.amountKip, 0);
+
+  /** Sends each refund on its own, so every one goes through the server's checks and a
+   *  failure doesn't stop the rest. */
+  async function handleSendAll() {
+    const targets = sendTargets;
+    setConfirmSendAll(false);
+    if (targets.length === 0) return;
+    setBusyKey("batch:send");
+    setError("");
+    setMessage("");
+    let sent = 0;
+    let processing = 0;
+    const failures: string[] = [];
+    for (const [index, refund] of targets.entries()) {
+      setSendProgress(tr("ກຳລັງສົ່ງ {0} / {1}", index + 1, targets.length));
+      try {
+        const result = await api.post<{ refund: { status: string } }>(
+          `/admin/refunds/${refund.id}/execute`,
+          undefined,
+          authOptions,
+        );
+        const status = result.data?.refund.status;
+        if (status === "succeeded") sent += 1;
+        else if (status === "failed") failures.push(`${refundCode(refund)}: PhaJay failed`);
+        else processing += 1;
+      } catch (err) {
+        failures.push(`${refundCode(refund)}: ${err instanceof Error ? err.message : "failed"}`);
+      }
+    }
+    setSendProgress("");
+    setMessage(tr("ສົ່ງໄປ PhaJay ແລ້ວ: ສຳເລັດ {0}, ກຳລັງດຳເນີນການ {1}", sent, processing));
+    if (failures.length > 0)
+      setError(tr("ບໍ່ສຳເລັດ {0} ລາຍການ — {1}", failures.length, failures.join(" · ")));
+    setSelectedIds([]);
+    await load();
+    onUpdated?.();
+    setBusyKey("");
+  }
+
+  async function handleMarkExternal(event: React.FormEvent) {
+    event.preventDefault();
+    const target = markingExternal;
+    if (!target || !externalReference.trim()) return;
+    setBusyKey("external");
+    setError("");
+    setMessage("");
+    try {
+      await api.post(
+        `/admin/refunds/${target.id}/mark-external`,
+        { reference: externalReference.trim(), note: externalNote.trim() || undefined },
+        authOptions,
+      );
+      setMarkingExternal(null);
+      setExternalReference("");
+      setExternalNote("");
+      setMessage(tr("ບັນທຶກການຄືນເງິນນອກລະບົບແລ້ວ"));
+      await load();
+      onUpdated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not record the refund");
+    } finally {
+      setBusyKey("");
+    }
+  }
 
   async function handleSingleAction(refund: AdminRefundItem, action: "approve" | "reject") {
     setBusyKey(`${action}:${refund.id}`);
@@ -459,6 +537,17 @@ export default function AdminRefunds({
           </div>
         )}
 
+        {sendTargets.length > 0 && (
+          <div className="flex flex-col gap-2 border-b border-slate-100 bg-sky-50/60 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sky-900">
+              {sendProgress || tr("{0} ລາຍການອະນຸມັດແລ້ວ ລໍຖ້າສົ່ງໄປ PhaJay · {1}", sendTargets.length, kip(sendTargetsTotal))}
+            </p>
+            <Button size="sm" variant="primary" disabled={Boolean(busyKey)} onClick={() => setConfirmSendAll(true)}>
+              {tr("ສົ່ງທັງໝົດໄປ PhaJay")}
+            </Button>
+          </div>
+        )}
+
         {loading && refunds.length === 0 ? (
           <div className="space-y-2 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : visible.length === 0 ? (
@@ -684,6 +773,18 @@ export default function AdminRefunds({
                   {viewing.status === "failed" ? tr("ລອງໂອນຄືນອີກຄັ້ງ") : tr("ໂອນຄືນຜ່ານ PhaJay")}
                 </Button>
               )}
+              {(viewing.status === "approved" || viewing.status === "failed") && (
+                <Button
+                  disabled={Boolean(busyKey)}
+                  onClick={() => {
+                    const target = viewing;
+                    setViewing(null);
+                    setMarkingExternal(target);
+                  }}
+                >
+                  {tr("ຄືນເງິນນອກລະບົບແລ້ວ")}
+                </Button>
+              )}
               {(viewing.status === "processing" || Boolean(viewing.providerRefundId)) && viewing.status !== "succeeded" && (
                 <Button
                   disabled={Boolean(busyKey)}
@@ -733,6 +834,69 @@ export default function AdminRefunds({
               {viewing.providerRefundId && <p>PhaJay refund: {viewing.providerRefundId}</p>}
             </div>
           </dl>
+        </Modal>
+      )}
+
+      {confirmSendAll && (
+        <Modal
+          title={tr("ສົ່ງການຄືນເງິນທັງໝົດໄປ PhaJay?")}
+          subtitle={tr("{0} ລາຍການ · {1}", sendTargets.length, kip(sendTargetsTotal))}
+          icon={<RotateCcw />}
+          onClose={() => setConfirmSendAll(false)}
+          footer={
+            <>
+              <Button onClick={() => setConfirmSendAll(false)}>{tr("ຍົກເລີກ")}</Button>
+              <Button variant="primary" onClick={() => void handleSendAll()}>
+                {tr("ສົ່ງເງິນຄືນ")}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-3 p-5 text-sm text-slate-700">
+            <p>{tr("ເງິນຈະຖືກສົ່ງຄືນຫາຜູ້ຊື້ແຕ່ລະຄົນຜ່ານ PhaJay ເທື່ອລະລາຍການ. ລາຍການທີ່ບໍ່ສຳເລັດຈະບໍ່ຢຸດລາຍການອື່ນ.")}</p>
+            <Alert tone="info">{tr("ຢ່າປິດໜ້ານີ້ຈົນກວ່າຈະສົ່ງສຳເລັດ.")}</Alert>
+          </div>
+        </Modal>
+      )}
+
+      {markingExternal && (
+        <Modal
+          title={tr("ບັນທຶກການຄືນເງິນນອກລະບົບ")}
+          subtitle={`${refundCode(markingExternal)} · ${kip(markingExternal.amountKip)}`}
+          icon={<RotateCcw />}
+          onClose={() => setMarkingExternal(null)}
+        >
+          <form onSubmit={(event) => void handleMarkExternal(event)}>
+            <div className="space-y-4 p-5">
+              <Alert tone="warning">
+                {tr("ໃຊ້ສະເພາະເມື່ອເງິນຖືກໂອນຄືນແລ້ວໃນ PhaJay portal ຫຼື ທະນາຄານ. Pasopkan ຈະບໍ່ສົ່ງເງິນ; ພຽງແຕ່ຍົກເລີກປີ້, ຫັກອອກຈາກການເບີກຈ່າຍ ແລະ ແຈ້ງຜູ້ຊື້.")}
+              </Alert>
+              <Field label={tr("ເລກອ້າງອີງການຄືນເງິນ (PhaJay ຫຼື ທະນາຄານ)")}>
+                <input
+                  id="external-refund-reference"
+                  required
+                  value={externalReference}
+                  onChange={(event) => setExternalReference(event.target.value)}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label={tr("ໝາຍເຫດ (ບໍ່ບັງຄັບ)")}>
+                <textarea
+                  id="external-refund-note"
+                  rows={2}
+                  value={externalNote}
+                  onChange={(event) => setExternalNote(event.target.value)}
+                  className={textareaClass}
+                />
+              </Field>
+            </div>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setMarkingExternal(null)}>{tr("ຍົກເລີກ")}</Button>
+              <Button type="submit" variant="primary" disabled={busyKey === "external" || !externalReference.trim()}>
+                {busyKey === "external" ? tr("ກຳລັງບັນທຶກ…") : tr("ບັນທຶກ")}
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
 
