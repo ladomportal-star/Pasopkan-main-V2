@@ -549,8 +549,8 @@ export default function Footer() {
                   </h4>
                   <p className="whitespace-pre-wrap">
                     {lang === "en"
-                      ? "We use cookies and similar technologies to help personalize content, tailor and measure ads, and provide a better experience. By clicking accept, you agree to this, as outlined in our Cookie Policy."
-                      : "ພວກເຮົານຳໃຊ້ຄຸກກີ ແລະ ເຕັກໂນໂລຊີທີ່ຄ້າຍຄືກັນ ເພື່ອຊ່ວຍປັບແຕ່ງເນື້ອຫາ, ປັບແຕ່ງ ແລະ ວັດແທກໂຄສະນາ ແລະ ສະໜອງປະສົບການທີ່ດີຂຶ້ນ. ໂດຍການຄລິກຍອມຮັບ, ທ່ານຕົກລົງເຫັນດີກັບສິ່ງນີ້, ຕາມທີ່ລະບຸໄວ້ໃນນະໂຍບາຍຄຸກກີຂອງພວກເຮົາ."}
+                      ? "Pasopkan uses only essential cookies and browser storage: to keep you signed in, remember your language, and make the site work. We do not use advertising cookies, tracking pixels, or third-party analytics, and we do not sell your data. See our Privacy Policy for details."
+                      : "Pasopkan ໃຊ້ສະເພາະຄຸກກີ ແລະ Browser Storage ທີ່ຈຳເປັນເທົ່ານັ້ນ: ເພື່ອຮັກສາສະຖານະການເຂົ້າລະບົບ, ຈື່ພາສາທີ່ທ່ານເລືອກ ແລະ ໃຫ້ເວັບເຮັດວຽກໄດ້. ພວກເຮົາບໍ່ໃຊ້ຄຸກກີໂຄສະນາ, Tracking pixel ຫຼື ລະບົບວິເຄາະຂອງບຸກຄົນທີສາມ ແລະ ບໍ່ຂາຍຂໍ້ມູນຂອງທ່ານ. ເບິ່ງລາຍລະອຽດໃນນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ."}
                   </p>
                 </div>
                 <div>
