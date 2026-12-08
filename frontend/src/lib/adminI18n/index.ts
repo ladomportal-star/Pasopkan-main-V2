@@ -35,3 +35,17 @@ export function tr(lao: string, ...values: Array<string | number>): string {
 export function trAs(lao: string, english: string): string {
   return active === "en" ? english : lao;
 }
+
+/** Same names the public site uses for the stored English category keys. */
+const CATEGORY_NAMES: Record<string, { en: string; lo: string }> = {
+  Sports: { en: "Adventure and Tour", lo: "ການຜະຈົນໄພ ແລະ ທ່ອງທ່ຽວ" },
+  Festival: { en: "Festivals", lo: "ເທດສະການ" },
+  Workshop: { en: "Workshops", lo: "ເວີກຊັອບ" },
+  Voucher: { en: "Voucher and Booking", lo: "Voucher ແລະ ການຈອງ" },
+  Other: { en: "Other", lo: "ອື່ນໆ" },
+};
+
+export function categoryName(category: string | null | undefined): string {
+  if (!category) return "";
+  return CATEGORY_NAMES[category]?.[active] ?? category;
+}

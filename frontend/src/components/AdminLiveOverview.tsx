@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Banknote, CalendarDays, Download, ReceiptText, RotateCcw, ShoppingBag } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button, Card, CardHeader, EmptyState, Segmented, StatCard, StatGrid } from "./admin/AdminUI";
-import { tr } from "../lib/adminI18n";
+import { categoryName, tr } from "../lib/adminI18n";
 
 export type AdminAnalytics = {
   daily: { day: string; tickets: number; revenueKip: number }[];
@@ -226,7 +226,7 @@ export default function AdminLiveOverview({
           <ul className="mt-4 grid gap-x-10 gap-y-3 md:grid-cols-2">
             {categories.map((row) => (
               <li key={row.name} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-3 text-sm">
-                <span className="truncate text-slate-700">{row.name}</span>
+                <span className="truncate text-slate-700">{categoryName(row.name)}</span>
                 <span className="h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
                   <span
                     className="block h-full rounded-full"

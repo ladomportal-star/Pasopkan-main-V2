@@ -7,7 +7,6 @@ import { formatEventDate as formatReadableDate } from '../lib/dateFormat';
 import {
   getTicketSponsorSettings,
   TicketSponsorSettings,
-  DEFAULT_TICKET_SPONSOR_SETTINGS,
   resolveTicketAd
 } from '../lib/siteSettings';
 
@@ -46,7 +45,8 @@ export const ETicketModal: React.FC<ETicketModalProps> = ({
 }) => {
   const [currentTicketIndex, setCurrentTicketIndex] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
-  const [sponsorSettings, setSponsorSettings] = useState<TicketSponsorSettings>(DEFAULT_TICKET_SPONSOR_SETTINGS);
+  // null until the saved settings load: no banner is shown before then, or if loading fails.
+  const [sponsorSettings, setSponsorSettings] = useState<TicketSponsorSettings | null>(null);
 
   // Fetch ticket sponsor settings and listen for live updates
   useEffect(() => {
@@ -463,7 +463,8 @@ export const ETicketModal: React.FC<ETicketModalProps> = ({
                 </div>
               </div>
 
-              {/* Space under for ads: Dedicated ad banner area */}
+              {/* Sponsor banner: only when the admin has ads switched on (Site settings) */}
+              {resolveTicketAd(sponsorSettings).isDisplayed && (
               <div className="shrink-0 w-full mt-2 sm:mt-2.5 flex items-center justify-center">
                 {(() => {
                   const resolvedAd = resolveTicketAd(sponsorSettings);
@@ -508,6 +509,7 @@ export const ETicketModal: React.FC<ETicketModalProps> = ({
                   );
                 })()}
               </div>
+              )}
             </div>
           </div>
         </motion.div>
