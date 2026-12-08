@@ -347,15 +347,6 @@ export default function Account() {
     [],
   );
 
-  useEffect(() => {
-    if (toastQueue.length > 0) {
-      const timer = setTimeout(() => {
-        setToastQueue((prev) => prev.slice(1));
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [toastQueue]);
-
   const navigate = useNavigate();
   const { logout, user, token, syncProfileToSupabase } = useAuth();
   const { lang } = useLanguage();
@@ -532,21 +523,28 @@ export default function Account() {
     );
   }, [user?.id, token]);
 
+  // The event the latest attendee/staff request was for. A slower answer for an event the
+  // organizer has already switched away from must not overwrite the current event's list.
+  const latestAttendeesEventRef = useRef("");
+  const latestStaffEventRef = useRef("");
+
   const refreshEventAttendees = useCallback(
     async (targetEventId?: string) => {
       const evId = targetEventId ?? selectedEventId;
       if (!organizerAccess || !evId || !token) return;
+      latestAttendeesEventRef.current = evId;
       setAttendeesLoading(true);
       setAttendeesLoadError(false);
       try {
         const res = await listAllOrganizerAttendees(evId, { token });
+        if (latestAttendeesEventRef.current !== evId) return;
         setAttendeeRows(res.attendees);
         setAttendeeStats(res.stats);
         setCouponRedemptions(res.couponRedemptions);
       } catch {
-        setAttendeesLoadError(true);
+        if (latestAttendeesEventRef.current === evId) setAttendeesLoadError(true);
       } finally {
-        setAttendeesLoading(false);
+        if (latestAttendeesEventRef.current === evId) setAttendeesLoading(false);
       }
     },
     [organizerAccess, selectedEventId, token],
@@ -556,7 +554,9 @@ export default function Account() {
     async (targetEventId?: string) => {
       const evId = targetEventId ?? selectedEventId;
       if (!organizerAccess || !evId || !token) return;
+      latestStaffEventRef.current = evId;
       const res = await api.listEventStaff(evId, { token });
+      if (latestStaffEventRef.current !== evId) return;
       if (res.ok && res.data?.staff) {
         setEventStaffList(res.data.staff);
       } else {
@@ -935,6 +935,15 @@ export default function Account() {
 
   // Excel Export Handler (with dynamic questionnaire columns)
   const handleExportToExcel = async () => {
+    if (filteredAttendees.length === 0) {
+      addToast(
+        lang === "lo"
+          ? "ບໍ່ມີຜູ້ເຂົ້າຮ່ວມທີ່ກົງກັບຕົວກອງເພື່ອສົ່ງອອກ"
+          : "No attendees match the current filter",
+        "warning",
+      );
+      return;
+    }
     const configuredQuestions =
       (selectedEvent as any)?.attendeeQuestions || [];
     const questionKeys = new Set<string>();
@@ -984,8 +993,7 @@ export default function Account() {
     );
     const allHeaders = [...baseHeaders, ...questionHeaderTitles];
 
-    const exportDataset =
-      filteredAttendees.length > 0 ? filteredAttendees : eventAttendees;
+    const exportDataset = filteredAttendees;
     const rows = exportDataset.map((att) => {
       const answersValues = questionKeyList.map((k) => {
         if (
@@ -1063,14 +1071,22 @@ export default function Account() {
         throw new Error(result.error || t.invalidTicket);
       }
       if (ticket.eventId !== selectedEventId) {
-        throw new Error("Ticket belongs to another event");
+        throw new Error(
+          lang === "lo"
+            ? "ປີ້ນີ້ເປັນຂອງງານອື່ນ"
+            : "Ticket belongs to another event",
+        );
       }
       if (
         ticket.orderStatus !== "confirmed" ||
         ticket.itemStatus === "void" ||
         ticket.itemStatus === "refunded"
       ) {
-        throw new Error("This ticket is not valid for entry");
+        throw new Error(
+          lang === "lo"
+            ? "ປີ້ນີ້ໃຊ້ເຂົ້າງານບໍ່ໄດ້ (ຍົກເລີກ ຫຼື ຄືນເງິນແລ້ວ)"
+            : "This ticket is not valid for entry (cancelled or refunded)",
+        );
       }
       setScanResult({
         id: ticket.ticketCode,
@@ -1155,20 +1171,13 @@ export default function Account() {
     return Math.floor((Date.now() - last) / (1000 * 60 * 60 * 24));
   }, [bankAccount?.updatedAt]);
 
-  const isBankInCoolingPeriod = Boolean(
+  // A recent bank change is confirmed by Pasopkan before the next transfer.
+  const isBankRecentlyChanged = Boolean(
     bankAccount?.updatedAt && daysSinceBankUpdate < 30,
   );
-  const coolingDaysRemaining = isBankInCoolingPeriod
-    ? 30 - daysSinceBankUpdate
-    : 0;
-  const unlockDate = bankAccount?.updatedAt
-    ? new Date(
-        new Date(bankAccount.updatedAt).getTime() + 30 * 24 * 60 * 60 * 1000,
-      ).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      })
+  // DD/MM/YYYY in the viewer's own timezone; browsers lack Lao month names.
+  const bankChangedOn = bankAccount?.updatedAt
+    ? new Date(bankAccount.updatedAt).toLocaleDateString("en-GB")
     : "";
 
   const pendingPayoutEvents = useMemo(
@@ -1270,13 +1279,13 @@ export default function Account() {
   };
 
   const handleUpdateEventCoupons = async (updatedCoupons: Coupon[]) => {
-    setMyEvents((prev) =>
-      prev.map((e) =>
-        String(e.id) === String(selectedEvent.id)
-          ? { ...e, coupons: updatedCoupons }
-          : e,
-      ),
-    );
+    const eventId = String(selectedEvent.id);
+    const previousCoupons = selectedEvent.coupons;
+    const setCoupons = (coupons: typeof previousCoupons) =>
+      setMyEvents((prev) =>
+        prev.map((e) => (String(e.id) === eventId ? { ...e, coupons } : e)),
+      );
+    setCoupons(updatedCoupons);
     // Send only the coupons: a full-event payload would resubmit a live event for
     // review (and try to replace ticket tiers that already have orders).
     const res = await api.updateEvent(
@@ -1285,7 +1294,12 @@ export default function Account() {
       { token },
     );
     if (!res.ok) {
-      addToast(res.error || "Failed to save coupons", "error");
+      setCoupons(previousCoupons);
+      addToast(
+        res.error ||
+          (lang === "lo" ? "ບັນທຶກຄູປອງບໍ່ສຳເລັດ" : "Failed to save coupons"),
+        "error",
+      );
     }
   };
 
@@ -1474,8 +1488,8 @@ export default function Account() {
       label: t.notifications,
       desc:
         lang === "en"
-          ? "Configure push, email, and activity notifications"
-          : "ຕັ້ງຄ່າການແຈ້ງເຕືອນ Push, Email ແລະກິດຈະກຳ",
+          ? "Choose which in-app notifications you receive"
+          : "ເລືອກການແຈ້ງເຕືອນໃນແອັບທີ່ທ່ານຕ້ອງການຮັບ",
       path: "/notification-settings",
       color: "text-adv-orange dark:text-orange-450",
       bg: "bg-orange-50 dark:bg-orange-500/10",
@@ -1895,15 +1909,19 @@ export default function Account() {
                   >
                     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
                       <div
-                        className={`w-full sm:w-28 shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm relative ${
+                        className={`w-full sm:w-28 aspect-[16/9] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm relative flex items-center justify-center ${
                           theme === "dark" ? "bg-zinc-950" : "bg-gray-100"
                         }`}
                       >
-                        <img
-                          src={selectedEvent.image}
-                          alt={selectedEvent.title}
-                          className="w-full h-auto object-cover"
-                        />
+                        {selectedEvent.image ? (
+                          <img
+                            src={selectedEvent.image}
+                            alt={selectedEvent.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImageIcon className="w-6 h-6 text-gray-400" aria-hidden="true" />
+                        )}
                       </div>
                       <div className="flex-1 text-center sm:text-left min-w-0 pt-1">
                         <div className="flex flex-wrap items-center gap-2.5 justify-center sm:justify-start mb-2 sm:mb-3">
@@ -3319,20 +3337,20 @@ export default function Account() {
                     </div>
                   )}
 
-                  {/* 30-Day Cooling Period Security Banner */}
-                  {isBankInCoolingPeriod && (
+                  {/* A recently changed payout bank is confirmed before the next transfer */}
+                  {isBankRecentlyChanged && (
                     <div className="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
                       <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                       <div className="text-xs sm:text-sm text-amber-900 leading-relaxed">
                         <p className="font-bold text-amber-800 mb-0.5">
                           {lang === "lo"
-                            ? `ໄລຍະເວລາຄຸ້ມຄອງຄວາມປອດໄພບັນຊີໃໝ່ (ອີກ ${coolingDaysRemaining} ວັນ)`
-                            : `Security Cooling Period Active (${coolingDaysRemaining} days remaining)`}
+                            ? `ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອ ${bankChangedOn}`
+                            : `Bank account changed on ${bankChangedOn}`}
                         </p>
                         <p className="text-amber-800/80 text-xs">
                           {lang === "lo"
-                            ? `ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອບໍ່ດົນມານີ້. ເພື່ອປ້ອງກັນການສໍ້ໂກງ ລະບົບຈະກວດສອບກ່ອນປົດລັອກໃນວັນທີ ${unlockDate}.`
-                            : `Your payout bank was recently updated. Standard anti-fraud hold clears on ${unlockDate}.`}
+                            ? "ເພື່ອຄວາມປອດໄພ, Pasopkan ຈະຢືນຢັນການປ່ຽນແປງນີ້ກັບທ່ານກ່ອນການໂອນເງິນຄັ້ງຕໍ່ໄປ. ຖ້າທ່ານບໍ່ໄດ້ປ່ຽນ, ກະລຸນາຕິດຕໍ່ Pasopkan ທັນທີ."
+                            : "For your security, Pasopkan will confirm this change with you before the next transfer. If you didn't make this change, contact Pasopkan immediately."}
                         </p>
                       </div>
                     </div>

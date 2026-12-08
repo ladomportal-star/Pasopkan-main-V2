@@ -135,6 +135,8 @@ model Organizer {
   bankName String?
   accountNumber String?
   accountHolder String?
+  /// When bankName, accountNumber or accountHolder last changed (not other profile edits).
+  bankUpdatedAt DateTime? @db.Timestamptz(3)
   logoUrl String?
   socialLinks Json?
   createdAt DateTime @default(now()) @db.Timestamptz(3)

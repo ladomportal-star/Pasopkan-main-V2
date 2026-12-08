@@ -17,6 +17,14 @@ import {
 import { api } from "../lib/api";
 import { adminLocale, tr, trAs } from "../lib/adminI18n";
 
+/** Days since the payout bank changed, if within the last 30 days; otherwise null. A recent
+ *  change is the first thing a stolen organizer login would make, so it is worth a call. */
+function recentBankChangeDays(changedAt?: string | null) {
+  if (!changedAt) return null;
+  const days = Math.floor((Date.now() - new Date(changedAt).getTime()) / 86_400_000);
+  return Number.isFinite(days) && days >= 0 && days < 30 ? days : null;
+}
+
 type Payout = {
   eventId: string;
   eventTitle: string;
@@ -27,6 +35,7 @@ type Payout = {
     bankName: string | null;
     accountNumber: string | null;
     accountHolder: string | null;
+    bankUpdatedAt?: string | null;
     contactEmail?: string | null;
     contactPhone?: string | null;
     owner?: { publicId: string | null; name: string; email: string; phone: string | null };
@@ -411,6 +420,14 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                           {payout.organizer.bankName} · <span className="font-mono">{payout.organizer.accountNumber}</span>
                         </p>
                       </div>
+                    )}
+                    {!paid && !missingBank && recentBankChangeDays(payout.organizer.bankUpdatedAt) !== null && (
+                      <Alert tone="warning">
+                        {tr(
+                          "ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອ {0} ວັນກ່ອນ. ໂທຫາຜູ້ຈັດງານເພື່ອຢືນຢັນກ່ອນໂອນເງິນ.",
+                          recentBankChangeDays(payout.organizer.bankUpdatedAt),
+                        )}
+                      </Alert>
                     )}
                     {!paid && (payout.pendingRefunds ?? 0) > 0 && (
                       <Alert tone="warning">

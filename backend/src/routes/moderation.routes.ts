@@ -1,4 +1,5 @@
 import { wantsSystemUpdates } from "../services/notification.service.ts";
+import { bankDetailsChanged } from "../services/organizer.service.ts";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
@@ -503,6 +504,7 @@ router.patch(
             req.body.accountHolder === undefined
               ? target.accountHolder
               : req.body.accountHolder || null,
+          ...(bankDetailsChanged(target, req.body) ? { bankUpdatedAt: new Date() } : {}),
         },
       });
       await tx.auditLog.create({
