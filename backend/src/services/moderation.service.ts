@@ -169,6 +169,11 @@ export async function cancelEvent(uid: string, id: string) {
           data: { paymentId: payment.id, amountKip: payment.amountKip, reason: "Event cancelled" },
         });
     }
+    // Everyone holding a confirmed order, before tickets are voided below.
+    const buyers = await tx.order.findMany({
+      where: { eventId: id, status: "confirmed" },
+      select: { userId: true, totalKip: true },
+    });
     await tx.orderItem.updateMany({
       where: { order: { eventId: id }, status: { in: ["pending", "valid"] } },
       data: { status: "void" },
@@ -178,8 +183,44 @@ export async function cancelEvent(uid: string, id: string) {
       data: { expiresAt: new Date() },
     });
     const result = await tx.event.update({ where: { id }, data: { status: "cancelled" } });
+    const paidBuyers = new Set(buyers.filter((b) => b.totalKip > 0).map((b) => b.userId));
+    const data = { eventId: id, status: "cancelled" };
+    await tx.notification.createMany({
+      data: [...new Set(buyers.map((b) => b.userId))].map((userId) => ({
+        userId,
+        type: "ticket",
+        title: "Event cancelled",
+        titleLo: "ກິດຈະກຳຖືກຍົກເລີກ",
+        message: paidBuyers.has(userId)
+          ? `"${event.title}" has been cancelled. Your ticket is no longer valid and a full refund has been requested for you. Pasopkan will send it to your bank account after review.`
+          : `"${event.title}" has been cancelled. Your ticket is no longer valid.`,
+        messageLo: paidBuyers.has(userId)
+          ? `"${event.title}" ຖືກຍົກເລີກແລ້ວ. ປີ້ຂອງທ່ານໃຊ້ບໍ່ໄດ້ອີກ ແລະ ລະບົບໄດ້ສ້າງຄຳຂໍຄືນເງິນເຕັມຈຳນວນໃຫ້ທ່ານແລ້ວ. Pasopkan ຈະໂອນເງິນຄືນເຂົ້າບັນຊີທະນາຄານຂອງທ່ານຫຼັງຈາກກວດສອບ.`
+          : `"${event.title}" ຖືກຍົກເລີກແລ້ວ. ປີ້ຂອງທ່ານໃຊ້ບໍ່ໄດ້ອີກ.`,
+        data,
+      })),
+    });
+    const owner = await tx.organizer.findUnique({ where: { id: event.organizerId }, select: { userId: true } });
+    if (owner)
+      await tx.notification.create({
+        data: {
+          userId: owner.userId,
+          type: "system",
+          title: "Your event was cancelled",
+          titleLo: "ກິດຈະກຳຂອງທ່ານຖືກຍົກເລີກ",
+          message: `Pasopkan cancelled "${event.title}". Buyers have been notified and paid orders will be refunded in full.`,
+          messageLo: `Pasopkan ໄດ້ຍົກເລີກ "${event.title}". ຜູ້ຊື້ໄດ້ຮັບແຈ້ງແລ້ວ ແລະ ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວຈະຖືກຄືນເງິນເຕັມຈຳນວນ.`,
+          data,
+        },
+      });
     await tx.auditLog.create({
-      data: { actorId: admin.id, action: "event.cancelled", entityType: "Event", entityId: id },
+      data: {
+        actorId: admin.id,
+        action: "event.cancelled",
+        entityType: "Event",
+        entityId: id,
+        metadata: { notifiedBuyers: new Set(buyers.map((b) => b.userId)).size },
+      },
     });
     return result;
   });

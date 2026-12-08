@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { setAdminLanguage } from '../lib/adminI18n';
 
 type Language = 'en' | 'lo';
 
@@ -33,6 +34,8 @@ function initialLanguage(): Language {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Language>(initialLanguage);
+  // Admin strings are translated during render, so this must be set before children render.
+  setAdminLanguage(lang);
 
   useEffect(() => {
     try {

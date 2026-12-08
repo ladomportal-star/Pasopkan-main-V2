@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { LogOut, Menu, X, ExternalLink } from "lucide-react";
 import { cx } from "./AdminUI";
+import { useLanguage } from "../../context/LanguageContext";
+import { tr } from "../../lib/adminI18n";
 
 export type AdminNavItem = {
   id: string;
@@ -30,6 +32,7 @@ export default function AdminShell({
   children: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { lang, toggleLanguage } = useLanguage();
   const activeItem = groups.flatMap((group) => group.items).find((item) => item.id === active);
 
   useEffect(() => {
@@ -45,14 +48,34 @@ export default function AdminShell({
     window.scrollTo({ top: 0 });
   };
 
+  const languageSwitch = (
+    <div role="group" aria-label="Language" className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+      {(["lo", "en"] as const).map((code) => (
+        <button
+          key={code}
+          type="button"
+          onClick={() => code !== lang && toggleLanguage()}
+          aria-pressed={lang === code}
+          className={cx(
+            "rounded-md px-2.5 py-1 transition-colors",
+            lang === code ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800",
+          )}
+        >
+          {code === "lo" ? "ລາວ" : "EN"}
+        </button>
+      ))}
+    </div>
+  );
+
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center gap-2.5 border-b border-slate-100 px-4">
         <img src="/icon.png" alt="" className="h-7 w-7 rounded-md object-contain" />
         <div className="min-w-0 leading-tight">
           <p className="text-sm font-semibold text-slate-900">Pasopkan</p>
-          <p className="text-[11px] font-medium text-slate-500">ລະບົບຜູ້ດູແລ</p>
+          <p className="text-[11px] font-medium text-slate-500">{tr("ລະບົບຜູ້ດູແລ")}</p>
         </div>
+        <div className="ml-auto">{languageSwitch}</div>
       </div>
       <nav aria-label="PskAdmin" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {groups.map((group, groupIndex) => (
@@ -115,16 +138,16 @@ export default function AdminShell({
           </div>
           <Link
             to="/"
-            title="ເປີດເວັບໄຊ"
-            aria-label="ເປີດເວັບໄຊ"
+            title={tr("ເປີດເວັບໄຊ")}
+            aria-label={tr("ເປີດເວັບໄຊ")}
             className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <ExternalLink className="h-4 w-4" />
           </Link>
           <Link
             to="/account"
-            title="ອອກຈາກໜ້າຜູ້ດູແລ"
-            aria-label="ອອກຈາກໜ້າຜູ້ດູແລ"
+            title={tr("ອອກຈາກໜ້າຜູ້ດູແລ")}
+            aria-label={tr("ອອກຈາກໜ້າຜູ້ດູແລ")}
             className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <LogOut className="h-4 w-4" />
@@ -135,7 +158,7 @@ export default function AdminShell({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="font-admin min-h-screen bg-slate-50 text-slate-900">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-slate-200 bg-white lg:block">
         {sidebar}
@@ -146,7 +169,7 @@ export default function AdminShell({
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
-          aria-label="ເປີດເມນູ"
+          aria-label={tr("ເປີດເມນູ")}
           aria-expanded={menuOpen}
           className="-ml-1.5 grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"
         >
@@ -156,17 +179,18 @@ export default function AdminShell({
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
           {activeItem?.label ?? "PskAdmin"}
         </p>
+        {languageSwitch}
       </header>
 
       {/* Phone / tablet slide-over menu */}
       {menuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="ເມນູ">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={tr("ເມນູ")}>
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setMenuOpen(false)} />
           <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-xl">
             <button
               type="button"
               onClick={() => setMenuOpen(false)}
-              aria-label="ປິດເມນູ"
+              aria-label={tr("ປິດເມນູ")}
               className="absolute right-2 top-2.5 grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
             >
               <X className="h-5 w-5" />

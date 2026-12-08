@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { tr } from "../lib/adminI18n";
 
 export type AdminBroadcastItem = {
   id: string;
@@ -102,11 +103,11 @@ export default function AdminNotifications({ token }: { token: string | null }) 
 
   async function handleFileSelect(file: File) {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setError("ຮອງຮັບສະເພາະຮູບ PNG, JPEG ຫຼື WebP");
+      setError(tr("ຮອງຮັບສະເພາະຮູບ PNG, JPEG ຫຼື WebP"));
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setError("ຮູບພາບຕ້ອງບໍ່ເກີນ 5 MB");
+      setError(tr("ຮູບພາບຕ້ອງບໍ່ເກີນ 5 MB"));
       return;
     }
     try {
@@ -122,13 +123,13 @@ export default function AdminNotifications({ token }: { token: string | null }) 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!title.trim() || !bodyMessage.trim()) {
-      setError("ກະລຸນາປ້ອນຫົວຂໍ້ ແລະ ຂໍ້ຄວາມການແຈ້ງເຕືອນ");
+      setError(tr("ກະລຸນາປ້ອນຫົວຂໍ້ ແລະ ຂໍ້ຄວາມການແຈ້ງເຕືອນ"));
       return;
     }
     // datetime-local has no time zone; convert from the admin's local time.
     const scheduledIso = scheduledAt ? new Date(scheduledAt).toISOString() : null;
     if (scheduledIso && new Date(scheduledIso).getTime() < Date.now() - 60_000) {
-      setError("ເວລາສົ່ງຕ້ອງເປັນເວລາໃນອະນາຄົດ");
+      setError(tr("ເວລາສົ່ງຕ້ອງເປັນເວລາໃນອະນາຄົດ"));
       return;
     }
     setSending(true);
@@ -157,7 +158,7 @@ export default function AdminNotifications({ token }: { token: string | null }) 
       setImageDataUrl(null);
       setImageName("");
       setScheduledAt("");
-      setMessageText("ສົ່ງການແຈ້ງເຕືອນສຳເລັດແລ້ວ");
+      setMessageText(tr("ສົ່ງການແຈ້ງເຕືອນສຳເລັດແລ້ວ"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send notification");
     } finally {
@@ -168,13 +169,13 @@ export default function AdminNotifications({ token }: { token: string | null }) 
   return (
     <section className="min-h-[420px] rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <h2 className="text-xl font-black text-slate-950">ການແຈ້ງເຕືອນ</h2>
+        <h2 className="text-xl font-black text-slate-950">{tr("ການແຈ້ງເຕືອນ")}</h2>
         <label className="relative min-w-60">
           <Search className="absolute left-3 top-3 h-4 w-4 text-orange-500" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="ຄົ້ນຫາ..."
+            placeholder={tr("ຄົ້ນຫາ...")}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-orange-300"
           />
         </label>
@@ -205,23 +206,24 @@ export default function AdminNotifications({ token }: { token: string | null }) 
         >
           <div className="flex items-center gap-2 text-base font-black text-slate-950">
             <Bell className="h-4 w-4 text-orange-500" />
-            <span>ສົ່ງການແຈ້ງເຕືອນ</span>
+            <span>{tr("ສົ່ງການແຈ້ງເຕືອນ")}</span>
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-500">
-              ຫົວຂໍ້ການແຈ້ງເຕືອນ
+              
+              {tr("ຫົວຂໍ້ການແຈ້ງເຕືອນ")}
             </label>
             <input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="ຕົວຢ່າງ: ປີ້ໃກ້ຈະໝົດແລ້ວ!"
+              placeholder={tr("ຕົວຢ່າງ: ປີ້ໃກ້ຈະໝົດແລ້ວ!")}
               className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
             />
           </div>
 
           <div>
-            <p className="text-xs font-bold text-slate-500">ປະເພດ</p>
+            <p className="text-xs font-bold text-slate-500">{tr("ປະເພດ")}</p>
             <div className="mt-2 grid grid-cols-2 gap-3">
               <button
                 type="button"
@@ -233,7 +235,7 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                 }`}
               >
                 <CalendarDays className="h-3.5 w-3.5" />
-                <span>ກິດຈະກຳໃໝ່</span>
+                <span>{tr("ກິດຈະກຳໃໝ່")}</span>
               </button>
               <button
                 type="button"
@@ -245,13 +247,13 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                 }`}
               >
                 <AlertCircle className="h-3.5 w-3.5" />
-                <span>ບັນຫາດ່ວນ</span>
+                <span>{tr("ບັນຫາດ່ວນ")}</span>
               </button>
             </div>
           </div>
 
           <div>
-            <p className="text-xs font-bold text-slate-500">ກຸ່ມເປົ້າໝາຍ</p>
+            <p className="text-xs font-bold text-slate-500">{tr("ກຸ່ມເປົ້າໝາຍ")}</p>
             <div className="mt-2 grid grid-cols-2 gap-3">
               <button
                 type="button"
@@ -263,7 +265,7 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                 }`}
               >
                 <Users className="h-3.5 w-3.5" />
-                <span>ຜູ້ໃຊ້ທັງໝົດ</span>
+                <span>{tr("ຜູ້ໃຊ້ທັງໝົດ")}</span>
               </button>
               <button
                 type="button"
@@ -275,24 +277,24 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>ຜູ້ຈັດງານເທົ່ານັ້ນ</span>
+                <span>{tr("ຜູ້ຈັດງານເທົ່ານັ້ນ")}</span>
               </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500">ຂໍ້ຄວາມ</label>
+            <label className="block text-xs font-bold text-slate-500">{tr("ຂໍ້ຄວາມ")}</label>
             <textarea
               rows={4}
               value={bodyMessage}
               onChange={(event) => setBodyMessage(event.target.value)}
-              placeholder="ພິມຂໍ້ຄວາມການແຈ້ງເຕືອນຂອງທ່ານຢູ່ນີ້..."
+              placeholder={tr("ພິມຂໍ້ຄວາມການແຈ້ງເຕືອນຂອງທ່ານຢູ່ນີ້...")}
               className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-300"
             />
           </div>
 
           <div>
-            <p className="text-xs font-bold text-slate-500">ຮູບພາບການແຈ້ງເຕືອນ (URL)</p>
+            <p className="text-xs font-bold text-slate-500">{tr("ຮູບພາບການແຈ້ງເຕືອນ (URL)")}</p>
             <input
               ref={fileInputRef}
               type="file"
@@ -343,7 +345,8 @@ export default function AdminNotifications({ token }: { token: string | null }) 
 
           <div>
             <label className="block text-xs font-bold text-slate-500">
-              ເວລາສົ່ງ (ຖ້າຕ້ອງການ)
+              
+              {tr("ເວລາສົ່ງ (ຖ້າຕ້ອງການ)")}
             </label>
             <input
               type="datetime-local"
@@ -359,7 +362,7 @@ export default function AdminNotifications({ token }: { token: string | null }) 
             className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-adv-orange px-5 py-3.5 text-sm font-black text-white shadow-md shadow-orange-100 transition hover:bg-orange-600 disabled:opacity-60"
           >
             <Bell className="h-4 w-4" />
-            <span>{sending ? "ກຳລັງສົ່ງ..." : "ສົ່ງການແຈ້ງເຕືອນ"}</span>
+            <span>{sending ? tr("ກຳລັງສົ່ງ...") : tr("ສົ່ງການແຈ້ງເຕືອນ")}</span>
           </button>
         </form>
 
@@ -367,17 +370,19 @@ export default function AdminNotifications({ token }: { token: string | null }) 
         <div>
           <div className="flex items-center gap-2 text-base font-black text-slate-950">
             <Activity className="h-4 w-4 text-slate-400" />
-            <span>ປະຫວັດການແຈ້ງເຕືອນ</span>
+            <span>{tr("ປະຫວັດການແຈ້ງເຕືອນ")}</span>
           </div>
 
           <div className="mt-4 space-y-3">
             {loading && broadcasts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 px-6 py-10 text-center text-sm font-semibold text-slate-400">
-                ກຳລັງໂຫຼດປະຫວັດການແຈ້ງເຕືອນ...
+                
+                {tr("ກຳລັງໂຫຼດປະຫວັດການແຈ້ງເຕືອນ...")}
               </div>
             ) : visibleBroadcasts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 px-6 py-10 text-center text-sm font-semibold text-slate-400">
-                ຍັງບໍ່ມີປະຫວັດການແຈ້ງເຕືອນ.
+                
+                {tr("ຍັງບໍ່ມີປະຫວັດການແຈ້ງເຕືອນ.")}
               </div>
             ) : (
               visibleBroadcasts.map((item) => (
@@ -388,11 +393,13 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                   <div className="flex items-center justify-between gap-3">
                     {item.category === "urgent" ? (
                       <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-600">
-                        ບັນຫາດ່ວນ
+                        
+                        {tr("ບັນຫາດ່ວນ")}
                       </span>
                     ) : (
                       <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-black text-blue-600">
-                        ກິດຈະກຳໃໝ່
+                        
+                        {tr("ກິດຈະກຳໃໝ່")}
                       </span>
                     )}
                     <div className="flex items-center gap-2">
@@ -405,7 +412,8 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                       )}
                       {item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() ? (
                         <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
-                          ຕັ້ງເວລາສົ່ງ{" "}
+                          
+                          {tr("ຕັ້ງເວລາສົ່ງ")}{" "}
                           {new Date(item.scheduledAt).toLocaleString("en-GB", {
                             day: "2-digit",
                             month: "short",
@@ -427,14 +435,14 @@ export default function AdminNotifications({ token }: { token: string | null }) 
                     <div className="flex items-center gap-3">
                       <span className="inline-flex items-center gap-1">
                         <Users className="h-3 w-3" />
-                        {item.audience === "organizers" ? "ຜູ້ຈັດງານເທົ່ານັ້ນ" : "ຜູ້ໃຊ້ທັງໝົດ"}
+                        {item.audience === "organizers" ? tr("ຜູ້ຈັດງານເທົ່ານັ້ນ") : tr("ຜູ້ໃຊ້ທັງໝົດ")}
                       </span>
                       <span className="inline-flex items-center gap-1 font-black text-emerald-600">
                         <CircleCheck className="h-3 w-3" /> SENT
                       </span>
                     </div>
                     <span className="inline-flex items-center gap-1">
-                      <User className="h-3 w-3" /> ອ່ານແລ້ວໂດຍ {item.readCount} ຜູ້ໃຊ້
+                      <User className="h-3 w-3" />  {tr("ອ່ານແລ້ວໂດຍ")} {item.readCount}  {tr("ຜູ້ໃຊ້")}
                     </span>
                   </div>
                 </article>

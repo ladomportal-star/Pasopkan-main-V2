@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, Banknote, CalendarDays, Download, FileText, RefreshCw, Users } from "lucide-react";
 import { Alert, Button, Card, EmptyState, SearchInput, Segmented, Skeleton, Toolbar } from "./admin/AdminUI";
 import { api } from "../lib/api";
+import { tr } from "../lib/adminI18n";
 
 export type AdminAuditLogItem = {
   id: string;
@@ -349,22 +350,23 @@ export default function AdminActivityLog({
       <Card padded={false}>
         <div className="border-b border-slate-100 p-3 sm:p-4">
           <Toolbar>
-            <SearchInput value={search} onChange={setSearch} placeholder="ຄົ້ນຫາການກະທຳ, ລາຍລະອຽດ ຫຼື ຜູ້ດຳເນີນການ" className="sm:flex-1" />
+            <SearchInput value={search} onChange={setSearch} placeholder={tr("ຄົ້ນຫາການກະທຳ, ລາຍລະອຽດ ຫຼື ຜູ້ດຳເນີນການ")} className="sm:flex-1" />
             <Segmented
-              label="ປະເພດ"
+              label={tr("ປະເພດ")}
               value={kind}
               onChange={(value) => setKind(value as Kind)}
               options={[
-                { value: "all", label: "ທັງໝົດ" },
-                { value: "events", label: "ກິດຈະກຳ" },
-                { value: "money", label: "ການເງິນ" },
-                { value: "people", label: "ຜູ້ໃຊ້" },
-                { value: "content", label: "ເນື້ອຫາ" },
+                { value: "all", label: tr("ທັງໝົດ") },
+                { value: "events", label: tr("ກິດຈະກຳ") },
+                { value: "money", label: tr("ການເງິນ") },
+                { value: "people", label: tr("ຜູ້ໃຊ້") },
+                { value: "content", label: tr("ເນື້ອຫາ") },
               ]}
             />
             <div className="flex gap-2">
               <Button onClick={() => void load()} disabled={loading} icon={<RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />}>
-                ໂຫຼດໃໝ່
+                
+                {tr("ໂຫຼດໃໝ່")}
               </Button>
               <Button onClick={exportCsv} icon={<Download className="h-4 w-4" />}>CSV</Button>
             </div>
@@ -374,7 +376,7 @@ export default function AdminActivityLog({
         {loading && logs.length === 0 ? (
           <div className="space-y-2 p-4">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
         ) : shownRows.length === 0 ? (
-          <EmptyState icon={<Activity />} title="ບໍ່ມີລາຍການ" description={search || kind !== "all" ? "ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ປະເພດ." : undefined} />
+          <EmptyState icon={<Activity />} title={tr("ບໍ່ມີລາຍການ")} description={search || kind !== "all" ? tr("ລອງປ່ຽນຄຳຄົ້ນຫາ ຫຼື ປະເພດ.") : undefined} />
         ) : (
           <ul className="divide-y divide-slate-100">
             {shownRows.map((row) => {
@@ -402,7 +404,7 @@ export default function AdminActivityLog({
         {nextCursor && (
           <div className="flex justify-center border-t border-slate-100 p-3">
             <Button onClick={() => void load(nextCursor)} disabled={loading}>
-              {loading ? "ກຳລັງໂຫຼດ…" : "ໂຫຼດເພີ່ມ"}
+              {loading ? tr("ກຳລັງໂຫຼດ…") : tr("ໂຫຼດເພີ່ມ")}
             </Button>
           </div>
         )}

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Banknote, CalendarDays, Download, ReceiptText, RotateCcw, ShoppingBag } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button, Card, CardHeader, EmptyState, Segmented, StatCard, StatGrid } from "./admin/AdminUI";
+import { tr } from "../lib/adminI18n";
 
 export type AdminAnalytics = {
   daily: { day: string; tickets: number; revenueKip: number }[];
@@ -41,10 +42,10 @@ const shortDate = (day: string) =>
   );
 const timeAgo = (iso: string) => {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return "ຫາກໍ່";
-  if (minutes < 60) return `${minutes} ນາທີກ່ອນ`;
+  if (minutes < 1) return tr("ຫາກໍ່");
+  if (minutes < 60) return tr("{0} ນາທີກ່ອນ", minutes);
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} ຊົ່ວໂມງກ່ອນ`;
+  if (hours < 24) return tr("{0} ຊົ່ວໂມງກ່ອນ", hours);
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso));
 };
 
@@ -93,28 +94,28 @@ export default function AdminLiveOverview({
     <div className="space-y-4">
       <StatGrid>
         <StatCard
-          label="ລາຍຮັບທີ່ຢືນຢັນ"
+          label={tr("ລາຍຮັບທີ່ຢືນຢັນ")}
           value={compactKip(summary.verifiedPayments.grossKip)}
           hint={formatKip(summary.verifiedPayments.grossKip)}
           icon={<Banknote />}
           tone="success"
         />
         <StatCard
-          label="ຄຳສັ່ງຊື້ທີ່ຢືນຢັນ"
+          label={tr("ຄຳສັ່ງຊື້ທີ່ຢືນຢັນ")}
           value={formatNumber(summary.orders.confirmed)}
-          hint="ຊຳລະເງິນສຳເລັດ"
+          hint={tr("ຊຳລະເງິນສຳເລັດ")}
           icon={<ShoppingBag />}
         />
         <StatCard
-          label="ກິດຈະກຳທີ່ເຜີຍແຜ່"
+          label={tr("ກິດຈະກຳທີ່ເຜີຍແຜ່")}
           value={formatNumber(summary.events.published)}
-          hint={summary.events.pendingReview ? `${summary.events.pendingReview} ລໍຖ້າກວດ` : "ບໍ່ມີລໍຖ້າກວດ"}
+          hint={summary.events.pendingReview ? tr("{0} ລໍຖ້າກວດ", summary.events.pendingReview) : tr("ບໍ່ມີລໍຖ້າກວດ")}
           icon={<CalendarDays />}
         />
         <StatCard
-          label="ຄືນເງິນແລ້ວ"
+          label={tr("ຄືນເງິນແລ້ວ")}
           value={compactKip(summary.refunds.refundedKip)}
-          hint="ຢືນຢັນໂດຍ PhaJay"
+          hint={tr("ຢືນຢັນໂດຍ PhaJay")}
           icon={<RotateCcw />}
         />
       </StatGrid>
@@ -122,19 +123,19 @@ export default function AdminLiveOverview({
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
-            title="ປີ້ທີ່ຂາຍໄດ້ຕໍ່ວັນ"
-            description="ສະເພາະການຊຳລະທີ່ PhaJay ຢືນຢັນ, ເວລາລາວ"
+            title={tr("ປີ້ທີ່ຂາຍໄດ້ຕໍ່ວັນ")}
+            description={tr("ສະເພາະການຊຳລະທີ່ PhaJay ຢືນຢັນ, ເວລາລາວ")}
             actions={
               <>
                 <Segmented
-                  label="ຊ່ວງເວລາ"
+                  label={tr("ຊ່ວງເວລາ")}
                   value={days}
                   onChange={(value) => setDays(value as typeof days)}
                   options={[
-                    { value: "7", label: "7 ວັນ" },
-                    { value: "14", label: "14 ວັນ" },
-                    { value: "30", label: "30 ວັນ" },
-                    { value: "90", label: "90 ວັນ" },
+                    { value: "7", label: tr("7 ວັນ") },
+                    { value: "14", label: tr("14 ວັນ") },
+                    { value: "30", label: tr("30 ວັນ") },
+                    { value: "90", label: tr("90 ວັນ") },
                   ]}
                 />
                 <Button size="sm" variant="ghost" onClick={exportCsv} disabled={!analytics} icon={<Download className="h-3.5 w-3.5" />}>
@@ -147,15 +148,15 @@ export default function AdminLiveOverview({
             <>
               <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2">
                 <div>
-                  <p className="text-xs text-slate-500">ປີ້ໃນ {range} ວັນ</p>
+                  <p className="text-xs text-slate-500">{tr("ປີ້ໃນ")} {range}  {tr("ວັນ")}</p>
                   <p className="text-lg font-semibold tabular-nums text-slate-900">{formatNumber(periodTickets)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">ລາຍຮັບໃນ {range} ວັນ</p>
+                  <p className="text-xs text-slate-500">{tr("ລາຍຮັບໃນ")} {range}  {tr("ວັນ")}</p>
                   <p className="text-lg font-semibold tabular-nums text-slate-900">{formatKip(periodRevenue)}</p>
                 </div>
               </div>
-              <div className="mt-3 h-64 w-full" role="img" aria-label={`ປີ້ທີ່ຂາຍໄດ້ຕໍ່ວັນ ໃນ ${range} ວັນທີ່ຜ່ານມາ`}>
+              <div className="mt-3 h-64 w-full" role="img" aria-label={tr("ປີ້ທີ່ຂາຍໄດ້ຕໍ່ວັນ ໃນ {0} ວັນທີ່ຜ່ານມາ", range)}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={series} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                     <CartesianGrid vertical={false} stroke="#f1f5f9" />
@@ -174,8 +175,8 @@ export default function AdminLiveOverview({
                       contentStyle={{ fontSize: 13, borderRadius: 8, border: "1px solid #e2e8f0", boxShadow: "0 4px 12px rgba(15,23,42,.08)" }}
                       labelFormatter={(day) => shortDate(String(day))}
                       formatter={(value, _name, item) => [
-                        `${formatNumber(Number(value ?? 0))} ໃບ · ${formatKip(Number(item?.payload?.revenueKip ?? 0))}`,
-                        "ປີ້",
+                        tr("{0} ໃບ · {1}", formatNumber(Number(value ?? 0)), formatKip(Number(item?.payload?.revenueKip ?? 0))),
+                        tr("ປີ້"),
                       ]}
                     />
                     <Line
@@ -191,13 +192,13 @@ export default function AdminLiveOverview({
               </div>
             </>
           ) : (
-            <EmptyState icon={<ReceiptText />} title="ໂຫຼດຂໍ້ມູນກຣາຟບໍ່ໄດ້" description="ລອງກົດໂຫຼດໃໝ່." />
+            <EmptyState icon={<ReceiptText />} title={tr("ໂຫຼດຂໍ້ມູນກຣາຟບໍ່ໄດ້")} description={tr("ລອງກົດໂຫຼດໃໝ່.")} />
           )}
         </Card>
 
         <Card padded={false} className="flex flex-col">
           <div className="p-4 pb-3 sm:p-5 sm:pb-3">
-            <CardHeader title="ການຂາຍລ່າສຸດ" description="ການຊຳລະທີ່ຢືນຢັນແລ້ວ" />
+            <CardHeader title={tr("ການຂາຍລ່າສຸດ")} description={tr("ການຊຳລະທີ່ຢືນຢັນແລ້ວ")} />
           </div>
           {analytics?.recentSales.length ? (
             <ul className="max-h-[340px] flex-1 divide-y divide-slate-100 overflow-auto border-t border-slate-100">
@@ -206,7 +207,7 @@ export default function AdminLiveOverview({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-900">{sale.title}</p>
                     <p className="text-xs text-slate-500">
-                      {sale.tickets} ປີ້ · {timeAgo(sale.verifiedAt)}
+                      {sale.tickets}  {tr("ປີ້ ·")} {timeAgo(sale.verifiedAt)}
                     </p>
                   </div>
                   <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatKip(sale.amountKip)}</p>
@@ -214,13 +215,13 @@ export default function AdminLiveOverview({
               ))}
             </ul>
           ) : (
-            <EmptyState icon={<ReceiptText />} title="ຍັງບໍ່ມີການຂາຍທີ່ຢືນຢັນ" />
+            <EmptyState icon={<ReceiptText />} title={tr("ຍັງບໍ່ມີການຂາຍທີ່ຢືນຢັນ")} />
           )}
         </Card>
       </div>
 
       <Card>
-        <CardHeader title="ກິດຈະກຳຕາມໝວດໝູ່" description={`${formatNumber(totalCategories)} ກິດຈະກຳທັງໝົດ`} />
+        <CardHeader title={tr("ກິດຈະກຳຕາມໝວດໝູ່")} description={tr("{0} ກິດຈະກຳທັງໝົດ", formatNumber(totalCategories))} />
         {totalCategories ? (
           <ul className="mt-4 grid gap-x-10 gap-y-3 md:grid-cols-2">
             {categories.map((row) => (
@@ -239,7 +240,7 @@ export default function AdminLiveOverview({
             ))}
           </ul>
         ) : (
-          <EmptyState icon={<CalendarDays />} title="ຍັງບໍ່ມີກິດຈະກຳ" />
+          <EmptyState icon={<CalendarDays />} title={tr("ຍັງບໍ່ມີກິດຈະກຳ")} />
         )}
       </Card>
     </div>
