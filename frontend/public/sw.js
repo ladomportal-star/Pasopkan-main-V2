@@ -5,7 +5,7 @@
  */
 
 // Bump when cache behavior changes so old, incorrectly cached module responses are removed.
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const STATIC_CACHE_NAME = `pasopkan-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE_NAME = `pasopkan-runtime-${CACHE_VERSION}`;
 const IMAGE_CACHE_NAME = `pasopkan-images-${CACHE_VERSION}`;
@@ -224,6 +224,14 @@ self.addEventListener('fetch', (event) => {
           });
         })
     );
+    return;
+  }
+
+  // Images from other sites (flag icons, emoji pasted from Facebook, organizers' linked
+  // pictures) are left to the browser. A fetch from this worker obeys the page's connect-src,
+  // which does not list those hosts, so it always failed and the catch below swapped every
+  // such picture for the Pasopkan icon.
+  if (url.origin !== self.location.origin) {
     return;
   }
 
