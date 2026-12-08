@@ -40,6 +40,23 @@ const ALLOWED_STYLES = new Set([
   "text-align",
 ]);
 
+/** Emoji pasted from Facebook, WordPress and similar sites arrive as tiny <img> tags that load
+ *  the emoji from their servers. Those servers refuse other sites (Facebook answers with a
+ *  placeholder logo), so the description shows a stray logo or a gap instead of the emoji. */
+const EMOJI_IMAGE_HOST =
+  /^https?:\/\/(?:[a-z0-9-]+\.)*(?:fbcdn\.net|facebook\.com|s\.w\.org|twemoji\.maxcdn\.com|abs\.twimg\.com)\//i;
+const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200d\ufe0f\s]+$/u;
+
+/** The emoji an <img> stands for, or null when it is a real picture. */
+function emojiForImage(el: HTMLElement): string | null {
+  const alt = (el.getAttribute("alt") ?? "").trim();
+  const isEmojiAlt = alt.length > 0 && alt.length <= 16 && EMOJI_ONLY.test(alt) && /\p{Extended_Pictographic}/u.test(alt);
+  if (isEmojiAlt) return alt;
+  const src = el.getAttribute("src") ?? "";
+  if (EMOJI_IMAGE_HOST.test(src) && /emoji/i.test(src)) return "";
+  return null;
+}
+
 const DATA_IMAGE = /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/i;
 
 /** Returns a safe URL, or null. Bare domains ("example.com") become https links,
@@ -108,6 +125,12 @@ function cleanChildren(parent: Element) {
       el.setAttribute("rel", "noopener noreferrer");
     }
     if (tag === "IMG") {
+      // Show a pasted emoji image as the emoji itself (or drop it when it names none).
+      const emoji = emojiForImage(el);
+      if (emoji !== null) {
+        el.replaceWith(el.ownerDocument.createTextNode(emoji));
+        continue;
+      }
       const src = el.getAttribute("src");
       const safe = src === null ? null : safeUrl(src, "image");
       if (!safe) {
