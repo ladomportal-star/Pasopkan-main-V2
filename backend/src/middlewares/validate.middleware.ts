@@ -19,8 +19,20 @@ export function validate(schemas: Schemas) {
           details: z.flattenError(result.error).fieldErrors,
         });
       }
-      // req.query / req.params getters are read-only in Express 5; mutate in place.
-      Object.assign(req[key] as Record<string, unknown>, result.data);
+      // Hand on only what the schema accepted: unknown fields must not reach handlers, which
+      // may spread the body into a database write (e.g. a "role" field on a profile update).
+      if (key === "body") {
+        req.body = result.data;
+        continue;
+      }
+      // req.query / req.params getters are read-only in Express 5; replace their contents in place.
+      const target = req[key] as Record<string, unknown>;
+      const accepted =
+        result.data && typeof result.data === "object"
+          ? (result.data as Record<string, unknown>)
+          : {};
+      for (const field of Object.keys(target)) if (!(field in accepted)) delete target[field];
+      Object.assign(target, accepted);
     }
     next();
   };

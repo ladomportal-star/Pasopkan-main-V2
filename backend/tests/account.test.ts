@@ -75,3 +75,43 @@ describe("account profile", () => {
     expect(await db.user.count({ where: { phone } })).toBe(1);
   });
 });
+
+describe("account profile sync input", () => {
+  it("ignores fields outside the editable profile, such as role", async () => {
+    const auth = await as("sync-role-escalation");
+    const res = await request(app)
+      .post("/api/account/sync")
+      .set(auth)
+      .send({ firstName: "Noy", role: "admin", isSuspended: false, publicId: "P000000001" });
+    expect(res.status).toBe(200);
+    const row = await db.user.findUniqueOrThrow({ where: { authId: "sync-role-escalation" } });
+    expect(row.role).toBe("user");
+    expect(row.publicId).not.toBe("P000000001");
+    expect(row.firstName).toBe("Noy");
+  });
+
+  it("accepts the date of birth in the form the API returns it, and stores only the day", async () => {
+    const auth = await as("sync-dob-roundtrip");
+    const first = await request(app)
+      .post("/api/account/sync")
+      .set(auth)
+      .send({ dateOfBirth: "1995-03-12" });
+    expect(first.status).toBe(200);
+    // Send the profile back exactly as the API returned it, with a new photo-free edit.
+    const again = await request(app)
+      .post("/api/account/sync")
+      .set(auth)
+      .send({ firstName: "Mali", dateOfBirth: first.body.user.dateOfBirth });
+    expect(again.status).toBe(200);
+    expect(String(again.body.user.dateOfBirth)).toMatch(/^1995-03-12/);
+    expect(again.body.user.firstName).toBe("Mali");
+  });
+
+  it("rejects a date of birth that is not a real day", async () => {
+    const auth = await as("sync-dob-invalid");
+    for (const dateOfBirth of ["1995-02-31", "12/03/1995", "not a date"]) {
+      const res = await request(app).post("/api/account/sync").set(auth).send({ dateOfBirth });
+      expect(res.status).toBe(400);
+    }
+  });
+});
