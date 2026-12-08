@@ -304,6 +304,7 @@ export const ADMIN_EN: Record<string, string> = {
   "ອະນຸມັດການຄືນເງິນ": "Approve refund",
   "ໂອນຄືນຜ່ານ PhaJay": "Refund through PhaJay",
   "ລອງໂອນຄືນອີກຄັ້ງ": "Retry refund",
+  "ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອ {0} ວັນກ່ອນ. ໂທຫາຜູ້ຈັດງານເພື່ອຢືນຢັນກ່ອນໂອນເງິນ.": "The bank account was changed {0} days ago. Call the organizer to confirm it before transferring.",
   "ກຳລັງສົ່ງ {0} / {1}": "Sending {0} of {1}",
   "ສົ່ງໄປ PhaJay ແລ້ວ: ສຳເລັດ {0}, ກຳລັງດຳເນີນການ {1}": "Sent to PhaJay: {0} completed, {1} processing",
   "ບັນທຶກການຄືນເງິນນອກລະບົບແລ້ວ": "Outside refund recorded",

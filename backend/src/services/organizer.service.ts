@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
+import { createNotification } from "./notification.service.ts";
 import { computePayout, DEFAULT_PAYOUT_FEE_PERCENT, getPayoutBillUrl } from "./payout.service.ts";
 import type {
   CreateWalkinBody,
@@ -401,7 +402,7 @@ export async function getOrganizerPayoutsAndBank(uid: string) {
           bankName: organizer.bankName,
           accountName: organizer.accountHolder || organizer.name || "",
           accountNumber: organizer.accountNumber,
-          updatedAt: organizer.updatedAt.toISOString(),
+          updatedAt: organizer.bankUpdatedAt?.toISOString() ?? null,
         }
       : null;
 
@@ -490,6 +491,19 @@ export async function getOrganizerPayoutBill(uid: string, eventId: string) {
   return getPayoutBillUrl(eventId);
 }
 
+type BankFields = {
+  bankName?: string | null;
+  accountNumber?: string | null;
+  accountHolder?: string | null;
+};
+/** True when an update would change the payout bank details (a field left undefined is kept). */
+export function bankDetailsChanged(before: BankFields, after: BankFields) {
+  const norm = (v?: string | null) => (v ?? "").trim();
+  return (["bankName", "accountNumber", "accountHolder"] as const).some(
+    (key) => after[key] !== undefined && norm(after[key]) !== norm(before[key]),
+  );
+}
+
 export async function updateOrganizerBankDetails(uid: string, body: OrganizerBankDetailsBody) {
   return db.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
@@ -502,6 +516,8 @@ export async function updateOrganizerBankDetails(uid: string, body: OrganizerBan
     }
 
     const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
+    const changed = !user.organizer || bankDetailsChanged(user.organizer, body);
+    const hadBank = Boolean(user.organizer?.bankName && user.organizer?.accountNumber);
     const updated = user.organizer
       ? await tx.organizer.update({
           where: { id: user.organizer.id },
@@ -509,6 +525,7 @@ export async function updateOrganizerBankDetails(uid: string, body: OrganizerBan
             bankName: body.bankName,
             accountHolder: body.accountHolder,
             accountNumber: body.accountNumber,
+            ...(changed ? { bankUpdatedAt: new Date() } : {}),
           },
         })
       : await tx.organizer.create({
@@ -520,8 +537,24 @@ export async function updateOrganizerBankDetails(uid: string, body: OrganizerBan
             bankName: body.bankName,
             accountHolder: body.accountHolder,
             accountNumber: body.accountNumber,
+            bankUpdatedAt: new Date(),
           },
         });
+
+    // A changed payout account is what an attacker with a stolen login would do first,
+    // so the owner is always told (this notice has no opt-out topic).
+    if (changed && hadBank)
+      await createNotification(
+        uid,
+        {
+          type: "system",
+          title: "Payout bank account changed",
+          titleLo: "ບັນຊີທະນາຄານຮັບເງິນຖືກປ່ຽນ",
+          message: `Your payout bank account was changed to ${body.bankName} ending ${body.accountNumber.slice(-4)}. If this wasn't you, contact Pasopkan immediately.`,
+          messageLo: `ບັນຊີທະນາຄານຮັບເງິນຂອງທ່ານຖືກປ່ຽນເປັນ ${body.bankName} ລົງທ້າຍ ${body.accountNumber.slice(-4)}. ຖ້າບໍ່ແມ່ນທ່ານ, ກະລຸນາຕິດຕໍ່ Pasopkan ທັນທີ.`,
+        },
+        tx,
+      );
 
     await tx.auditLog.create({
       data: {
@@ -542,7 +575,7 @@ export async function updateOrganizerBankDetails(uid: string, body: OrganizerBan
         bankName: updated.bankName!,
         accountName: updated.accountHolder!,
         accountNumber: updated.accountNumber!,
-        updatedAt: updated.updatedAt.toISOString(),
+        updatedAt: updated.bankUpdatedAt?.toISOString() ?? null,
       },
     };
   });

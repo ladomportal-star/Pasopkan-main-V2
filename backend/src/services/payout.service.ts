@@ -30,6 +30,8 @@ type PayoutRow = {
     bankName: string | null;
     accountNumber: string | null;
     accountHolder: string | null;
+    /** When the bank details last changed; a recent change should be confirmed before paying. */
+    bankUpdatedAt: string | null;
     contactEmail: string | null;
     contactPhone: string | null;
     /** The account that owns the organizer profile: the person who will be paid. */
@@ -105,6 +107,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
           bankName: true,
           accountNumber: true,
           accountHolder: true,
+          bankUpdatedAt: true,
           contactEmail: true,
           contactPhone: true,
           user: {
@@ -182,6 +185,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
         bankName: event.organizer.bankName,
         accountNumber: event.organizer.accountNumber,
         accountHolder: event.organizer.accountHolder,
+        bankUpdatedAt: event.organizer.bankUpdatedAt?.toISOString() ?? null,
         contactEmail: event.organizer.contactEmail,
         contactPhone: event.organizer.contactPhone,
         owner: {

@@ -2,7 +2,8 @@ export interface BankAccountInfo {
   bankName: string;
   accountName: string;
   accountNumber: string;
-  updatedAt?: string;
+  /** When the bank details last changed; null when no change has been recorded. */
+  updatedAt?: string | null;
 }
 
 export interface PayoutBill {
