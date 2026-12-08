@@ -29,7 +29,6 @@ import {
   Users,
   Map as MapIcon,
   Star,
-  MessageSquare,
   Send,
   Languages,
   Globe,
@@ -54,8 +53,6 @@ import {
   AlertCircle,
   ExternalLink,
   Video,
-  Mail,
-  Phone,
 } from "lucide-react";
 import { LaoEvent, TicketTier, Coupon } from "../data/events";
 import { api } from "../lib/api";
@@ -151,7 +148,6 @@ const translations = {
     verifiedOrganizer: "Verified Partner",
     contactOrganizer: "Contact Organizer",
     aboutOrganizer: "About the Host",
-    organizerEmail: "Organizer Email",
     reportEvent: "Report Event",
     reportTitle: "Report Event Issues",
     reportReason: "Reason for reporting",
@@ -222,7 +218,6 @@ const translations = {
     verifiedOrganizer: "ພັນທະມິດທີ່ໄດ້ຮັບການຢືນຢັນ",
     contactOrganizer: "ຕິດຕໍ່ຜູ້ຈັດງານ",
     aboutOrganizer: "ກ່ຽວກັບຜູ້ຈັດງານ",
-    organizerEmail: "ອີເມວຜູ້ຈັດງານ",
   },
 };
 
@@ -2040,34 +2035,12 @@ export default function EventDetails({
 
                   {/* Organizer Contact & Social Links */}
                   {Boolean(
-                    event.organizerEmail ||
-                    event.organizerPhone ||
                     event.organizerSocialLinks?.facebook ||
                     event.organizerSocialLinks?.instagram ||
-                    event.organizerSocialLinks?.whatsapp ||
                     event.organizerSocialLinks?.tiktok ||
                     event.organizerSocialLinks?.website
                   ) && (
                     <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
-                      {event.organizerEmail && (
-                        <a
-                          href={`mailto:${event.organizerEmail}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
-                          title={event.organizerEmail}
-                        >
-                          <Mail className="w-3 h-3 text-adv-orange" />
-                          <span className="truncate max-w-[150px]">{event.organizerEmail}</span>
-                        </a>
-                      )}
-                      {event.organizerPhone && (
-                        <a
-                          href={`tel:${event.organizerPhone}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
-                        >
-                          <Phone className="w-3 h-3 text-adv-orange" />
-                          <span>{event.organizerPhone}</span>
-                        </a>
-                      )}
                       {event.organizerSocialLinks?.facebook && (
                         <a
                           href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
@@ -2088,17 +2061,6 @@ export default function EventDetails({
                         >
                           <Instagram className="w-3 h-3" />
                           <span>Instagram</span>
-                        </a>
-                      )}
-                      {event.organizerSocialLinks?.whatsapp && (
-                        <a
-                          href={event.organizerSocialLinks.whatsapp.startsWith("http") ? event.organizerSocialLinks.whatsapp : `https://wa.me/${event.organizerSocialLinks.whatsapp.replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-xs font-bold transition-colors"
-                        >
-                          <MessageSquare className="w-3 h-3" />
-                          <span>WhatsApp</span>
                         </a>
                       )}
                       {event.organizerSocialLinks?.website && (
@@ -2724,34 +2686,12 @@ export default function EventDetails({
 
                 {/* Organizer Contact & Social Links */}
                 {Boolean(
-                  event.organizerEmail ||
-                  event.organizerPhone ||
                   event.organizerSocialLinks?.facebook ||
                   event.organizerSocialLinks?.instagram ||
-                  event.organizerSocialLinks?.whatsapp ||
                   event.organizerSocialLinks?.tiktok ||
                   event.organizerSocialLinks?.website
                 ) && (
                   <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
-                    {event.organizerEmail && (
-                      <a
-                        href={`mailto:${event.organizerEmail}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
-                        title={event.organizerEmail}
-                      >
-                        <Mail className="w-3 h-3 text-adv-orange" />
-                        <span className="truncate max-w-[150px]">{event.organizerEmail}</span>
-                      </a>
-                    )}
-                    {event.organizerPhone && (
-                      <a
-                        href={`tel:${event.organizerPhone}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-orange-50 text-gray-600 hover:text-adv-orange border border-gray-200/60 text-xs font-semibold transition-colors"
-                      >
-                        <Phone className="w-3 h-3 text-adv-orange" />
-                        <span>{event.organizerPhone}</span>
-                      </a>
-                    )}
                     {event.organizerSocialLinks?.facebook && (
                       <a
                         href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
@@ -2772,17 +2712,6 @@ export default function EventDetails({
                       >
                         <Instagram className="w-3 h-3" />
                         <span>Instagram</span>
-                      </a>
-                    )}
-                    {event.organizerSocialLinks?.whatsapp && (
-                      <a
-                        href={event.organizerSocialLinks.whatsapp.startsWith("http") ? event.organizerSocialLinks.whatsapp : `https://wa.me/${event.organizerSocialLinks.whatsapp.replace(/[^0-9]/g, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/50 text-xs font-bold transition-colors"
-                      >
-                        <MessageSquare className="w-3 h-3" />
-                        <span>WhatsApp</span>
                       </a>
                     )}
                     {event.organizerSocialLinks?.website && (

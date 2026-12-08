@@ -48,8 +48,25 @@ function publicRegistration<
     attendeeQuestions: registrationQuestions(privateDetails?.attendeeQuestions),
     ticketSaleWindows: privateDetails?.ticketSaleWindows ?? [],
     bookingSlotCapacities: privateDetails?.bookingSlotCapacities ?? {},
-    organizerSocialLinks: privateDetails?.organizerSocialLinks ?? {},
+    organizerSocialLinks: publicOrganizerLinks(privateDetails?.organizerSocialLinks),
   };
+}
+/**
+ * Organizer contact details (email, phone, WhatsApp) are for admins only. They stay out of
+ * public reads; the owning organizer and admins read the event through ownerInclude instead.
+ */
+const privateOrganizerLinkKeys = new Set([
+  "eventOrganizerEmail",
+  "eventOrganizerPhone",
+  "whatsapp",
+]);
+function publicOrganizerLinks(links: unknown) {
+  if (!links || typeof links !== "object" || Array.isArray(links)) return {};
+  return Object.fromEntries(
+    Object.entries(links as Record<string, unknown>).filter(
+      ([key]) => !privateOrganizerLinkKeys.has(key),
+    ),
+  );
 }
 function publicOrganizer(organizer: Record<string, unknown>) {
   const {
@@ -57,6 +74,8 @@ function publicOrganizer(organizer: Record<string, unknown>) {
     accountNumber: _account,
     accountHolder: _holder,
     userId: _user,
+    contactEmail: _email,
+    contactPhone: _phone,
     ...visible
   } = organizer;
   return visible;

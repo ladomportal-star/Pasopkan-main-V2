@@ -315,6 +315,66 @@ describe("events", () => {
     ).not.toHaveProperty("privateDetails");
   });
 
+  it("keeps organizer email, phone and WhatsApp for admins and the owner only", async () => {
+    const owner = await as("org-contact");
+    const event = await createEvent(app, owner, {
+      title: "Contact Privacy Show",
+      organizer: {
+        name: "Contact Host",
+        contactEmail: "host@example.com",
+        contactPhone: "02055555555",
+      },
+      privateDetails: {
+        organizerSocialLinks: {
+          eventOrganizerName: "Contact Host",
+          eventOrganizerEmail: "event-host@example.com",
+          eventOrganizerPhone: "02066666666",
+          whatsapp: "8562077777777",
+          facebook: "facebook.com/contacthost",
+        },
+      },
+    });
+    const secrets = [
+      "host@example.com",
+      "02055555555",
+      "event-host@example.com",
+      "02066666666",
+      "8562077777777",
+    ];
+
+    const guest = await request(app).get(`/api/events/${event.id}`);
+    const stranger = await request(app)
+      .get(`/api/events/${event.id}`)
+      .set(await as("contact-stranger"));
+    const list = await request(app).get("/api/events");
+    const listed = list.body.events.find((e: { id: string }) => e.id === event.id);
+    for (const body of [guest.body.event, stranger.body.event, listed]) {
+      expect(body).toBeTruthy();
+      const text = JSON.stringify(body);
+      for (const secret of secrets) expect(text).not.toContain(secret);
+      // Public profile details still show.
+      expect(body.organizer.name).toBe("Contact Host");
+      expect(body.organizerSocialLinks.facebook).toBe("facebook.com/contacthost");
+      expect(body.organizerSocialLinks.eventOrganizerName).toBe("Contact Host");
+    }
+
+    const own = await request(app).get(`/api/events/${event.id}`).set(owner);
+    expect(own.body.event.organizer.contactEmail).toBe("host@example.com");
+    expect(own.body.event.privateDetails.organizerSocialLinks.eventOrganizerPhone).toBe(
+      "02066666666",
+    );
+
+    const admin = await as("contact-admin");
+    await db.user.upsert({
+      where: { authId: "contact-admin" },
+      create: { authId: "contact-admin", email: "contact-admin@test.local", role: "admin" },
+      update: { role: "admin" },
+    });
+    const asAdmin = await request(app).get(`/api/events/${event.id}`).set(admin);
+    expect(asAdmin.body.event.organizer.contactPhone).toBe("02055555555");
+    expect(asAdmin.body.event.privateDetails.organizerSocialLinks.whatsapp).toBe("8562077777777");
+  });
+
   it("hides drafts from the public catalog and from other users, but not from the owner", async () => {
     const owner = await as("org-2");
     const draft = await createEvent(app, owner, { title: "Secret Draft", status: "draft" });
