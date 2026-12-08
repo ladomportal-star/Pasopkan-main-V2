@@ -13,6 +13,46 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 /** Apply a payment the provider has confirmed as paid. The signed webhook and the status poll
  *  both go through here, so a late payment is handled the same way whichever arrives first.
  *  Idempotent: running it again repairs a missing late-payment refund but never repeats effects. */
+/** Tell the buyer when PhaJay reports that their refund was sent or could not be sent. */
+async function notifyRefundOutcome(tx: Prisma.TransactionClient, refundId: string, status: string) {
+  if (status !== "succeeded" && status !== "failed") return;
+  const refund = await tx.refund.findUnique({
+    where: { id: refundId },
+    select: {
+      amountKip: true,
+      payment: {
+        select: {
+          orderId: true,
+          order: {
+            select: { orderNumber: true, eventTitle: true, user: { select: { authId: true } } },
+          },
+        },
+      },
+    },
+  });
+  if (!refund) return;
+  const { order } = refund.payment;
+  const amount = refund.amountKip.toLocaleString("en-US");
+  const sent = status === "succeeded";
+  await createNotification(
+    order.user.authId,
+    {
+      type: "ticket",
+      topic: "refunds",
+      title: sent ? "Refund sent" : "Refund delayed",
+      titleLo: sent ? "ໂອນເງິນຄືນແລ້ວ" : "ການຄືນເງິນຊັກຊ້າ",
+      message: sent
+        ? `${amount} LAK for ${order.eventTitle} (${order.orderNumber}) has been sent back to your account.`
+        : `We could not send the refund for ${order.eventTitle} (${order.orderNumber}) yet. Pasopkan will follow up with you.`,
+      messageLo: sent
+        ? `ເງິນ ${amount} ກີບ ສຳລັບ ${order.eventTitle} (${order.orderNumber}) ຖືກໂອນຄືນເຂົ້າບັນຊີຂອງທ່ານແລ້ວ.`
+        : `ຍັງບໍ່ສາມາດໂອນເງິນຄືນສຳລັບ ${order.eventTitle} (${order.orderNumber}) ໄດ້. Pasopkan ຈະຕິດຕໍ່ທ່ານ.`,
+      data: { orderId: refund.payment.orderId, refundId },
+    },
+    tx,
+  );
+}
+
 async function settlePaidPayment(
   tx: Prisma.TransactionClient,
   paymentId: string,
@@ -51,11 +91,33 @@ async function settlePaidPayment(
       {
         type: "ticket",
         title: "Payment confirmed",
-        message: order.eventTitle,
-        data: { orderId: order.id, transactionId },
+        titleLo: "ຊຳລະເງິນສຳເລັດ",
+        message: `We received your payment for ${order.eventTitle} (${order.orderNumber}). Your tickets are in My Tickets.`,
+        messageLo: `ໄດ້ຮັບການຊຳລະເງິນສຳລັບ ${order.eventTitle} (${order.orderNumber}) ແລ້ວ. ປີ້ຂອງທ່ານຢູ່ໃນ ປີ້ຂອງຂ້ອຍ.`,
+        data: { eventId: order.eventId, orderId: order.id, transactionId },
       },
       tx,
     );
+    const host = await tx.event.findUnique({
+      where: { id: order.eventId },
+      select: { organizer: { select: { user: { select: { authId: true } } } } },
+    });
+    const hostUid = host?.organizer.user.authId;
+    if (hostUid && hostUid !== order.user.authId) {
+      const tickets = await tx.orderItem.count({ where: { orderId: order.id } });
+      await createNotification(
+        hostUid,
+        {
+          type: "ticket",
+          title: "New ticket order",
+          titleLo: "ມີຄຳສັ່ງຊື້ປີ້ໃໝ່",
+          message: `${order.orderNumber}: ${tickets} ticket(s) for ${order.eventTitle}, paid.`,
+          messageLo: `${order.orderNumber}: ປີ້ ${tickets} ໃບ ສຳລັບ ${order.eventTitle}, ຊຳລະແລ້ວ.`,
+          data: { eventId: order.eventId, orderId: order.id },
+        },
+        tx,
+      );
+    }
     isPaid = true;
   } else if (order.status === "pending" || order.status === "cancelled") {
     // The hold ran out before the money arrived. If the expiry job has not run yet, expire the
@@ -230,10 +292,7 @@ class PaymentService {
             : ("pending" as const);
       // Webhooks can arrive late, out of order, or be resent. A settled payment only moves
       // forward to refunded; a stale "pending" or "failed" event must not undo it.
-      if (
-        payment.state === "refunded" ||
-        (payment.state === "completed" && state !== "refunded")
-      )
+      if (payment.state === "refunded" || (payment.state === "completed" && state !== "refunded"))
         return {
           txId: verified.transactionId,
           isPaid: payment.state === "completed" && payment.order.status === "confirmed",
@@ -281,6 +340,7 @@ class PaymentService {
         where: { id: refund.id },
         data: { providerRefundId: result.refundId, status: result.status },
       });
+      await notifyRefundOutcome(tx, refund.id, result.status);
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
@@ -310,6 +370,7 @@ class PaymentService {
         where: { id: refund.id },
         data: { status: result.status },
       });
+      if (result.status !== refund.status) await notifyRefundOutcome(tx, refund.id, result.status);
       if (result.status === "succeeded") {
         await tx.payment.update({ where: { id: refund.paymentId }, data: { state: "refunded" } });
         await tx.order.update({

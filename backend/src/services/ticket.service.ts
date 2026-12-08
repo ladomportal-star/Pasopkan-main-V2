@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { db } from "../config/database.ts";
 import { env } from "../config/env.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
-import { createNotification } from "./notification.service.ts";
+import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { getOrCreateUser } from "./user.service.ts";
 import { saleBoundary, validateAttendees } from "./event-registration.ts";
 import type { PaymentCheckoutMethod } from "./payment-provider.ts";
@@ -70,11 +70,14 @@ export function orderEventStart(order: {
   selectedTime?: string | null;
   event: { startDate?: Date | null; startTime?: string | null };
 }): Date | null {
-  const day = /^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0]
-    ?? order.event.startDate?.toISOString().slice(0, 10);
+  const day =
+    /^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0] ??
+    order.event.startDate?.toISOString().slice(0, 10);
   if (!day) return null;
   const clock =
-    clockOf(order.selectedDate ? order.selectedTime : null) ?? clockOf(order.event.startTime) ?? "00:00";
+    clockOf(order.selectedDate ? order.selectedTime : null) ??
+    clockOf(order.event.startTime) ??
+    "00:00";
   const value = new Date(`${day}T${clock}:00+07:00`);
   return Number.isFinite(value.getTime()) ? value : null;
 }
@@ -110,10 +113,7 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
     if (order.event.status !== "cancelled") {
       const startsAt = orderEventStart(order);
       if (startsAt && Date.now() > startsAt.getTime() - REFUND_CUTOFF_MS)
-        throw new HttpError(
-          409,
-          "Refund requests close 48 hours before the event starts",
-        );
+        throw new HttpError(409, "Refund requests close 48 hours before the event starts");
     }
 
     const refundReason = reason?.trim() || "Customer requested refund from Ticket Dashboard";
@@ -168,6 +168,7 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
         uid,
         {
           type: "ticket",
+          topic: "refunds",
           title: "Refund request submitted",
           titleLo: "ສົ່ງຄຳຮ້ອງຂໍຄືນເງິນສຳເລັດ",
           message: `Your refund request for ${order.eventTitle} (${order.orderNumber}) has been submitted.`,
@@ -177,13 +178,9 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
         tx,
       );
 
-      const admins = await tx.user.findMany({
-        where: { role: "admin" },
-        select: { authId: true },
-      });
-      for (const admin of admins) {
+      for (const adminUid of await activeAdminUids(tx)) {
         await createNotification(
-          admin.authId,
+          adminUid,
           {
             type: "noted",
             title: "New ticket refund request",
@@ -419,24 +416,33 @@ export async function createOrder(input: CreateOrderInput) {
       },
       include: { items: true },
     });
-    await createNotification(
-      input.uid,
-      {
-        type: "ticket",
-        title: paid ? "Ticket confirmed" : "Awaiting payment",
-        message: event.title,
-        data: { eventId: event.id, orderId: order.id },
-      },
-      tx,
-    );
+    // Paid orders are announced when PhaJay confirms the payment (settlePaidPayment);
+    // an "awaiting payment" note here would stay behind for every abandoned checkout.
+    if (paid) {
+      const count = order.items.length;
+      await createNotification(
+        input.uid,
+        {
+          type: "ticket",
+          title: "Ticket confirmed",
+          titleLo: "ຢືນຢັນປີ້ແລ້ວ",
+          message: `Your ${count === 1 ? "ticket" : `${count} tickets`} for ${event.title} (${order.orderNumber}) ${count === 1 ? "is" : "are"} ready in My Tickets.`,
+          messageLo: `ປີ້ ${count} ໃບ ສຳລັບ ${event.title} (${order.orderNumber}) ພ້ອມໃຊ້ຢູ່ໃນ ປີ້ຂອງຂ້ອຍ.`,
+          data: { eventId: event.id, orderId: order.id },
+        },
+        tx,
+      );
+    }
     if (paid && event.organizer.user.authId !== input.uid)
       await createNotification(
         event.organizer.user.authId,
         {
           type: "ticket",
           title: "New ticket order",
-          message: event.title,
-          data: { orderId: order.id },
+          titleLo: "ມີຄຳສັ່ງຊື້ປີ້ໃໝ່",
+          message: `${order.orderNumber}: ${order.items.length} ticket(s) for ${event.title}.`,
+          messageLo: `${order.orderNumber}: ປີ້ ${order.items.length} ໃບ ສຳລັບ ${event.title}.`,
+          data: { eventId: event.id, orderId: order.id },
         },
         tx,
       );

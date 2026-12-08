@@ -34,7 +34,10 @@ async function pendingOrder(buyer: string) {
     .send({ eventId: event.id, tierId: event.tiers[0].id, quantity: 2 });
   expect(res.status).toBe(200);
   expect(res.body.order.status).toBe("pending");
-  return { order: res.body.order as { id: string; orderNumber: string }, tierId: event.tiers[0].id };
+  return {
+    order: res.body.order as { id: string; orderNumber: string },
+    tierId: event.tiers[0].id,
+  };
 }
 const webhook = (orderNumber: string, transactionId: string, status: string, amountKip = 200000) =>
   paymentService.recordWebhook(
@@ -67,9 +70,27 @@ describe("payment settlement", () => {
     const { order } = await pendingOrder("settle-ok");
     const result = await webhook(order.orderNumber, "TX-OK", "paid");
     expect(result.isPaid).toBe(true);
-    const row = await db.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
+    const row = await db.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { items: true },
+    });
     expect(row.status).toBe("confirmed");
     expect(row.items.every((i) => i.status === "valid")).toBe(true);
+
+    // The buyer gets one "Payment confirmed" notice (no stale "awaiting payment" notice),
+    // and the organizer hears about the paid order.
+    const buyer = await db.notification.findMany({ where: { user: { authId: "settle-ok" } } });
+    expect(buyer.map((n) => n.title)).toEqual(["Payment confirmed"]);
+    expect(buyer[0].titleLo).toBeTruthy();
+    const host = await db.notification.findMany({
+      where: { user: { authId: "settle-ok-host" } },
+    });
+    expect(host.map((n) => n.title)).toEqual(["New ticket order"]);
+    expect(host[0].message).toContain("2 ticket");
+
+    // A repeated webhook does not notify twice.
+    await webhook(order.orderNumber, "TX-OK", "paid");
+    expect(await db.notification.count({ where: { user: { authId: "settle-ok" } } })).toBe(1);
   });
 
   it("refunds a payment that lands after the hold ends but before the expiry job runs", async () => {
@@ -79,7 +100,10 @@ describe("payment settlement", () => {
     const result = await webhook(order.orderNumber, "TX-LATE", "paid");
     expect(result.isPaid).toBe(false);
 
-    const row = await db.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
+    const row = await db.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { items: true },
+    });
     expect(row.status).toBe("cancelled");
     expect(row.items.every((i) => i.status === "void")).toBe(true);
     const payment = await db.payment.findFirstOrThrow({

@@ -186,7 +186,9 @@ describe("admin: refunds", () => {
       where: { id: { in: [fresh.order.id, alreadyRequested.order.id] } },
       select: { userId: true },
     });
-    const notes = await db.notification.findMany({ where: { data: { path: ["eventId"], equals: event.id } } });
+    const notes = await db.notification.findMany({
+      where: { data: { path: ["eventId"], equals: event.id } },
+    });
     for (const { userId } of orders) {
       const mine = notes.filter((n) => n.userId === userId);
       expect(mine).toHaveLength(1);
@@ -194,8 +196,12 @@ describe("admin: refunds", () => {
       expect(mine[0].message).toMatch(/full refund/);
     }
     expect(notes.filter((n) => n.title === "Your event was cancelled")).toHaveLength(1);
-    expect((await request(app).post(`/api/admin/events/${event.id}/cancel`).set(adminAuth)).status).toBe(200);
-    expect(await db.notification.count({ where: { data: { path: ["eventId"], equals: event.id } } })).toBe(3);
+    expect(
+      (await request(app).post(`/api/admin/events/${event.id}/cancel`).set(adminAuth)).status,
+    ).toBe(200);
+    expect(
+      await db.notification.count({ where: { data: { path: ["eventId"], equals: event.id } } }),
+    ).toBe(3);
   });
 
   it("refuses to approve a refund once the organizer has been paid out", async () => {
@@ -241,6 +247,26 @@ describe("admin: refunds", () => {
       expect.objectContaining({ id: ids[0], ok: false, error: "Refund already reviewed" }),
       expect.objectContaining({ id: ids[1], ok: true }),
     ]);
+  });
+
+  it("tells the buyer when a refund request is rejected", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const { order, buyerUid } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    const refund = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, reason: "Changed mind" });
+    const reject = await request(app)
+      .post(`/api/admin/refunds/${refund.body.refund.id}/reject`)
+      .set(adminAuth);
+    expect(reject.status).toBe(200);
+
+    const notices = await db.notification.findMany({ where: { user: { authId: buyerUid } } });
+    const rejected = notices.find((n) => n.title === "Refund request not approved");
+    expect(rejected).toBeDefined();
+    expect(rejected!.messageLo).toBeTruthy();
+    expect(rejected!.message).toContain(order.orderNumber);
   });
 
   it("does not invent a payment when a buyer asks to refund an unpaid order", async () => {
@@ -556,5 +582,28 @@ describe("admin: scheduled broadcasts", () => {
       .set(adminAuth)
       .send({ title: "Bad", message: "x", scheduledAt: "2026-12-01T10:00" });
     expect(noZone.status).toBe(400);
+  });
+
+  it("skips users who turned off system updates, unless the broadcast is urgent", async () => {
+    const adminAuth = await admin();
+    const optedOutUid = `quiet-${randomUUID()}`;
+    const optedOut = await db.user.create({ data: { authId: optedOutUid } });
+    await db.notificationPreference.create({
+      data: { userId: optedOut.id, systemUpdatesEnabled: false },
+    });
+
+    await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "New events", message: "Come see" });
+    await request(app)
+      .post("/api/admin/notifications/broadcast")
+      .set(adminAuth)
+      .send({ title: "Service outage", message: "Down tonight", category: "urgent" });
+
+    const titles = (await db.notification.findMany({ where: { userId: optedOut.id } })).map(
+      (n) => n.title,
+    );
+    expect(titles).toEqual(["Service outage"]);
   });
 });

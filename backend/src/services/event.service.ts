@@ -5,7 +5,7 @@ import { HttpError } from "../middlewares/error.middleware.ts";
 import { consumeSubmissionOtp, validateSubmissionOtp } from "./event-submission-otp.service.ts";
 import type { CreateEventBody, UpdateEventBody } from "../validators/event.validator.ts";
 import { registrationQuestions } from "./event-registration.ts";
-import { createNotification } from "./notification.service.ts";
+import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { sanitizeRichText } from "../utils/html.ts";
 const publicInclude = {
   tiers: { orderBy: { sortOrder: "asc" } },
@@ -394,6 +394,7 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
             organizerUser.authId,
             {
               type: approved ? "verified" : "system",
+              topic: "eventStatus",
               title: approved ? "Event approved" : "Event needs changes",
               titleLo: approved ? "ກິດຈະກຳຜ່ານການອະນຸມັດ" : "ກິດຈະກຳຕ້ອງປັບປຸງ",
               message: approved
@@ -414,14 +415,11 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
           );
         }
       } else if (actor.role === "organizer" && data.status === "pending_review") {
-        const admins = await tx.user.findMany({
-          where: { role: "admin" },
-          select: { authId: true },
-        });
+        const adminUids = await activeAdminUids(tx);
         await Promise.all(
-          admins.map((admin) =>
+          adminUids.map((adminUid) =>
             createNotification(
-              admin.authId,
+              adminUid,
               {
                 type: "noted",
                 title: "Event submitted for review",

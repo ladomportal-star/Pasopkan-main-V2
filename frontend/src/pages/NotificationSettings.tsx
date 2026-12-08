@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, Check, CircleX, Layers3, LoaderCircle,
-  Mail, Save, Settings, ShieldCheck, SlidersHorizontal, Smartphone, Wallet,
+  Bell, Save, Settings, ShieldCheck, SlidersHorizontal, Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -18,9 +18,8 @@ const preferenceKeys = [
 const copy = {
   en: {
     title: 'Notification Settings', subtitle: 'Manage how and which notifications you receive on Pasopkan.', back: 'Back to Account',
-    channels: 'Notification channels', channelsDesc: 'Choose how you want to receive Pasopkan notifications.',
-    push: 'Push Notifications', pushDesc: 'Receive notifications on your device.',
-    email: 'Email Notifications', emailDesc: 'Receive account updates and important notices by email.',
+    channels: 'Where notifications appear', channelsDesc: 'Pasopkan notifications appear in the bell at the top of the site when you are signed in. Email and phone push notifications are not available yet.',
+    always: 'You always receive payment confirmations, cancelled events and new orders for your events.',
     types: 'Notification types and content', typesDesc: 'Choose which activity you want to be notified about.',
     system: 'System updates and announcements', systemDesc: 'Service updates, announcements, and important information.',
     events: 'Event status', eventsDesc: 'Updates about event review, approval, and publishing.',
@@ -32,9 +31,8 @@ const copy = {
   },
   lo: {
     title: 'ຕັ້ງຄ່າການແຈ້ງເຕືອນ', subtitle: 'ຈັດການວິທີ ແລະ ເນື້ອຫາການແຈ້ງເຕືອນຂອງທ່ານໃນ Pasopkan.', back: 'ກັບຄືນໄປໜ້າບັນຊີ',
-    channels: 'ຊ່ອງທາງການຮັບແຈ້ງເຕືອນ', channelsDesc: 'ເລືອກຊ່ອງທາງທີ່ທ່ານຕ້ອງການຮັບການແຈ້ງເຕືອນ.',
-    push: 'ການແຈ້ງເຕືອນແບບ Push (Push Notifications)', pushDesc: 'ຮັບການແຈ້ງເຕືອນໃນອຸປະກອນຂອງທ່ານ.',
-    email: 'ການແຈ້ງເຕືອນຜ່ານອີເມວ (Email)', emailDesc: 'ຮັບຂ່າວສານບັນຊີ ແລະ ຂໍ້ມູນສຳຄັນຜ່ານອີເມວ.',
+    channels: 'ບ່ອນທີ່ຈະເຫັນການແຈ້ງເຕືອນ', channelsDesc: 'ການແຈ້ງເຕືອນຂອງ Pasopkan ຈະສະແດງຢູ່ປຸ່ມກະດິ່ງດ້ານເທິງຂອງເວັບໄຊ ເມື່ອທ່ານເຂົ້າລະບົບ. ຍັງບໍ່ມີການແຈ້ງເຕືອນທາງອີເມວ ຫຼື Push ໃນໂທລະສັບ.',
+    always: 'ທ່ານຈະໄດ້ຮັບການແຈ້ງເຕືອນສະເໝີ ສຳລັບການຊຳລະເງິນ, ກິດຈະກຳທີ່ຖືກຍົກເລີກ ແລະ ຄຳສັ່ງຊື້ໃໝ່ຂອງກິດຈະກຳທ່ານ.',
     types: 'ປະເພດ ແລະ ເນື້ອຫາການແຈ້ງເຕືອນ', typesDesc: 'ເລືອກກິດຈະກຳທີ່ທ່ານຕ້ອງການຮັບການແຈ້ງເຕືອນ.',
     system: 'ອັບເດດລະບົບ ແລະ ການປະກາດ', systemDesc: 'ການແຈ້ງເຕືອນຂ່າວສານ ແລະ ການອັບເດດຈາກລະບົບ.',
     events: 'ການອະນຸມັດກິດຈະກຳ', eventsDesc: 'ການແຈ້ງເຕືອນເມື່ອກິດຈະກຳຜ່ານການກວດສອບ ແລະ ອະນຸມັດ.',
@@ -96,10 +94,6 @@ export default function NotificationSettings() {
     setSaving(false);
   };
 
-  const rows = [
-    { key: 'pushEnabled', title: t.push, description: t.pushDesc, icon: Smartphone, tone: 'text-orange-500 bg-orange-50' },
-    { key: 'emailEnabled', title: t.email, description: t.emailDesc, icon: Mail, tone: 'text-blue-500 bg-blue-50' },
-  ] as const;
   const categoryRows = [
     { key: 'systemUpdatesEnabled', title: t.system, description: t.systemDesc, icon: Layers3, tone: 'text-purple-500 bg-purple-50' },
     { key: 'eventStatusEnabled', title: t.events, description: t.eventsDesc, icon: ShieldCheck, tone: 'text-emerald-500 bg-emerald-50' },
@@ -107,7 +101,7 @@ export default function NotificationSettings() {
     { key: 'payoutsEnabled', title: t.payouts, description: t.payoutsDesc, icon: Wallet, tone: 'text-teal-500 bg-teal-50' },
   ] as const;
 
-  const renderRows = (items: typeof rows | typeof categoryRows) => items.map((row, index) => {
+  const renderRows = (items: typeof categoryRows) => items.map((row, index) => {
     const Icon = row.icon;
     const isEnabled = preferences?.[row.key] ?? false;
     return (
@@ -161,10 +155,10 @@ export default function NotificationSettings() {
           <>
         <section className="mb-5 rounded-3xl border border-gray-100 bg-white px-5 py-5 shadow-sm sm:px-6">
               <div className="mb-2 flex items-center gap-3 border-b border-gray-100 pb-4">
-                <Smartphone className="h-5 w-5 text-[#ff5a00]" />
-            <div><h2 className="text-sm font-bold text-slate-900">{t.channels}</h2><p className="mt-0.5 text-[10px] text-slate-500">{t.channelsDesc}</p></div>
+                <Bell className="h-5 w-5 text-[#ff5a00]" />
+            <div><h2 className="text-sm font-bold text-slate-900">{t.channels}</h2><p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">{t.channelsDesc}</p></div>
               </div>
-              {renderRows(rows)}
+              <p className="pt-1 text-[11px] leading-relaxed text-slate-600">{t.always}</p>
             </section>
             <section className="rounded-3xl border border-gray-100 bg-white px-5 py-5 shadow-sm sm:px-6">
               <div className="mb-2 flex items-center gap-3 border-b border-gray-100 pb-4">

@@ -45,5 +45,6 @@ export async function removeAllNotifications(req: Request, res: Response) {
 export async function createNotification(req: Request, res: Response) {
   const { userUid, ...input } = req.body;
   const notification = await insertNotification(userUid, input);
+  if (!notification) return fail(res, "User not found", 404);
   return ok(res, { notification }, 201);
 }

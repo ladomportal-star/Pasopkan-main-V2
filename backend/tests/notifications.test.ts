@@ -2,11 +2,16 @@ import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
 import { db } from "../src/config/database.ts";
-import { createNotification } from "../src/services/notification.service.ts";
+import { createNotification as notifyExisting } from "../src/services/notification.service.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
 
 const app = createApp();
+/** Notifications go only to existing accounts; most tests start from a signed-up user. */
+const createNotification: typeof notifyExisting = async (uid, input, exec) => {
+  await db.user.upsert({ where: { authId: uid }, create: { authId: uid }, update: {} });
+  return notifyExisting(uid, input, exec);
+};
 const inbox = async (user: string, query = "") =>
   request(app)
     .get(`/api/notifications${query}`)
@@ -101,6 +106,37 @@ describe("notifications (database-backed, per user)", () => {
     expect((await inbox("erin")).body.notifications).toHaveLength(0);
   });
 
+  it("respects the user's notification settings for each topic", async () => {
+    const user = await db.user.create({ data: { authId: "quiet-user" } });
+    await db.notificationPreference.create({
+      data: { userId: user.id, refundsEnabled: false, payoutsEnabled: false },
+    });
+
+    expect(
+      await notifyExisting("quiet-user", { topic: "refunds", title: "Refund", message: "r" }),
+    ).toBeNull();
+    expect(
+      await createNotification("quiet-user", { topic: "payouts", title: "Payout", message: "p" }),
+    ).toBeNull();
+    await createNotification("quiet-user", {
+      topic: "eventStatus",
+      title: "Approved",
+      message: "e",
+    });
+    // Notices without a topic (payment confirmations, cancellations) always arrive.
+    await createNotification("quiet-user", { title: "Payment confirmed", message: "m" });
+
+    const titles = (await inbox("quiet-user")).body.notifications.map(
+      (n: { title: string }) => n.title,
+    );
+    expect(titles.sort()).toEqual(["Approved", "Payment confirmed"]);
+  });
+
+  it("does not create a user just to notify an unknown id", async () => {
+    expect(await notifyExisting("ghost-user", { title: "Hi", message: "x" })).toBeNull();
+    expect(await db.user.count({ where: { authId: "ghost-user" } })).toBe(0);
+  });
+
   it("rejects a malformed id", async () => {
     const res = await request(app)
       .patch("/api/notifications/not-a-uuid/read")
@@ -147,6 +183,15 @@ describe("notifications (database-backed, per user)", () => {
     await db.user.create({
       data: { authId: "the-admin", email: "admin@test.local", role: "admin" },
     });
+
+    // An unknown user is not created on the fly.
+    const unknown = await request(app)
+      .post("/api/notifications")
+      .set(await as("the-admin"))
+      .send(body);
+    expect(unknown.status).toBe(404);
+    expect(await db.user.count({ where: { authId: "target-user" } })).toBe(0);
+    await db.user.create({ data: { authId: "target-user" } });
 
     const bad = await request(app)
       .post("/api/notifications")
