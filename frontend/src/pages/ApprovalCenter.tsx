@@ -71,7 +71,8 @@ import {
   textareaClass,
   Toolbar,
 } from "../components/admin/AdminUI";
-import { adminLocale, tr, trAs } from "../lib/adminI18n";
+import { adminLanguage, adminLocale, categoryName, tr, trAs } from "../lib/adminI18n";
+import { formatLocationDisplay } from "../lib/laosLocations";
 import { useLanguage } from "../context/LanguageContext";
 
 type Application = {
@@ -1083,7 +1084,9 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                         event.organizer.user.phone ||
                         event.organizer.contactEmail ||
                         event.organizer.user.email;
-                      const location = [event.venueName, event.district, event.province].filter(Boolean).join(", ");
+                      const location = event.venueName || event.province || event.district || event.addressText
+                        ? formatLocationDisplay(event, adminLanguage())
+                        : "";
                       const startAt = event.startDate ? new Date(event.startDate) : null;
                       const daysUntil = startAt
                         ? Math.ceil((startAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000))
@@ -1105,7 +1108,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap gap-1.5">
                                   <Badge>{event.dateType === "booking" ? tr("ແບບຈອງ") : tr("ທົ່ວໄປ")}</Badge>
-                                  {event.category && <Badge>{event.category}</Badge>}
+                                  {event.category && <Badge>{categoryName(event.category)}</Badge>}
                                   {urgent && <Badge tone="danger">{tr("ອີກ")} {daysUntil}  {tr("ມື້")}</Badge>}
                                 </div>
                                 <h3 className="mt-1.5 line-clamp-2 font-semibold text-slate-900">{event.title}</h3>
@@ -1345,8 +1348,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                         </Link>
                                         <p className="max-w-[340px] truncate text-xs text-slate-500">
                                           {event.organizer.name}
-                                          {event.venueName || event.province ? ` · ${event.venueName || event.province}` : ""}
-                                          {event.category ? ` · ${event.category}` : ""}
+                                          {event.venueName || event.province ? ` · ${formatLocationDisplay(event, adminLanguage())}` : ""}
+                                          {event.category ? ` · ${categoryName(event.category)}` : ""}
                                         </p>
                                       </div>
                                     </div>
@@ -2286,7 +2289,7 @@ function OrganizerManagement({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-900">{event.title}</p>
                       <p className="truncate text-xs text-slate-500">
-                        {event.category || event.eventType || tr("ກິດຈະກຳ")}
+                        {categoryName(event.category) || event.eventType || tr("ກິດຈະກຳ")}
                         {event.startDate ? ` · ${formatEventDateDDMMYYYY(event.startDate)}` : ""}
                         {event.venueName ? ` · ${event.venueName}` : ""}
                       </p>

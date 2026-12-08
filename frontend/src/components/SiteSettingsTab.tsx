@@ -1992,7 +1992,8 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                         {ticketSponsorsForm.isEnabled && resolvedPreviewAd.isDisplayed && resolvedPreviewAd.bannerUrl ? (
                           <div className="pt-2 pb-0.5 flex flex-col items-center justify-center shrink-0 border-t border-gray-100/80 mt-1 w-full">
                             {/* Full-width sponsor banner */}
-                            <div className="w-full h-14 rounded-xl overflow-hidden bg-gray-50 border border-gray-200/80 shadow-2xs">
+                            {/* Same size and crop as the real e-ticket (ETicketModal) */}
+                            <div className="w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl overflow-hidden bg-gray-50 border border-gray-200/80 shadow-2xs">
                               <img 
                                 src={resolvedPreviewAd.bannerUrl} 
                                 alt={resolvedPreviewAd.name || 'Ad Banner'} 
@@ -2005,28 +2006,52 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                             </div>
                           </div>
                         ) : (
-                          <div className="pt-2 pb-1 text-center border-t border-gray-100 mt-1">
-                            <span className="text-[10px] italic font-medium text-gray-400">
-                              {lang === 'en' ? '(Ad banner disabled on E-Tickets)' : '(ປິດການສະແດງຜົນໂຄສະນາເທິງປີ້)'}
-                            </span>
+                          <div className="pt-2 pb-0.5 mt-1 w-full border-t border-gray-100/80">
+                            <div className="flex h-11 sm:h-12 w-full items-center justify-center rounded-xl sm:rounded-2xl border-2 border-dashed border-gray-200 text-[11px] font-semibold text-gray-400">
+                              {lang === 'en' ? 'No banner — buyers see nothing here' : 'ບໍ່ມີປ້າຍ — ຜູ້ຊື້ຈະບໍ່ເຫັນຫຍັງຢູ່ບ່ອນນີ້'}
+                            </div>
                           </div>
                         )}
                       </div>
                     </div>
 
-                    <div className="text-center pt-1">
-                      <p className="text-[11px] font-bold text-gray-600">
-                        {resolvedPreviewAd.status === 'active_custom' ? (
-                          <span className="text-green-600">● {lang === 'en' ? `Showing Custom Ad: ${resolvedPreviewAd.name}` : `ກຳລັງສະແດງ: ${resolvedPreviewAd.name}`}</span>
-                        ) : resolvedPreviewAd.status === 'expired_fallback' ? (
-                          <span className="text-red-600">● {lang === 'en' ? 'Time Expired → Reverted to default "Pasopkan ads.png"' : 'ໝົດເວລາ → ກັບໄປໃຊ້ "Pasopkan ads.png"'}</span>
-                        ) : resolvedPreviewAd.status === 'scheduled_future' ? (
-                          <span className="text-yellow-600">● {lang === 'en' ? 'Upcoming → Reverted to default "Pasopkan ads.png"' : 'ຍັງບໍ່ຮອດເວລາ → ໃຊ້ "Pasopkan ads.png"'}</span>
-                        ) : (
-                          <span className="text-gray-400">{lang === 'en' ? 'Showing Default "Pasopkan ads.png"' : 'ສະແດງຮູບມາດຕະຖານ "Pasopkan ads.png"'}</span>
-                        )}
-                      </p>
-                    </div>
+                    {(() => {
+                      const fmt = (value?: string) =>
+                        value ? new Date(value).toLocaleString(lang === 'en' ? 'en-GB' : 'lo-LA', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+                      const start = ticketSponsorsForm.startDate || ticketSponsorsForm.sponsors?.[0]?.startDate;
+                      const end = ticketSponsorsForm.endDate || ticketSponsorsForm.sponsors?.[0]?.endDate;
+                      const state = !ticketSponsorsForm.isEnabled
+                        ? { tone: 'bg-gray-100 text-gray-700 border-gray-200', dot: 'bg-gray-400',
+                            title: lang === 'en' ? 'Ads are OFF' : 'ປິດໂຄສະນາຢູ່',
+                            detail: lang === 'en' ? 'E-tickets show no banner. Turn on "Show Ad Banner on E-Tickets" and save to show one.' : 'ປີ້ຈະບໍ່ມີປ້າຍໂຄສະນາ. ເປີດ "ສະແດງປ້າຍໂຄສະນາເທິງປີ້" ແລ້ວບັນທຶກ ເພື່ອສະແດງ.' }
+                        : resolvedPreviewAd.status === 'active_custom'
+                        ? { tone: 'bg-green-50 text-green-800 border-green-200', dot: 'bg-green-500',
+                            title: lang === 'en' ? `Live: ${resolvedPreviewAd.name}` : `ກຳລັງສະແດງ: ${resolvedPreviewAd.name}`,
+                            detail: end ? (lang === 'en' ? `Until ${fmt(end)}, then the default banner.` : `ຈົນຮອດ ${fmt(end)}, ຈາກນັ້ນໃຊ້ຮູບມາດຕະຖານ.`) : (lang === 'en' ? 'No end date.' : 'ບໍ່ມີວັນສິ້ນສຸດ.') }
+                        : resolvedPreviewAd.status === 'scheduled_future'
+                        ? { tone: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-500',
+                            title: lang === 'en' ? `Scheduled: starts ${fmt(start)}` : `ຕັ້ງເວລາແລ້ວ: ເລີ່ມ ${fmt(start)}`,
+                            detail: lang === 'en' ? 'Until then, tickets show the default banner.' : 'ກ່ອນຮອດເວລານັ້ນ ປີ້ຈະສະແດງຮູບມາດຕະຖານ.' }
+                        : resolvedPreviewAd.status === 'expired_fallback'
+                        ? { tone: 'bg-red-50 text-red-800 border-red-200', dot: 'bg-red-500',
+                            title: lang === 'en' ? `Ad ended ${fmt(end)}` : `ໂຄສະນາໝົດເວລາ ${fmt(end)}`,
+                            detail: lang === 'en' ? 'Tickets show the default banner. Set new dates to run it again.' : 'ປີ້ສະແດງຮູບມາດຕະຖານ. ຕັ້ງວັນໃໝ່ເພື່ອສະແດງອີກ.' }
+                        : { tone: 'bg-blue-50 text-blue-800 border-blue-200', dot: 'bg-blue-500',
+                            title: lang === 'en' ? 'Showing the default banner' : 'ກຳລັງສະແດງຮູບມາດຕະຖານ',
+                            detail: lang === 'en' ? 'The sponsor ad is switched off or has no image.' : 'ໂຄສະນາຜູ້ສະໜັບສະໜູນຖືກປິດ ຫຼື ບໍ່ມີຮູບ.' };
+                      return (
+                        <div className={`mx-auto w-full max-w-[360px] rounded-xl border px-3.5 py-2.5 ${state.tone}`} role="status">
+                          <p className="flex items-center gap-2 text-xs font-bold">
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${state.dot}`} />
+                            {state.title}
+                          </p>
+                          <p className="mt-0.5 pl-4 text-[11px] font-medium opacity-80">{state.detail}</p>
+                          <p className="mt-1 pl-4 text-[10px] font-medium opacity-60">
+                            {lang === 'en' ? 'Preview only — click Save to apply to all e-tickets.' : 'ເປັນພຽງຕົວຢ່າງ — ກົດບັນທຶກ ເພື່ອໃຊ້ກັບປີ້ທັງໝົດ.'}
+                          </p>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
