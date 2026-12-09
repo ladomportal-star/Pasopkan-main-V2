@@ -1891,7 +1891,7 @@ export default function Account() {
                   >
                     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
                       <div
-                        className={`w-full sm:w-28 aspect-[16/9] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm relative flex items-center justify-center ${
+                        className={`w-40 sm:w-32 aspect-[4/5] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm relative flex items-center justify-center ${
                           theme === "dark" ? "bg-zinc-950" : "bg-gray-100"
                         }`}
                       >
