@@ -48,6 +48,7 @@ import {
   BarChart3,
   Building2,
   Share2,
+  Maximize2,
 } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -321,6 +322,15 @@ function compactTicketCode(ticketCode: string): string {
 }
 
 export default function Account() {
+  const [eventImagePreview, setEventImagePreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!eventImagePreview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEventImagePreview(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [eventImagePreview]);
   const [toastQueue, setToastQueue] = useState<
     {
       id: string;
@@ -1889,25 +1899,37 @@ export default function Account() {
                         : "bg-white border-gray-100 text-adv-slate"
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
-                      <div
-                        className={`w-full sm:w-28 aspect-[16/9] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm relative flex items-center justify-center ${
-                          theme === "dark" ? "bg-zinc-950" : "bg-gray-100"
-                        }`}
-                      >
-                        {selectedEvent.image ? (
+                    <div className="flex flex-row items-start gap-4 sm:gap-5">
+                      {selectedEvent.image ? (
+                        <button
+                          type="button"
+                          onClick={() => setEventImagePreview(selectedEvent.image)}
+                          aria-label={lang === "lo" ? "ເບິ່ງຮູບເຕັມ" : "View full image"}
+                          className={`group w-20 sm:w-32 aspect-[4/5] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm relative cursor-zoom-in focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-adv-orange/30 ${
+                            theme === "dark" ? "bg-zinc-950" : "bg-gray-100"
+                          }`}
+                        >
                           <img
                             src={selectedEvent.image}
                             alt={selectedEvent.title}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                           />
-                        ) : (
+                          <span className="absolute bottom-1 right-1 w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <Maximize2 className="w-3 h-3" />
+                          </span>
+                        </button>
+                      ) : (
+                        <div
+                          className={`w-20 sm:w-32 aspect-[4/5] shrink-0 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm flex items-center justify-center ${
+                            theme === "dark" ? "bg-zinc-950" : "bg-gray-100"
+                          }`}
+                        >
                           <ImageIcon className="w-6 h-6 text-gray-400" aria-hidden="true" />
-                        )}
-                      </div>
-                      <div className="flex-1 text-center sm:text-left min-w-0 pt-1">
-                        <div className="flex flex-wrap items-center gap-2.5 justify-center sm:justify-start mb-2 sm:mb-3">
-                          <h3 className="text-xl sm:text-2xl font-black text-adv-slate dark:text-white truncate">
+                        </div>
+                      )}
+                      <div className="flex-1 text-left min-w-0 sm:pt-1">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 justify-start mb-2 sm:mb-3">
+                          <h3 className="w-full sm:w-auto text-lg sm:text-2xl font-black leading-snug text-adv-slate dark:text-white line-clamp-2 sm:truncate break-words">
                             {selectedEvent.title}
                           </h3>
                           {selectedEvent.dateType === "booking" && (
@@ -1932,9 +1954,9 @@ export default function Account() {
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2.5 sm:gap-5 text-sm sm:text-base text-gray-500 dark:text-gray-400 font-semibold">
-                          <span className="flex items-center gap-1.5 sm:gap-2">
-                            <CalendarIcon className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-adv-orange shrink-0" />
+                        <div className="flex flex-col sm:flex-row items-start justify-start gap-1.5 sm:gap-5 text-[13px] sm:text-base text-gray-500 dark:text-gray-400 font-semibold">
+                          <span className="flex items-start gap-1.5 sm:gap-2">
+                            <CalendarIcon className="w-4 h-4 mt-0.5 sm:mt-0 sm:w-5 sm:h-5 text-adv-orange shrink-0" />
                             {(() => {
                               // Booking experience
                               if (selectedEvent.dateType === "booking") {
@@ -2004,8 +2026,8 @@ export default function Account() {
                                 : "Date to be announced";
                             })()}
                           </span>
-                          <span className="flex items-center gap-1.5 sm:gap-2">
-                            <MapPin className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-adv-orange shrink-0" />{" "}
+                          <span className="flex items-start gap-1.5 sm:gap-2">
+                            <MapPin className="w-4 h-4 mt-0.5 sm:mt-0 sm:w-5 sm:h-5 text-adv-orange shrink-0" />{" "}
                             {formatLocationDisplay(selectedEvent, lang as "lo" | "en") ||
                               selectedEvent.location ||
                               selectedEvent.venue ||
@@ -3643,6 +3665,40 @@ export default function Account() {
       </div>
 
       {/* 1. Full Seating Map Modal */}
+      {/* Full-size event image */}
+      <AnimatePresence>
+        {eventImagePreview && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={lang === "lo" ? "ຮູບກິດຈະກຳ" : "Event image"}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setEventImagePreview(null)}
+            className="fixed inset-0 z-[200] bg-black/90 flex items-center justify-center p-4 cursor-zoom-out"
+          >
+            <button
+              type="button"
+              onClick={() => setEventImagePreview(null)}
+              aria-label={lang === "lo" ? "ປິດ" : "Close"}
+              autoFocus
+              className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-6 h-6" />
+            </button>
+            <motion.img
+              initial={{ scale: 0.94 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.94 }}
+              src={eventImagePreview}
+              alt=""
+              className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <AnimatePresence>
         {showFullMap && selectedEvent?.seatingMap && (
           <motion.div

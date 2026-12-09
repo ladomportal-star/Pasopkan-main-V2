@@ -6,27 +6,18 @@ import {
   User,
   Plus,
   Search,
-  Shield,
-  Moon,
-  Sun,
-  Menu,
   X,
-  Compass,
   Globe,
-  Activity,
-  MapPin,
-  Zap,
   Lightbulb,
   Mountain,
   PartyPopper,
   Bell,
-  Calendar,
-  Info,
-  Star,
   ChevronRight,
-  ArrowLeft,
-  ShieldCheck,
   AlertCircle,
+  CheckCheck,
+  ArrowRight,
+  RotateCcw,
+  Clock,
 } from "lucide-react";
 import Logo from "./Logo";
 import SearchModal from "./SearchModal";
@@ -35,6 +26,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications, timeAgo } from "../context/NotificationsContext";
 import type { AppNotification } from "../types";
+import { notificationStyle, formatNotificationTime } from "../lib/notificationStyle";
 import { PWAInstallButton } from "./PWAInstallButton";
 
 const translations = {
@@ -82,31 +74,6 @@ const translations = {
   },
 };
 
-function getNavbarNotifIcon(
-  notif: any,
-): React.ComponentType<{ className?: string }> {
-  if (typeof notif?.icon === "function") {
-    return notif.icon;
-  }
-  if (
-    notif?.icon &&
-    typeof notif.icon === "object" &&
-    (notif.icon.$$typeof || notif.icon.render)
-  ) {
-    return notif.icon;
-  }
-  const status = notif?.status;
-  const type = notif?.type;
-  if (status === "approved" || type === "verified") return ShieldCheck;
-  if (status === "rejected") return AlertCircle;
-  if (type === "upcomingEvent") return Calendar;
-  if (type === "ticket") return Ticket;
-  if (type === "promo") return Star;
-  if (type === "noted") return Info;
-  if (type === "system") return AlertCircle;
-  return Bell;
-}
-
 export default function Navbar() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -115,9 +82,10 @@ export default function Navbar() {
     null,
   );
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
-  const { notifications, unreadCount, markRead, markAllRead, refresh, error } =
+  const { notifications, unreadCount, loading, markRead, markAllRead, refresh, error } =
     useNotifications();
   const notificationRef = useRef<HTMLDivElement>(null);
+  const detailCloseRef = useRef<HTMLButtonElement>(null);
 
   const hasUnread = unreadCount > 0;
   const { lang, toggleLanguage } = useLanguage();
@@ -147,6 +115,23 @@ export default function Navbar() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  // Escape closes the detail view first, then the panel.
+  useEffect(() => {
+    if (!isNotificationsOpen && !selectedNotif) return;
+    function handleKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (selectedNotif) setSelectedNotif(null);
+      else setIsNotificationsOpen(false);
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [isNotificationsOpen, selectedNotif]);
+
+  // Move keyboard focus into the detail view when it opens.
+  useEffect(() => {
+    if (selectedNotif) detailCloseRef.current?.focus();
+  }, [selectedNotif]);
 
   const markAllAsRead = () => {
     void markAllRead();
@@ -239,9 +224,10 @@ export default function Navbar() {
                 <Ticket className="w-5 h-5" />
               </Link>
 
-              {/* Notification Bell with Dropdown */}
+              {/* Notification bell and panel */}
               <div className="relative" ref={notificationRef}>
                 <button
+                  type="button"
                   onClick={() => {
                     if (!isAuthenticated || !token) {
                       navigate('/login');
@@ -251,115 +237,142 @@ export default function Navbar() {
                     setIsNotificationsOpen(willOpen);
                     if (willOpen) void refresh();
                   }}
-                  className="flex h-10 w-10 items-center justify-center text-adv-slate hover:text-adv-orange transition-all relative rounded-full hover:bg-gray-50 cursor-pointer"
+                  className={`flex h-10 w-10 items-center justify-center transition-all relative rounded-full cursor-pointer ${
+                    isNotificationsOpen
+                      ? "bg-orange-50 text-adv-orange"
+                      : "text-adv-slate hover:text-adv-orange hover:bg-gray-50"
+                  }`}
                   title={t.notifications}
                   aria-label={t.notifications}
+                  aria-haspopup="true"
+                  aria-expanded={isNotificationsOpen}
                 >
                   <Bell className="w-5 h-5" />
                   {hasUnread && (
-                    <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-adv-orange rounded-full ring-2 ring-white animate-pulse" />
+                    <span className="absolute top-1 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-adv-orange text-white text-[10px] font-bold leading-[18px] text-center ring-2 ring-white">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
                   )}
                 </button>
 
-                {/* Notifications Dropdown */}
                 <AnimatePresence>
                   {isNotificationsOpen && (
                     <motion.div
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                      initial={{ opacity: 0, y: 8, scale: 0.97 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-gray-100 py-3 z-50 overflow-hidden"
+                      exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                      transition={{ duration: 0.16, ease: "easeOut" }}
+                      style={{ transformOrigin: "top right" }}
+                      className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] max-w-[400px] bg-white rounded-2xl shadow-2xl shadow-black/10 ring-1 ring-black/5 z-50 overflow-hidden flex flex-col"
                     >
-                      <div className="flex items-center justify-between px-4 pb-2 border-b border-gray-100">
-                        <div className="flex items-center gap-2">
-                          <Bell className="w-4 h-4 text-adv-orange" />
-                          <h3 className="font-bold text-sm text-adv-slate">
+                      {/* Header */}
+                      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <h3 className="font-bold text-base text-adv-slate truncate">
                             {t.notifications}
                           </h3>
+                          {hasUnread && (
+                            <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-adv-orange">
+                              {lang === "lo" ? `${unreadCount} ໃໝ່` : `${unreadCount} new`}
+                            </span>
+                          )}
                         </div>
                         {hasUnread && (
                           <button
+                            type="button"
                             onClick={markAllAsRead}
-                            className="text-xs font-bold text-adv-orange hover:text-orange-600 transition-colors"
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-gray-500 hover:text-adv-orange hover:bg-orange-50 transition-colors cursor-pointer"
                           >
+                            <CheckCheck className="w-3.5 h-3.5" />
                             {t.markAsRead}
                           </button>
                         )}
                       </div>
 
-                      <div
-                        className={`overflow-y-auto overscroll-contain divide-y divide-gray-50 [scrollbar-width:thin] [scrollbar-color:#CBD5E1_transparent] ${
-                          notifications.length > 4
-                            ? "max-h-[295px]"
-                            : "max-h-none"
-                        }`}
-                      >
-                        {notifications.length === 0 ? (
-                          <div className="py-8 px-4 flex flex-col items-center justify-center text-center">
-                            <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-adv-orange mb-2.5 shadow-sm">
-                              <Bell className="w-5 h-5 text-adv-orange" />
-                            </div>
-                            <p className="text-xs font-bold text-adv-slate mb-0.5">
-                              {error
-                                ? (lang === "lo" ? "ໂຫຼດການແຈ້ງເຕືອນບໍ່ສຳເລັດ" : "Could not load notifications")
-                                : (lang === "lo" ? "ຍັງບໍ່ມີການແຈ້ງເຕືອນໃໝ່" : "No new notifications")}
-                            </p>
-                            <p className="text-xs text-gray-400">
-                              {error
-                                ? (lang === "lo" ? "ກວດກາການເຊື່ອມຕໍ່ ແລ້ວເປີດແຖບນີ້ອີກຄັ້ງ" : "Check your connection and reopen this panel to retry")
-                                : t.noNotifications}
-                            </p>
-                          </div>
-                        ) : (
-                          notifications.map((notif) => {
-                            const NotifIcon = getNavbarNotifIcon(notif);
-                            return (
-                              <div
-                                key={notif.id}
-                                onClick={() => handleNotifClick(notif)}
-                                className={`p-3 hover:bg-gray-50 cursor-pointer transition-colors flex items-start gap-3 ${
-                                  notif.isUnread ? "bg-orange-50/30" : ""
-                                }`}
-                              >
-                                <div className="w-8 h-8 rounded-xl bg-orange-100/60 text-adv-orange flex items-center justify-center shrink-0 mt-0.5">
-                                  <NotifIcon className="w-4 h-4" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <p className="text-xs font-bold text-adv-slate truncate">
-                                      {lang === "lo" && notif.titleLo
-                                        ? notif.titleLo
-                                        : notif.title}
-                                    </p>
-                                    {notif.isUnread && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-adv-orange shrink-0" />
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-gray-500 line-clamp-2 mt-0.5 leading-relaxed">
-                                    {lang === "lo" && notif.messageLo
-                                      ? notif.messageLo
-                                      : notif.message}
-                                  </p>
-                                  <span className="text-xs text-gray-400 font-medium mt-1 block">
-                                    {timeAgo(notif.createdAt, lang)}
-                                  </span>
+                      {/* List */}
+                      <div className="max-h-[min(440px,calc(100vh-220px))] overflow-y-auto overscroll-contain border-t border-gray-100 [scrollbar-width:thin] [scrollbar-color:#CBD5E1_transparent]">
+                        {notifications.length === 0 && loading ? (
+                          <div className="p-2" aria-busy="true">
+                            {[0, 1, 2].map((i) => (
+                              <div key={i} className="flex items-start gap-3 p-2.5 animate-pulse">
+                                <div className="w-10 h-10 rounded-xl bg-gray-100 shrink-0" />
+                                <div className="flex-1 space-y-2 py-1">
+                                  <div className="h-3 w-2/5 rounded bg-gray-100" />
+                                  <div className="h-3 w-4/5 rounded bg-gray-100" />
                                 </div>
                               </div>
-                            );
-                          })
+                            ))}
+                          </div>
+                        ) : notifications.length === 0 ? (
+                          <div className="py-10 px-6 flex flex-col items-center text-center">
+                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-3 ${error ? "bg-red-50 text-red-500" : "bg-orange-50 text-adv-orange"}`}>
+                              {error ? <AlertCircle className="w-6 h-6" /> : <Bell className="w-6 h-6" />}
+                            </div>
+                            <p className="text-sm font-bold text-adv-slate">
+                              {error
+                                ? (lang === "lo" ? "ໂຫຼດການແຈ້ງເຕືອນບໍ່ສຳເລັດ" : "Could not load notifications")
+                                : (lang === "lo" ? "ທ່ານອ່ານຄົບໝົດແລ້ວ" : "You're all caught up")}
+                            </p>
+                            <p className="mt-1 text-xs text-gray-500 max-w-[240px] leading-relaxed">
+                              {error
+                                ? (lang === "lo" ? "ກວດກາການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່." : "Check your internet connection and try again.")
+                                : (lang === "lo" ? "ການຢືນຢັນປີ້, ການຄືນເງິນ ແລະ ຂ່າວກິດຈະກຳຂອງທ່ານຈະສະແດງຢູ່ນີ້." : "Ticket confirmations, refunds and event updates will appear here.")}
+                            </p>
+                            {error && (
+                              <button
+                                type="button"
+                                onClick={() => void refresh()}
+                                className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-4 py-2 text-xs font-bold text-adv-slate hover:border-adv-orange hover:text-adv-orange transition-colors cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                {lang === "lo" ? "ລອງໃໝ່" : "Try again"}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <ul className="p-1.5">
+                            {notifications.map((notif) => {
+                              const style = notificationStyle(notif, lang);
+                              const NotifIcon = style.icon;
+                              return (
+                                <li key={notif.id}>
+                                  <button
+                                    type="button"
+                                    data-notif-row
+                                    onClick={() => handleNotifClick(notif)}
+                                    className={`group relative w-full text-left flex items-start gap-3 rounded-xl p-2.5 pr-7 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adv-orange/40 ${
+                                      notif.isUnread ? "bg-orange-50/50 hover:bg-orange-50" : "hover:bg-gray-50"
+                                    }`}
+                                  >
+                                    <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${style.tile}`}>
+                                      <NotifIcon className="w-[18px] h-[18px]" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <p className={`text-sm leading-snug truncate ${notif.isUnread ? "font-bold text-adv-slate" : "font-semibold text-gray-600"}`}>
+                                        {lang === "lo" && notif.titleLo ? notif.titleLo : notif.title}
+                                      </p>
+                                      <p className={`text-xs line-clamp-2 mt-0.5 leading-relaxed ${notif.isUnread ? "text-gray-600" : "text-gray-500"}`}>
+                                        {lang === "lo" && notif.messageLo ? notif.messageLo : notif.message}
+                                      </p>
+                                      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-gray-400">
+                                        <span className={`font-semibold ${style.labelColor}`}>{style.label}</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>{timeAgo(notif.createdAt, lang)}</span>
+                                      </p>
+                                    </div>
+                                    {notif.isUnread ? (
+                                      <span className="absolute right-3 top-4 w-2 h-2 rounded-full bg-adv-orange" aria-label={lang === "lo" ? "ຍັງບໍ່ໄດ້ອ່ານ" : "Unread"} />
+                                    ) : (
+                                      <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                    )}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
                         )}
                       </div>
 
-                      <div className="px-3 py-2 border-t border-gray-100 flex items-center justify-between bg-gray-50/70">
-                        <Link
-                          to="/notifications"
-                          onClick={() => setIsNotificationsOpen(false)}
-                          className="text-xs font-bold text-gray-500 hover:text-adv-orange transition-colors px-1 py-0.5"
-                        >
-                          {lang === "lo" ? "ເບິ່ງທັງໝົດ" : "View All"}
-                        </Link>
-                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -391,161 +404,118 @@ export default function Navbar() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
       />
-      {/* Notification Detail Slide-over */}
+      {/* Notification detail */}
       <AnimatePresence>
-        {selectedNotif && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedNotif(null)}
-              className="fixed inset-0 bg-adv-slate/20 backdrop-blur-sm z-[100]"
-            />
-
-            {/* Panel */}
-            <motion.div
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl z-[110] flex flex-col"
-            >
-              <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
+        {selectedNotif && (() => {
+          const style = notificationStyle(selectedNotif, lang);
+          const DetailIcon = style.icon;
+          const detailTitle = lang === "lo" && selectedNotif.titleLo ? selectedNotif.titleLo : selectedNotif.title;
+          const detailMessage = lang === "lo" && selectedNotif.messageLo ? selectedNotif.messageLo : selectedNotif.message;
+          // Skip what the title or message already says.
+          const showLabel = !detailTitle.toLowerCase().includes(style.label.toLowerCase());
+          const reason = selectedNotif.rejectionReason?.trim();
+          const showReason = !!reason && !detailMessage.includes(reason);
+          return (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSelectedNotif(null)}
+                className="fixed inset-0 bg-black/30 backdrop-blur-[2px] z-[100]"
+              />
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="notif-detail-title"
+                initial={{ x: "100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "100%" }}
+                transition={{ type: "spring", damping: 30, stiffness: 260 }}
+                className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl z-[110] flex flex-col"
+              >
+                <div className="flex items-center justify-between gap-3 px-5 h-16 border-b border-gray-100 shrink-0">
+                  <h2 className="font-bold text-base text-adv-slate">{t.notificationDetails}</h2>
                   <button
+                    type="button"
+                    ref={detailCloseRef}
                     onClick={() => setSelectedNotif(null)}
-                    className="p-2 hover:bg-gray-100 rounded-xl transition-colors"
+                    aria-label={t.close}
+                    className="w-10 h-10 -mr-2 flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-adv-slate transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adv-orange/40"
                   >
-                    <ArrowLeft className="w-5 h-5 text-adv-slate" />
+                    <X className="w-5 h-5" />
                   </button>
-                  <h2 className="font-bold text-lg text-adv-slate">
-                    {t.notificationDetails}
-                  </h2>
-                </div>
-                <button
-                  onClick={() => setSelectedNotif(null)}
-                  className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-full transition-colors"
-                >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-8">
-                <div
-                  className={`w-16 h-16 rounded-[2rem] flex items-center justify-center mb-8 ${
-                    selectedNotif.type === "upcomingEvent"
-                      ? "bg-blue-50 text-blue-500"
-                      : selectedNotif.type === "verified" ||
-                          selectedNotif.status === "approved"
-                        ? "bg-emerald-50 text-emerald-600"
-                        : selectedNotif.status === "rejected"
-                          ? "bg-red-50 text-red-600"
-                          : "bg-orange-50 text-adv-orange"
-                  }`}
-                >
-                  {(() => {
-                    const ModalIcon = getNavbarNotifIcon(selectedNotif);
-                    return <ModalIcon className="w-8 h-8" />;
-                  })()}
                 </div>
 
-                <div className="space-y-6">
-                  <div>
-                    <span className="text-xs font-black uppercase tracking-widest text-adv-orange mb-2 block">
-                      {selectedNotif.status === "approved" ||
-                      selectedNotif.type === "verified"
-                        ? lang === "lo"
-                          ? "ກິດຈະກຳໄດ້ຮັບອະນຸມັດ"
-                          : "Event Approved"
-                        : selectedNotif.status === "rejected"
-                          ? lang === "lo"
-                            ? "ກິດຈະກຳຖືກປະຕິເສດ"
-                            : "Event Rejected"
-                          : selectedNotif.type === "upcomingEvent"
-                            ? t.upcomingEvent
-                            : t.noted}
-                    </span>
-                    <h3 className="text-2xl font-bold text-adv-slate leading-tight font-display">
-                      {lang === "lo" && selectedNotif.titleLo
-                        ? selectedNotif.titleLo
-                        : selectedNotif.title}
-                    </h3>
-                    <p className="text-sm text-gray-400 font-medium mt-2">
-                      {timeAgo(selectedNotif.createdAt, lang)}
-                    </p>
+                <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-6">
+                  <div className="flex items-start gap-4">
+                    <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center shrink-0 ${style.tile}`}>
+                      <DetailIcon className="w-7 h-7" />
+                    </div>
+                    <div className="min-w-0 pt-1">
+                      {showLabel && (
+                        <span className={`block mb-0.5 text-xs font-bold ${style.labelColor}`}>{style.label}</span>
+                      )}
+                      <h3 id="notif-detail-title" className="text-xl font-bold text-adv-slate leading-snug break-words">
+                        {detailTitle}
+                      </h3>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500">
+                        <Clock className="w-3.5 h-3.5" />
+                        <time dateTime={selectedNotif.createdAt}>
+                          {formatNotificationTime(selectedNotif.createdAt, lang)}
+                        </time>
+                        <span aria-hidden="true">·</span>
+                        <span>{timeAgo(selectedNotif.createdAt, lang)}</span>
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="p-6 bg-gray-50 rounded-3xl border border-gray-100">
-                    <p className="text-adv-slate leading-relaxed font-medium">
-                      {lang === "lo" && selectedNotif.messageLo
-                        ? selectedNotif.messageLo
-                        : selectedNotif.message}
-                    </p>
-                  </div>
+                  <p className="mt-6 text-[15px] leading-relaxed text-gray-700 whitespace-pre-line break-words">
+                    {detailMessage}
+                  </p>
 
-                  {selectedNotif.rejectionReason && (
-                    <div className="p-4 bg-red-50 rounded-2xl border border-red-100 flex items-start gap-3">
+                  {showReason && (
+                    <div className="mt-5 p-4 bg-red-50 rounded-2xl border border-red-100 flex items-start gap-3">
                       <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
-                      <div>
-                        <h5 className="text-xs font-bold text-red-800 uppercase tracking-wider">
-                          {lang === "lo"
-                            ? "ເຫດຜົນການປະຕິເສດ"
-                            : "Rejection Reason"}
-                        </h5>
-                        <p className="text-xs text-red-700 mt-1">
-                          {selectedNotif.rejectionReason}
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-red-800">
+                          {lang === "lo" ? "ເຫດຜົນ" : "Reason"}
+                        </h4>
+                        <p className="text-sm text-red-700 mt-1 leading-relaxed break-words">
+                          {reason}
                         </p>
                       </div>
                     </div>
                   )}
+                </div>
 
-                  {selectedNotif.link && (
+                <div className="shrink-0 border-t border-gray-100 p-4 sm:px-6 flex flex-col-reverse sm:flex-row gap-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNotif(null)}
+                    className={`h-12 rounded-xl font-bold text-sm transition-colors cursor-pointer ${
+                      style.action
+                        ? "sm:flex-1 border border-gray-200 text-adv-slate hover:bg-gray-50"
+                        : "flex-1 bg-adv-slate text-white hover:bg-black"
+                    }`}
+                  >
+                    {t.close}
+                  </button>
+                  {style.action && (
                     <Link
-                      to={selectedNotif.link}
+                      to={style.action.to}
                       onClick={() => setSelectedNotif(null)}
-                      className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-adv-orange text-white font-bold text-sm rounded-2xl hover:bg-orange-600 transition-colors shadow-sm"
+                      className="sm:flex-[1.4] h-12 inline-flex items-center justify-center gap-1.5 rounded-xl bg-adv-orange px-4 text-sm font-bold text-white hover:bg-orange-600 transition-colors shadow-sm shadow-orange-500/20"
                     >
-                      <span>
-                        {lang === "lo"
-                          ? "ເບິ່ງລາຍລະອຽດໃນບັນຊີ"
-                          : "View in Account"}
-                      </span>
-                      <ChevronRight className="w-4 h-4" />
+                      {style.action.label}
+                      <ArrowRight className="w-4 h-4" />
                     </Link>
                   )}
-
-                  {selectedNotif.type === "upcomingEvent" && (
-                    <div className="bg-blue-50/50 p-6 rounded-3xl border border-blue-100 flex items-start gap-4">
-                      <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center shrink-0">
-                        <Calendar className="w-5 h-5 text-blue-500" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-blue-600 mb-1">
-                          Event Preparation
-                        </h4>
-                        <p className="text-xs text-blue-400 leading-relaxed font-medium">
-                          Make sure to check the local weather and have your
-                          digital ticket ready for scanning.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="pt-8">
-                    <button
-                      onClick={() => setSelectedNotif(null)}
-                      className="w-full py-4 bg-adv-slate text-white rounded-2xl font-bold hover:bg-black transition-all shadow-lg shadow-adv-slate/10"
-                    >
-                      {t.close}
-                    </button>
-                  </div>
                 </div>
-              </div>
-            </motion.div>
-          </>
-        )}
+              </motion.div>
+            </>
+          );
+        })()}
       </AnimatePresence>
 
       {/* Fullscreen Image Overlay */}
