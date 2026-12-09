@@ -7,10 +7,11 @@ import type { SyncAccountBody } from "../validators/account.validator.ts";
  *  Body is validated by `validate(syncAccountBody)`. */
 export async function syncAccount(req: Request, res: Response) {
   // Copy the editable fields by name: nothing else from the request may reach the user row.
-  const { firstName, lastName, gender, dateOfBirth, avatarUrl } = req.body as SyncAccountBody;
+  const { firstName, lastName, gender, dateOfBirth, avatarUrl, contactEmail, contactPhone } =
+    req.body as SyncAccountBody;
   const user = await upsertUserProfile(
     req.user!.uid,
-    { firstName, lastName, gender, dateOfBirth, avatarUrl },
+    { firstName, lastName, gender, dateOfBirth, avatarUrl, contactEmail, contactPhone },
     req.user!.email,
     req.user!.phone,
   );

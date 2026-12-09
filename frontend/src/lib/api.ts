@@ -48,6 +48,10 @@ export interface BackendUser {
   firstName: string | null;
   lastName: string | null;
   phone: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  contactEmailChangedAt?: string | null;
+  contactPhoneChangedAt?: string | null;
   gender: "male" | "female" | "other" | null;
   dateOfBirth: string | null;
   avatarUrl: string | null;
@@ -300,6 +304,8 @@ export const api = {
       gender?: "male" | "female" | "other";
       dateOfBirth?: string;
       avatarUrl?: string;
+      contactEmail?: string;
+      contactPhone?: string;
     },
     opts?: RequestOptions,
   ) =>
