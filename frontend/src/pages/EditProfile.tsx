@@ -31,11 +31,12 @@ const translations = {
     other: 'Other',
     dateOfBirth: 'Date of birth',
     signInDetails: 'Sign-in details',
-    signInHint: 'These are linked to how you sign in, so they can’t be changed here.',
     email: 'Email',
     phone: 'Phone number',
-    noEmail: 'No email on this account',
-    noPhone: 'No phone number on this account',
+    usedToSignIn: 'Used to sign in',
+    emailLockedHint: 'This is the email you sign in with, so it can’t be changed.',
+    phoneLockedHint: 'This is the number you sign in with. To use a different number, sign out and sign in with the new number next time.',
+    noSignInId: 'Not available',
     cancel: 'Cancel',
     saveChanges: 'Save changes',
     saving: 'Saving...',
@@ -66,11 +67,12 @@ const translations = {
     other: 'ອື່ນໆ',
     dateOfBirth: 'ວັນເດືອນປີເກີດ',
     signInDetails: 'ຂໍ້ມູນເຂົ້າສູ່ລະບົບ',
-    signInHint: 'ຂໍ້ມູນນີ້ເຊື່ອມກັບວິທີເຂົ້າສູ່ລະບົບຂອງທ່ານ, ຈຶ່ງປ່ຽນຢູ່ນີ້ບໍ່ໄດ້.',
     email: 'ອີເມວ',
     phone: 'ເບີໂທ',
-    noEmail: 'ບັນຊີນີ້ບໍ່ມີອີເມວ',
-    noPhone: 'ບັນຊີນີ້ບໍ່ມີເບີໂທ',
+    usedToSignIn: 'ໃຊ້ເຂົ້າສູ່ລະບົບ',
+    emailLockedHint: 'ນີ້ແມ່ນອີເມວທີ່ທ່ານໃຊ້ເຂົ້າສູ່ລະບົບ, ຈຶ່ງປ່ຽນບໍ່ໄດ້.',
+    phoneLockedHint: 'ນີ້ແມ່ນເບີທີ່ທ່ານໃຊ້ເຂົ້າສູ່ລະບົບ. ຖ້າຕ້ອງການໃຊ້ເບີໃໝ່, ໃຫ້ອອກຈາກລະບົບ ແລ້ວເຂົ້າສູ່ລະບົບດ້ວຍເບີໃໝ່ໃນຄັ້ງຕໍ່ໄປ.',
+    noSignInId: 'ບໍ່ມີຂໍ້ມູນ',
     cancel: 'ຍົກເລີກ',
     saveChanges: 'ບັນທຶກການປ່ຽນແປງ',
     saving: 'ກຳລັງບັນທຶກ...',
@@ -182,7 +184,14 @@ export default function EditProfile() {
   };
 
   const displayName = [formData.firstName.trim(), formData.lastName.trim()].filter(Boolean).join(' ');
-  const contactLine = user?.email || (user?.phone ? displayLaoPhone(user.phone) : '');
+  // The sign-in identity is fixed: a phone sign-in is tied to that number, an
+  // email/Google sign-in to that email. Show only the one the user signs in with.
+  const provider = (user?.app_metadata as { provider?: string } | undefined)?.provider;
+  const signsInWithPhone = provider === 'phone' || (!user?.email && !!user?.phone);
+  const signInValue = signsInWithPhone
+    ? (user?.phone ? displayLaoPhone(user.phone) : '')
+    : (user?.email || '');
+  const contactLine = signInValue;
   const genderOptions: { value: Exclude<Gender, ''>; label: string }[] = [
     { value: 'male', label: t.male },
     { value: 'female', label: t.female },
@@ -359,29 +368,37 @@ export default function EditProfile() {
             </div>
           </section>
 
-          {/* Sign-in details (read-only) */}
+          {/* Sign-in details: the identity the user signs in with, pre-filled and locked */}
           <section className="bg-white border border-gray-100 rounded-3xl p-5 sm:p-6 shadow-sm">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-adv-slate">{t.signInDetails}</h2>
-              <Lock className="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
+            <h2 className="text-base font-bold text-adv-slate">{t.signInDetails}</h2>
+            <div className="mt-4">
+              <label htmlFor="signInId" className="flex items-center gap-2 text-sm font-semibold text-adv-slate mb-1.5">
+                {signsInWithPhone ? t.phone : t.email}
+                <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+                  <Lock className="w-3 h-3" aria-hidden="true" />
+                  {t.usedToSignIn}
+                </span>
+              </label>
+              <div className="relative">
+                {signsInWithPhone
+                  ? <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+                  : <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />}
+                <input
+                  id="signInId"
+                  type={signsInWithPhone ? 'tel' : 'email'}
+                  value={signInValue}
+                  placeholder={t.noSignInId}
+                  readOnly
+                  aria-readonly="true"
+                  aria-describedby="signInIdHint"
+                  className="w-full h-12 pl-10 pr-10 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-600 cursor-not-allowed focus:outline-none"
+                />
+                <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+              </div>
+              <p id="signInIdHint" className="mt-2 text-xs text-gray-500 leading-relaxed">
+                {signsInWithPhone ? t.phoneLockedHint : t.emailLockedHint}
+              </p>
             </div>
-            <p className="mt-1 text-xs text-gray-500 leading-relaxed">{t.signInHint}</p>
-            <dl className="mt-4 divide-y divide-gray-100 rounded-2xl border border-gray-100 bg-gray-50/60">
-              {[
-                { icon: Mail, label: t.email, value: user?.email, empty: t.noEmail },
-                { icon: Phone, label: t.phone, value: user?.phone ? displayLaoPhone(user.phone) : '', empty: t.noPhone },
-              ].map(({ icon: Icon, label, value, empty }) => (
-                <div key={label} className="flex items-center gap-3 px-4 py-3">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-gray-100 flex items-center justify-center text-gray-500 shrink-0">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-xs text-gray-500">{label}</dt>
-                    <dd className={`text-sm break-all ${value ? 'font-semibold text-adv-slate' : 'text-gray-400'}`}>{value || empty}</dd>
-                  </div>
-                </div>
-              ))}
-            </dl>
           </section>
 
           {/* Actions: stay in reach above the phone's bottom bar */}
