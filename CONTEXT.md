@@ -55,7 +55,7 @@ An auditable attempt or confirmed transaction for an Order, reported by one paym
 _Avoid_: order, ticket payment
 
 **Refund**:
-An approved reversal of all or part of one successful Payment. A Payment may have multiple Refunds, whose total must not exceed its paid amount; an Event cancellation creates pending refund requests that an Admin must approve before Phajay is called.
+An approved reversal of one whole successful Payment. Phajay refunds whole transactions only, so partial refunds are never created or approved; an Event cancellation creates pending refund requests that an Admin must approve before Phajay is called.
 _Avoid_: cancelled order, payment status note
 
 **Money**:
