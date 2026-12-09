@@ -373,15 +373,6 @@ export default function Navbar() {
                         )}
                       </div>
 
-                      {/* Footer */}
-                      <Link
-                        to="/notifications"
-                        onClick={() => setIsNotificationsOpen(false)}
-                        className="flex items-center justify-center gap-1.5 border-t border-gray-100 py-3 text-sm font-bold text-adv-orange hover:bg-orange-50/60 transition-colors"
-                      >
-                        {lang === "lo" ? "ເບິ່ງການແຈ້ງເຕືອນທັງໝົດ" : "See all notifications"}
-                        <ArrowRight className="w-4 h-4" />
-                      </Link>
                     </motion.div>
                   )}
                 </AnimatePresence>
