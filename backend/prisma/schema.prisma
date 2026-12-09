@@ -68,6 +68,10 @@ model User {
   firstName String?
   lastName String?
   phone String? @unique
+  contactEmail String?
+  contactPhone String?
+  contactEmailChangedAt DateTime? @db.Timestamptz(3)
+  contactPhoneChangedAt DateTime? @db.Timestamptz(3)
   gender String?
   dateOfBirth DateTime? @db.Date
   avatarUrl String?

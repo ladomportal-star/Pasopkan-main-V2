@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { DateInputDDMMYYYY } from '../components/DateInputDDMMYYYY';
 import SEO from '../components/SEO';
 import { prepareProfilePhoto } from '../lib/profilePhoto';
-import { displayLaoPhone } from '../lib/phone';
+import { displayLaoPhone, isValidLaoMobilePhone, normalizeLaoPhone } from '../lib/phone';
 
 const translations = {
   en: {
@@ -30,12 +30,20 @@ const translations = {
     female: 'Female',
     other: 'Other',
     dateOfBirth: 'Date of birth',
-    signInDetails: 'Sign-in details',
-    signInHint: 'These are linked to how you sign in, so they can’t be changed here.',
+    signInDetails: 'Email & phone',
     email: 'Email',
+    contactHint: 'You can change this once every 30 days.',
+    contactLockedUntil: 'You changed this recently. You can change it again on {date}.',
+    contactEditWarning: 'After you save, you can’t change this again for 30 days.',
+    invalidPhone: 'Use a Lao mobile number such as 020 5555 5555.',
+    invalidEmail: 'Enter a valid email address.',
+    phonePlaceholder: '020 XXXX XXXX',
+    emailPlaceholder: 'name@example.com',
     phone: 'Phone number',
-    noEmail: 'No email on this account',
-    noPhone: 'No phone number on this account',
+    usedToSignIn: 'Used to sign in',
+    emailLockedHint: 'This is the email you sign in with, so it can’t be changed.',
+    phoneLockedHint: 'This is the number you sign in with. To use a different number, sign out and sign in with the new number next time.',
+    noSignInId: 'Not available',
     cancel: 'Cancel',
     saveChanges: 'Save changes',
     saving: 'Saving...',
@@ -65,12 +73,20 @@ const translations = {
     female: 'ຍິງ',
     other: 'ອື່ນໆ',
     dateOfBirth: 'ວັນເດືອນປີເກີດ',
-    signInDetails: 'ຂໍ້ມູນເຂົ້າສູ່ລະບົບ',
-    signInHint: 'ຂໍ້ມູນນີ້ເຊື່ອມກັບວິທີເຂົ້າສູ່ລະບົບຂອງທ່ານ, ຈຶ່ງປ່ຽນຢູ່ນີ້ບໍ່ໄດ້.',
+    signInDetails: 'ອີເມວ ແລະ ເບີໂທ',
     email: 'ອີເມວ',
+    contactHint: 'ປ່ຽນໄດ້ 1 ຄັ້ງທຸກໆ 30 ມື້.',
+    contactLockedUntil: 'ທ່ານຫາກໍ່ປ່ຽນຂໍ້ມູນນີ້. ປ່ຽນໄດ້ອີກໃນວັນທີ {date}.',
+    contactEditWarning: 'ຫຼັງຈາກບັນທຶກ, ທ່ານຈະປ່ຽນຂໍ້ມູນນີ້ອີກບໍ່ໄດ້ພາຍໃນ 30 ມື້.',
+    invalidPhone: 'ກະລຸນາໃສ່ເບີມືຖືລາວ ເຊັ່ນ 020 5555 5555.',
+    invalidEmail: 'ກະລຸນາໃສ່ອີເມວໃຫ້ຖືກຕ້ອງ.',
+    phonePlaceholder: '020 XXXX XXXX',
+    emailPlaceholder: 'name@example.com',
     phone: 'ເບີໂທ',
-    noEmail: 'ບັນຊີນີ້ບໍ່ມີອີເມວ',
-    noPhone: 'ບັນຊີນີ້ບໍ່ມີເບີໂທ',
+    usedToSignIn: 'ໃຊ້ເຂົ້າສູ່ລະບົບ',
+    emailLockedHint: 'ນີ້ແມ່ນອີເມວທີ່ທ່ານໃຊ້ເຂົ້າສູ່ລະບົບ, ຈຶ່ງປ່ຽນບໍ່ໄດ້.',
+    phoneLockedHint: 'ນີ້ແມ່ນເບີທີ່ທ່ານໃຊ້ເຂົ້າສູ່ລະບົບ. ຖ້າຕ້ອງການໃຊ້ເບີໃໝ່, ໃຫ້ອອກຈາກລະບົບ ແລ້ວເຂົ້າສູ່ລະບົບດ້ວຍເບີໃໝ່ໃນຄັ້ງຕໍ່ໄປ.',
+    noSignInId: 'ບໍ່ມີຂໍ້ມູນ',
     cancel: 'ຍົກເລີກ',
     saveChanges: 'ບັນທຶກການປ່ຽນແປງ',
     saving: 'ກຳລັງບັນທຶກ...',
@@ -88,7 +104,14 @@ interface ProfileForm {
   lastName: string;
   gender: Gender;
   dateOfBirth: string;
+  /** The contact detail that is not the sign-in identity: phone for email users, email for phone users. */
+  contact: string;
 }
+
+const CONTACT_CHANGE_MS = 30 * 24 * 60 * 60 * 1000;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const formatDay = (d: Date) =>
+  `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
 const inputClass =
   'w-full h-11 bg-white border border-gray-200 rounded-xl px-3.5 text-sm text-adv-slate font-medium placeholder:text-gray-400 focus:outline-none focus:border-adv-orange focus:ring-4 focus:ring-adv-orange/10 transition-all';
@@ -104,8 +127,24 @@ export default function EditProfile() {
   const profilePic = pendingPhoto || user?.avatar || null;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [formData, setFormData] = useState<ProfileForm>({ firstName: '', lastName: '', gender: '', dateOfBirth: '' });
+  const [formData, setFormData] = useState<ProfileForm>({ firstName: '', lastName: '', gender: '', dateOfBirth: '', contact: '' });
   const [initial, setInitial] = useState<ProfileForm | null>(null);
+
+  // The sign-in identity is fixed: a phone sign-in is tied to that number, an
+  // email/Google sign-in to that email. The other one is a contact detail the user can
+  // change once every 30 days (the server enforces the wait too).
+  const provider = (user?.app_metadata as { provider?: string } | undefined)?.provider;
+  const signsInWithPhone = provider === 'phone' || (!user?.email && !!user?.phone);
+  const signInValue = signsInWithPhone
+    ? (user?.phone ? displayLaoPhone(user.phone) : '')
+    : (user?.email || '');
+  const contactIsPhone = !signsInWithPhone;
+  // Pre-fill with the saved contact detail, or else a verified one already on the account.
+  const contactSource = contactIsPhone ? (user?.contactPhone || user?.phone) : (user?.contactEmail || user?.email);
+  const storedContact = contactSource ? (contactIsPhone ? displayLaoPhone(contactSource) : contactSource) : '';
+  const contactChangedAt = contactIsPhone ? user?.contactPhoneChangedAt : user?.contactEmailChangedAt;
+  const contactNextChange = contactChangedAt ? new Date(new Date(contactChangedAt).getTime() + CONTACT_CHANGE_MS) : null;
+  const contactLocked = !!contactNextChange && contactNextChange.getTime() > Date.now();
 
   // Load the backend-synced profile once. The account object is refreshed in the background
   // (for example when the photo link is renewed), which must not wipe what is being typed.
@@ -118,6 +157,7 @@ export default function EditProfile() {
       lastName: user.lastName || '',
       gender: (user.gender as Gender | undefined) || '',
       dateOfBirth: user.dateOfBirth || '',
+      contact: storedContact,
     };
     setFormData(loaded);
     setInitial(loaded);
@@ -133,7 +173,19 @@ export default function EditProfile() {
       (formData.firstName.trim() !== initial.firstName.trim() ||
         formData.lastName.trim() !== initial.lastName.trim() ||
         formData.gender !== initial.gender ||
-        formData.dateOfBirth !== initial.dateOfBirth));
+        formData.dateOfBirth !== initial.dateOfBirth ||
+        formData.contact.trim() !== initial.contact.trim()));
+
+  const contactChanged = !!initial && formData.contact.trim() !== initial.contact.trim();
+  const normalizedContact = contactIsPhone
+    ? (formData.contact.trim() ? normalizeLaoPhone(formData.contact) : '')
+    : formData.contact.trim().toLowerCase();
+  const contactError =
+    contactChanged && normalizedContact
+      ? contactIsPhone
+        ? (isValidLaoMobilePhone(normalizedContact) ? null : t.invalidPhone)
+        : (EMAIL_RE.test(normalizedContact) ? null : t.invalidEmail)
+      : null;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -158,7 +210,7 @@ export default function EditProfile() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isDirty) return;
+    if (!isDirty || contactError) return;
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -168,6 +220,9 @@ export default function EditProfile() {
         gender: formData.gender,
         dateOfBirth: formData.dateOfBirth,
         dob: formData.dateOfBirth,
+        ...(contactChanged && !contactLocked
+          ? contactIsPhone ? { contactPhone: normalizedContact } : { contactEmail: normalizedContact }
+          : {}),
       };
       await syncProfileToSupabase({ ...payload, ...(pendingPhoto ? { profilePic: pendingPhoto } : {}) });
       setPendingPhoto(null);
@@ -182,7 +237,7 @@ export default function EditProfile() {
   };
 
   const displayName = [formData.firstName.trim(), formData.lastName.trim()].filter(Boolean).join(' ');
-  const contactLine = user?.email || (user?.phone ? displayLaoPhone(user.phone) : '');
+  const contactLine = signInValue;
   const genderOptions: { value: Exclude<Gender, ''>; label: string }[] = [
     { value: 'male', label: t.male },
     { value: 'female', label: t.female },
@@ -359,29 +414,72 @@ export default function EditProfile() {
             </div>
           </section>
 
-          {/* Sign-in details (read-only) */}
+          {/* Sign-in details: the identity the user signs in with, pre-filled and locked */}
           <section className="bg-white border border-gray-100 rounded-3xl p-5 sm:p-6 shadow-sm">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-adv-slate">{t.signInDetails}</h2>
-              <Lock className="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
+            <h2 className="text-base font-bold text-adv-slate">{t.signInDetails}</h2>
+            <div className="mt-4">
+              <label htmlFor="signInId" className="flex items-center gap-2 text-sm font-semibold text-adv-slate mb-1.5">
+                {signsInWithPhone ? t.phone : t.email}
+                <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+                  <Lock className="w-3 h-3" aria-hidden="true" />
+                  {t.usedToSignIn}
+                </span>
+              </label>
+              <div className="relative">
+                {signsInWithPhone
+                  ? <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+                  : <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />}
+                <input
+                  id="signInId"
+                  type={signsInWithPhone ? 'tel' : 'email'}
+                  value={signInValue}
+                  placeholder={t.noSignInId}
+                  readOnly
+                  aria-readonly="true"
+                  aria-describedby="signInIdHint"
+                  className="w-full h-12 pl-10 pr-10 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-600 cursor-not-allowed focus:outline-none"
+                />
+                <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+              </div>
+              <p id="signInIdHint" className="mt-2 text-xs text-gray-500 leading-relaxed">
+                {signsInWithPhone ? t.phoneLockedHint : t.emailLockedHint}
+              </p>
             </div>
-            <p className="mt-1 text-xs text-gray-500 leading-relaxed">{t.signInHint}</p>
-            <dl className="mt-4 divide-y divide-gray-100 rounded-2xl border border-gray-100 bg-gray-50/60">
-              {[
-                { icon: Mail, label: t.email, value: user?.email, empty: t.noEmail },
-                { icon: Phone, label: t.phone, value: user?.phone ? displayLaoPhone(user.phone) : '', empty: t.noPhone },
-              ].map(({ icon: Icon, label, value, empty }) => (
-                <div key={label} className="flex items-center gap-3 px-4 py-3">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-gray-100 flex items-center justify-center text-gray-500 shrink-0">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-xs text-gray-500">{label}</dt>
-                    <dd className={`text-sm break-all ${value ? 'font-semibold text-adv-slate' : 'text-gray-400'}`}>{value || empty}</dd>
-                  </div>
-                </div>
-              ))}
-            </dl>
+
+            <div className="mt-5 pt-5 border-t border-gray-100">
+              <label htmlFor="contactField" className={labelClass}>
+                {contactIsPhone ? t.phone : t.email}
+              </label>
+              <div className="relative">
+                {contactIsPhone
+                  ? <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+                  : <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />}
+                <input
+                  id="contactField"
+                  type={contactIsPhone ? 'tel' : 'email'}
+                  inputMode={contactIsPhone ? 'tel' : 'email'}
+                  autoComplete={contactIsPhone ? 'tel' : 'email'}
+                  maxLength={contactIsPhone ? 20 : 200}
+                  value={formData.contact}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, contact: e.target.value }))}
+                  placeholder={contactIsPhone ? t.phonePlaceholder : t.emailPlaceholder}
+                  disabled={contactLocked}
+                  aria-invalid={!!contactError}
+                  aria-describedby="contactFieldHint"
+                  className={`${inputClass} h-12 pl-10 ${contactLocked ? 'pr-10 bg-gray-50 text-gray-600 cursor-not-allowed' : ''} ${contactError ? 'border-red-300 focus:border-red-400 focus:ring-red-100' : ''}`}
+                />
+                {contactLocked && <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />}
+              </div>
+              <p
+                id="contactFieldHint"
+                className={`mt-2 text-xs leading-relaxed ${contactError ? 'text-red-600' : contactChanged ? 'text-amber-700' : 'text-gray-500'}`}
+              >
+                {contactError
+                  ?? (contactLocked && contactNextChange
+                    ? t.contactLockedUntil.replace('{date}', formatDay(contactNextChange))
+                    : contactChanged ? t.contactEditWarning : t.contactHint)}
+              </p>
+            </div>
           </section>
 
           {/* Actions: stay in reach above the phone's bottom bar */}
@@ -397,7 +495,7 @@ export default function EditProfile() {
               </button>
               <button
                 type="submit"
-                disabled={!isDirty || isSaving || isPreparingPhoto || showSuccess}
+                disabled={!isDirty || !!contactError || isSaving || isPreparingPhoto || showSuccess}
                 className="h-11 flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 sm:px-7 rounded-xl bg-adv-orange text-white font-bold text-sm hover:bg-orange-600 transition-colors shadow-sm shadow-orange-500/20 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none"
               >
                 {isSaving ? (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isLaoMobilePhone, normalizeLaoMobilePhone } from "../utils/phone.ts";
 
 /** Profile sync accepts editable profile fields only; auth identifiers come from the signed token. */
 export const syncAccountBody = z.object({
@@ -18,6 +19,20 @@ export const syncAccountBody = z.object({
     }, "Not a real date")
     .optional(),
   avatarUrl: z.string().optional(),
+  // Contact details (not sign-in identifiers). An empty string clears the value.
+  contactEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200)
+    .refine((v) => v === "" || z.string().email().safeParse(v).success, "Enter a valid email address")
+    .optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? "" : normalizeLaoMobilePhone(v)))
+    .refine((v) => v === "" || isLaoMobilePhone(v), "Use a Lao mobile number such as 020 5555 5555")
+    .optional(),
 });
 
 export type SyncAccountBody = z.infer<typeof syncAccountBody>;

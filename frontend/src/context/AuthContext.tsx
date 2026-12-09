@@ -22,6 +22,10 @@ export type AppUser = User & {
   firstName?: string;
   lastName?: string;
   phone?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactEmailChangedAt?: string;
+  contactPhoneChangedAt?: string;
   gender?: 'male' | 'female' | 'other';
   dateOfBirth?: string;
   avatar?: string;
@@ -69,6 +73,10 @@ function mergeBackendUser(supabaseUser: User, backendUser: BackendUser): AppUser
     firstName: backendUser.firstName ?? undefined,
     lastName: backendUser.lastName ?? undefined,
     phone: backendUser.phone ?? undefined,
+    contactEmail: backendUser.contactEmail ?? undefined,
+    contactPhone: backendUser.contactPhone ?? undefined,
+    contactEmailChangedAt: backendUser.contactEmailChangedAt ?? undefined,
+    contactPhoneChangedAt: backendUser.contactPhoneChangedAt ?? undefined,
     gender: backendUser.gender ?? undefined,
     // The API returns a full timestamp; the profile works with the calendar day (YYYY-MM-DD).
     dateOfBirth: backendUser.dateOfBirth?.slice(0, 10) || undefined,
@@ -375,6 +383,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           gender: gender ?? user.gender,
           dateOfBirth: profileData.dateOfBirth || profileData.dob || user.dateOfBirth,
           avatarUrl: requestedAvatar === user.avatar ? user.avatarReference : requestedAvatar,
+          // Contact details are sent only when changed: each change starts a 30-day wait.
+          ...(typeof profileData.contactEmail === 'string' ? { contactEmail: profileData.contactEmail } : {}),
+          ...(typeof profileData.contactPhone === 'string' ? { contactPhone: profileData.contactPhone } : {}),
         },
         { token, throwOnError: true },
       );
