@@ -1954,7 +1954,7 @@ export default function Account() {
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-col sm:flex-row items-start justify-start gap-1.5 sm:gap-5 text-[13px] sm:text-base text-gray-500 dark:text-gray-400 font-semibold">
+                        <div className="flex flex-col items-start justify-start gap-1.5 sm:gap-2 text-[13px] sm:text-base text-gray-500 dark:text-gray-400 font-semibold">
                           <span className="flex items-start gap-1.5 sm:gap-2">
                             <CalendarIcon className="w-4 h-4 mt-0.5 sm:mt-0 sm:w-5 sm:h-5 text-adv-orange shrink-0" />
                             {(() => {
