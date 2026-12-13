@@ -145,6 +145,58 @@ describe("PhaJay provider", () => {
     });
   });
 
+  it("reads a card webhook reported in USD, as in PhaJay's card documentation", async () => {
+    // Shape copied from the "Connect to Credit Card" webhook example (tags are null there).
+    const rawBody = Buffer.from(
+      JSON.stringify({
+        message: "SUCCESS",
+        transactionId: "2e87da27-4f8a-46fd-bea8-5e76dfb1e00d",
+        linkCode: "2e87da27-4f8a-46fd-bea8-5e76dfb1e00d",
+        paymentMethod: "CREDIT_CARD",
+        status: "PAYMENT_COMPLETED",
+        tag1: null,
+        txnAmount: 7.12,
+        currency: "USD",
+        cardType: "CC-VI",
+      }),
+    );
+    const signature = createHmac("sha256", "test-secret").update(rawBody).digest("base64");
+    await expect(
+      provider().verifyWebhook({
+        rawBody,
+        headers: { "x-signature": signature },
+        webhookSecret: "test-secret",
+      }),
+    ).resolves.toEqual({
+      transactionId: "2e87da27-4f8a-46fd-bea8-5e76dfb1e00d",
+      merchantReference: "2e87da27-4f8a-46fd-bea8-5e76dfb1e00d",
+      amountKip: 7.12,
+      currency: "USD",
+      outcome: "paid",
+      isCardPayment: true,
+    });
+  });
+
+  it("still requires a whole kip amount for non-card webhooks", async () => {
+    const rawBody = Buffer.from(
+      JSON.stringify({
+        orderNo: "PSK1",
+        transactionId: "t",
+        txnAmount: 7.12,
+        currency: "USD",
+        status: "PAYMENT_COMPLETED",
+      }),
+    );
+    const signature = createHmac("sha256", "test-secret").update(rawBody).digest("base64");
+    await expect(
+      provider().verifyWebhook({
+        rawBody,
+        headers: { "x-signature": signature },
+        webhookSecret: "test-secret",
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   it("rejects an invalid webhook signature", async () => {
     await expect(
       provider().verifyWebhook({

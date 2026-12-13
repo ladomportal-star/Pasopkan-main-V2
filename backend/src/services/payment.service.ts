@@ -277,6 +277,7 @@ class PaymentService {
           provider: provider.id,
           OR: [
             { providerTransactionId: verified.transactionId },
+            ...(verified.linkCode ? [{ providerTransactionId: verified.linkCode }] : []),
             { order: { orderNumber: verified.merchantReference } },
           ],
         },
@@ -289,12 +290,25 @@ class PaymentService {
         include: { order: { include: { user: true } } },
       });
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${payment.orderId}::uuid FOR UPDATE`;
-      if (verified.amountKip !== payment.amountKip || verified.currency !== payment.currency)
+      // A card payment reported in another currency (PhaJay cards settle in USD) cannot be
+      // compared with the LAK total. Accept it only for the exact transaction PhaJay created
+      // for this order's card link, whose amount our server set.
+      const foreignCardPayment =
+        verified.isCardPayment === true && verified.currency !== payment.currency;
+      if (foreignCardPayment) {
+        if (
+          !payment.providerTransactionId ||
+          (payment.providerTransactionId !== verified.transactionId &&
+            payment.providerTransactionId !== verified.linkCode)
+        )
+          throw new HttpError(409, "PhaJay card payment does not match this order's card link");
+      } else if (verified.amountKip !== payment.amountKip || verified.currency !== payment.currency)
         throw new HttpError(409, "PhaJay payment amount or currency does not match the order");
       if (
         payment.providerTransactionId &&
         payment.providerTransactionId !== verified.transactionId &&
-        payment.providerTransactionId !== verified.merchantReference
+        payment.providerTransactionId !== verified.merchantReference &&
+        payment.providerTransactionId !== verified.linkCode
       )
         throw new HttpError(409, "PhaJay transaction does not match this payment");
 
@@ -585,10 +599,20 @@ class PaymentService {
     if (payment.state === "pending" && this.provider && payment.providerTransactionId) {
       try {
         const checked = await this.provider.checkTransaction(payment.providerTransactionId);
+        // The lookup is by this payment's own transaction ID, so a card payment reported in
+        // USD is accepted without comparing it with the LAK total (see recordWebhook).
+        const foreignCardPayment =
+          checked.isCardPayment === true &&
+          checked.currency !== undefined &&
+          checked.currency !== payment.currency;
         const amountMatches =
-          checked.amountKip === undefined || checked.amountKip === payment.amountKip;
+          foreignCardPayment ||
+          checked.amountKip === undefined ||
+          checked.amountKip === payment.amountKip;
         const currencyMatches =
-          checked.currency === undefined || checked.currency === payment.currency;
+          foreignCardPayment ||
+          checked.currency === undefined ||
+          checked.currency === payment.currency;
         if (checked.outcome === "paid" && amountMatches && currencyMatches) {
           const settledTxId = checked.transactionId || payment.providerTransactionId;
           await db.$transaction((tx) =>

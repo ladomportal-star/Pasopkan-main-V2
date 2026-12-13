@@ -8,9 +8,16 @@ export type PaymentCheckoutMethod =
 export interface VerifiedPaymentWebhook {
   transactionId: string;
   merchantReference: string;
+  /** Amount in the reported currency. Whole kip for LAK; may have decimals for a card
+   *  payment reported in USD. */
   amountKip: number;
   currency: string;
   outcome: "paid" | "failed" | "pending" | "refunded";
+  /** True for a card payment. Card gateways may report the charge in USD, so the amount
+   *  cannot be compared with the order's LAK total; match on the transaction ID instead. */
+  isCardPayment?: boolean;
+  /** PhaJay payment-link code, when the webhook carries one alongside the transaction ID. */
+  linkCode?: string;
 }
 
 export interface PaymentProvider {
@@ -38,6 +45,7 @@ export interface PaymentProvider {
     transactionId: string;
     amountKip?: number;
     currency?: string;
+    isCardPayment?: boolean;
   }>;
   refund(input: {
     transactionId: string;
