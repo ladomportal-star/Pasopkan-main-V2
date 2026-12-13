@@ -150,6 +150,129 @@ describe("payment settlement", () => {
     expect(payment.refunds).toHaveLength(1);
   });
 
+  // PhaJay card payments (JDB / 2C2P) report the charge in USD, so the amount cannot be
+  // compared with the LAK total: they settle only on the transaction PhaJay created for
+  // this order's card link.
+  const cardWebhook = (transactionId: string, outcome = "paid", currency = "USD") =>
+    paymentService.recordWebhook(
+      Buffer.from(
+        JSON.stringify({
+          transactionId,
+          merchantReference: transactionId,
+          amountKip: 9.5,
+          currency,
+          outcome,
+          isCardPayment: true,
+        }),
+      ),
+      {},
+    );
+
+  it("confirms a card payment reported in USD for this order's card link", async () => {
+    const { order } = await pendingOrder("card-ok");
+    await db.payment.updateMany({
+      where: { orderId: order.id },
+      data: { providerTransactionId: "CARD-TX-1" },
+    });
+    const result = await cardWebhook("CARD-TX-1");
+    expect(result.isPaid).toBe(true);
+    const row = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(row.status).toBe("confirmed");
+    const payment = await db.payment.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(payment.amountKip).toBe(200000);
+    expect(payment.currency).toBe("LAK");
+  });
+
+  it("confirms a card payment matched by the link code stored for this order", async () => {
+    const { order } = await pendingOrder("card-link");
+    await db.payment.updateMany({
+      where: { orderId: order.id },
+      data: { providerTransactionId: "CARD-LINK-1" },
+    });
+    const result = await paymentService.recordWebhook(
+      Buffer.from(
+        JSON.stringify({
+          transactionId: "CARD-SETTLED-1",
+          linkCode: "CARD-LINK-1",
+          merchantReference: "CARD-SETTLED-1",
+          amountKip: 9.5,
+          currency: "USD",
+          outcome: "paid",
+          isCardPayment: true,
+        }),
+      ),
+      {},
+    );
+    expect(result.isPaid).toBe(true);
+    const row = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(row.status).toBe("confirmed");
+  });
+
+  it("refuses a USD card payment that is not this order's card transaction", async () => {
+    const { order } = await pendingOrder("card-other");
+    await db.payment.updateMany({
+      where: { orderId: order.id },
+      data: { providerTransactionId: "CARD-TX-MINE" },
+    });
+    // Found by order number, but the transaction is not the one created for this order.
+    await expect(
+      paymentService.recordWebhook(
+        Buffer.from(
+          JSON.stringify({
+            transactionId: "CARD-TX-SOMEONE-ELSE",
+            merchantReference: order.orderNumber,
+            amountKip: 9.5,
+            currency: "USD",
+            outcome: "paid",
+            isCardPayment: true,
+          }),
+        ),
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    const row = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(row.status).toBe("pending");
+  });
+
+  it("refuses a USD amount that does not say it is a card payment", async () => {
+    const { order } = await pendingOrder("card-unmarked");
+    await db.payment.updateMany({
+      where: { orderId: order.id },
+      data: { providerTransactionId: "TX-USD" },
+    });
+    await expect(
+      paymentService.recordWebhook(
+        Buffer.from(
+          JSON.stringify({
+            transactionId: "TX-USD",
+            merchantReference: order.orderNumber,
+            amountKip: 9,
+            currency: "USD",
+            outcome: "paid",
+          }),
+        ),
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("settles a USD card payment through the status poll too", async () => {
+    const { order } = await pendingOrder("card-poll");
+    await db.payment.updateMany({
+      where: { orderId: order.id },
+      data: { providerTransactionId: "CARD-POLL" },
+    });
+    pollResult = {
+      outcome: "paid",
+      transactionId: "CARD-POLL",
+      amountKip: 9.5,
+      currency: "USD",
+      isCardPayment: true,
+    };
+    const status = await paymentService.getPaymentStatus("CARD-POLL", "card-poll");
+    expect(status.status).toBe("COMPLETED");
+  });
+
   it("does not let a late failed or pending webhook undo a completed payment", async () => {
     const { order } = await pendingOrder("settle-replay");
     await webhook(order.orderNumber, "TX-REPLAY", "paid");

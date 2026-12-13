@@ -787,7 +787,9 @@ export default function Checkout() {
       setPaymentQrPayload(created.qrCode || created.checkoutUrl || created.deepLink);
       setPaymentExpiresAt(created.expiresAt);
       setIsProcessing(false);
-      if (isDesktopViewport) {
+      // The card page is a 3D Secure form to fill in, not something to scan with a phone,
+      // so open it directly on every screen size.
+      if (isDesktopViewport && bankId !== "credit_card") {
         setIsPaymentPageVisible(true);
         return;
       }

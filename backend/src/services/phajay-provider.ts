@@ -16,6 +16,10 @@ const asNumber = (value: unknown) => {
   return Number.isFinite(number) ? number : NaN;
 };
 
+/** PhaJay reports card payments (JDB / 2C2P) with paymentMethod CREDIT_CARD, usually in USD. */
+const isCardMethod = (value: unknown) =>
+  asString(value).toUpperCase().replace(/[\s-]/g, "_") === "CREDIT_CARD";
+
 const BANK_QR_METHODS = new Set(["bcel", "ldb", "jdb", "ib", "stb", "apb", "m-money"]);
 
 function mapPaymentStatus(value: unknown): "paid" | "failed" | "pending" | "refunded" {
@@ -273,7 +277,14 @@ export class PhajayProvider implements PaymentProvider {
         payload.sourceCurrency ?? payload.currency ?? nested.sourceCurrency ?? nested.currency,
       ) || "LAK"
     ).toUpperCase();
-    if (!transactionId || !merchantReference || !Number.isSafeInteger(amountKip) || amountKip <= 0)
+    const isCardPayment = isCardMethod(payload.paymentMethod ?? nested.paymentMethod);
+    const linkCode = asString(payload.linkCode) || asString(nested.linkCode);
+    // Kip amounts are whole numbers; a card payment reported in USD can have cents.
+    const amountValid =
+      currency === "LAK" || !isCardPayment
+        ? Number.isSafeInteger(amountKip) && amountKip > 0
+        : Number.isFinite(amountKip) && amountKip > 0;
+    if (!transactionId || !merchantReference || !amountValid)
       throw new HttpError(400, "Incomplete PhaJay webhook payload");
     return {
       transactionId,
@@ -281,6 +292,8 @@ export class PhajayProvider implements PaymentProvider {
       amountKip,
       currency,
       outcome: mapPaymentStatus(payload.status ?? nested.status ?? payload.message),
+      ...(isCardPayment ? { isCardPayment: true } : {}),
+      ...(linkCode && linkCode !== transactionId ? { linkCode } : {}),
     };
   }
 
@@ -314,6 +327,7 @@ export class PhajayProvider implements PaymentProvider {
       currency:
         asString(source.sourceCurrency ?? source.currency ?? data.currency).toUpperCase() ||
         undefined,
+      ...(isCardMethod(source.paymentMethod ?? data.paymentMethod) ? { isCardPayment: true } : {}),
     };
   }
 
