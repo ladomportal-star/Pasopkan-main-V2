@@ -18,6 +18,7 @@ import {
   ArrowRight,
   RotateCcw,
   Clock,
+  ChevronLeft,
 } from "lucide-react";
 import Logo from "./Logo";
 import SearchModal from "./SearchModal";
@@ -48,6 +49,7 @@ const translations = {
     markAsRead: "Mark all as read",
     notificationDetails: "Notification Details",
     close: "Close",
+    backToNotifications: "All notifications",
     upcomingEvent: "Upcoming Event",
     noted: "Noted",
   },
@@ -69,6 +71,7 @@ const translations = {
     markAsRead: "ໝາຍວ່າອ່ານແລ້ວທັງໝົດ",
     notificationDetails: "ລາຍລະອຽດການແຈ້ງເຕືອນ",
     close: "ປິດ",
+    backToNotifications: "ການແຈ້ງເຕືອນທັງໝົດ",
     upcomingEvent: "ກິດຈະກຳໃໝ່",
     noted: "ບັນທຶກແລ້ວ",
   },
@@ -354,10 +357,8 @@ export default function Navbar() {
                                       <p className={`text-xs line-clamp-2 mt-0.5 leading-relaxed ${notif.isUnread ? "text-gray-600" : "text-gray-500"}`}>
                                         {lang === "lo" && notif.messageLo ? notif.messageLo : notif.message}
                                       </p>
-                                      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-gray-400">
-                                        <span className={`font-semibold ${style.labelColor}`}>{style.label}</span>
-                                        <span aria-hidden="true">·</span>
-                                        <span>{timeAgo(notif.createdAt, lang)}</span>
+                                      <p className="mt-1.5 text-[11px] font-medium text-gray-400">
+                                        {timeAgo(notif.createdAt, lang)}
                                       </p>
                                     </div>
                                     {notif.isUnread ? (
@@ -411,8 +412,7 @@ export default function Navbar() {
           const DetailIcon = style.icon;
           const detailTitle = lang === "lo" && selectedNotif.titleLo ? selectedNotif.titleLo : selectedNotif.title;
           const detailMessage = lang === "lo" && selectedNotif.messageLo ? selectedNotif.messageLo : selectedNotif.message;
-          // Skip what the title or message already says.
-          const showLabel = !detailTitle.toLowerCase().includes(style.label.toLowerCase());
+          // Skip the reason box when the message already includes it.
           const reason = selectedNotif.rejectionReason?.trim();
           const showReason = !!reason && !detailMessage.includes(reason);
           return (
@@ -453,9 +453,6 @@ export default function Navbar() {
                       <DetailIcon className="w-7 h-7" />
                     </div>
                     <div className="min-w-0 pt-1">
-                      {showLabel && (
-                        <span className={`block mb-0.5 text-xs font-bold ${style.labelColor}`}>{style.label}</span>
-                      )}
                       <h3 id="notif-detail-title" className="text-xl font-bold text-adv-slate leading-snug break-words">
                         {detailTitle}
                       </h3>
@@ -489,23 +486,29 @@ export default function Navbar() {
                   )}
                 </div>
 
-                <div className="shrink-0 border-t border-gray-100 p-4 sm:px-6 flex flex-col-reverse sm:flex-row gap-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <div
+                  className={`shrink-0 border-t border-gray-100 p-4 sm:px-6 pb-[max(1rem,env(safe-area-inset-bottom))] grid gap-2.5 ${
+                    style.action ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  {/* Back returns to the list; the X above closes everything. */}
                   <button
                     type="button"
-                    onClick={() => setSelectedNotif(null)}
-                    className={`h-12 rounded-xl font-bold text-sm transition-colors cursor-pointer ${
-                      style.action
-                        ? "sm:flex-1 border border-gray-200 text-adv-slate hover:bg-gray-50"
-                        : "flex-1 bg-adv-slate text-white hover:bg-black"
-                    }`}
+                    onClick={() => {
+                      setSelectedNotif(null);
+                      setIsNotificationsOpen(true);
+                    }}
+                    className="order-2 sm:order-1 h-12 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 text-sm font-bold text-adv-slate hover:bg-gray-50 transition-colors cursor-pointer"
                   >
-                    {t.close}
+                    <ChevronLeft className="w-4 h-4" />
+                    {t.backToNotifications}
                   </button>
                   {style.action && (
                     <Link
                       to={style.action.to}
+                      state={style.action.state ? { ...style.action.state, timestamp: Date.now() } : undefined}
                       onClick={() => setSelectedNotif(null)}
-                      className="sm:flex-[1.4] h-12 inline-flex items-center justify-center gap-1.5 rounded-xl bg-adv-orange px-4 text-sm font-bold text-white hover:bg-orange-600 transition-colors shadow-sm shadow-orange-500/20"
+                      className="order-1 sm:order-2 h-12 w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-adv-orange px-4 text-sm font-bold text-white hover:bg-orange-600 transition-colors shadow-sm shadow-orange-500/20"
                     >
                       {style.action.label}
                       <ArrowRight className="w-4 h-4" />

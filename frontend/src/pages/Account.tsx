@@ -499,10 +499,13 @@ export default function Account() {
   const eventLogoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if ((location.state as any)?.targetTab) {
-      setActiveTab((location.state as any).targetTab);
+    const state = location.state as { targetTab?: typeof requestedTab; targetEventId?: string } | null;
+    if (state?.targetTab) {
+      setActiveTab(state.targetTab);
       window.scrollTo(0, 0);
     }
+    // A notification about one event opens Manage Event on that event.
+    if (state?.targetEventId) setSelectedEventId(state.targetEventId);
   }, [location.state]);
 
   const loadMyEvents = useCallback(async () => {
@@ -520,9 +523,12 @@ export default function Account() {
       return { ...mapped, registered };
     });
     setMyEvents(mine);
-    setSelectedEventId((prev) =>
-      mine.some((ev) => ev.id === prev) ? prev : mine[0]?.id || "",
-    );
+    const requestedEventId = (location.state as { targetEventId?: string } | null)?.targetEventId;
+    setSelectedEventId((prev) => {
+      if (mine.some((ev) => ev.id === prev)) return prev;
+      if (requestedEventId && mine.some((ev) => ev.id === requestedEventId)) return requestedEventId;
+      return mine[0]?.id || "";
+    });
   }, [user?.id, token]);
 
   // The event the latest attendee/staff request was for. A slower answer for an event the
