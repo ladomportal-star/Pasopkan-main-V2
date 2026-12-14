@@ -5,7 +5,7 @@
  */
 
 // Bump when cache behavior changes so old, incorrectly cached module responses are removed.
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const STATIC_CACHE_NAME = `pasopkan-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE_NAME = `pasopkan-runtime-${CACHE_VERSION}`;
 const IMAGE_CACHE_NAME = `pasopkan-images-${CACHE_VERSION}`;
@@ -21,7 +21,7 @@ const PRECACHE_ASSETS = [
   '/pwa-512x512.png',
   '/apple-touch-icon.png',
   '/pwa-maskable-512x512.png',
-  '/payment_methods.png'
+  '/payment-methods-2026.png'
 ];
 
 // Offline HTML fallback shell for navigation requests when offline

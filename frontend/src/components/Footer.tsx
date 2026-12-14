@@ -371,7 +371,7 @@ export default function Footer() {
             </span>
             <div className="flex items-center justify-center bg-white px-3 py-1.5 rounded-2xl border border-gray-100 shadow-2xs hover:border-adv-orange/20 transition-all duration-300">
               <img
-                src="/payment_methods.png"
+                src="/payment-methods-2026.png"
                 alt="Accepted payments: LAPNet, BCEL One, JDB Yes, Trust, Cool, ST Hub, Meporm, M-Money, Mastercard, Visa"
                 className="h-9 sm:h-10.5 w-auto max-w-full object-contain"
                 referrerPolicy="no-referrer"
