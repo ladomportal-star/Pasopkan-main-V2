@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { QRCodeSVG } from 'qrcode.react';
 import {
   Mail,
   Phone,
@@ -87,7 +86,9 @@ import {
 import { compressImage } from '../lib/imageCompression';
 import HeroImagePositionEditor, { type HeroPreviewMode } from './HeroImagePositionEditor';
 import { api } from '../lib/api';
-import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
+import { fromBackendEvent } from '../lib/eventPayload';
+import { formatEventDate } from '../lib/dateFormat';
+import { ETicketCard, formatTicketTime } from './ETicketCard';
 
 interface SiteSettingsTabProps {
   lang: 'en' | 'lo';
@@ -98,6 +99,7 @@ interface SiteSettingsTabProps {
 type SubTab = 'home_hero' | 'ticket_sponsors' | 'contact' | 'support' | 'terms' | 'organizer_terms' | 'privacy';
 
 type BackendTicketPreview = {
+  eventId?: string;
   eventTitle?: string;
   eventImage?: string;
   event?: { image?: string };
@@ -120,6 +122,7 @@ type TicketPreview = {
   selectedTime: string;
   tierName: string;
   ticketCode: string;
+  ticketCount: number;
 };
 
 export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSettingsTabProps) {
@@ -189,14 +192,20 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
               Boolean(candidate.ticketCode) && ['valid', 'checked_in'].includes(candidate.status ?? ''),
             );
             if (!item?.ticketCode) continue;
+            // Orders carry only the event ID; load the event for its picture, date and time,
+            // as the buyer's ticket page does.
+            const event = order.eventId
+              ? await api.getEvent(order.eventId).then((res) => (res.data?.event ? fromBackendEvent(res.data.event) : null)).catch(() => null)
+              : null;
             latestTicket = {
-              eventTitle: order.eventTitle || '',
-              eventImage: order.eventImage || order.event?.image || '',
+              eventTitle: order.eventTitle || event?.title || '',
+              eventImage: order.eventImage || order.event?.image || event?.image || '',
               orderNumber: order.orderNumber || '',
-              selectedDate: order.selectedDate || '',
-              selectedTime: order.selectedTime || '',
+              selectedDate: order.selectedDate || event?.date || '',
+              selectedTime: order.selectedTime || event?.time || '',
               tierName: item.tierName || '',
               ticketCode: item.ticketCode,
+              ticketCount: order.items.filter((candidate) => Boolean(candidate.ticketCode)).length,
             };
             break;
           }
@@ -1867,152 +1876,60 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
                       </div>
                     </div>
 
-                    {/* Ticket frame uses the current account's real Backend ticket when available. */}
-                    <div className="w-full max-w-[340px] sm:max-w-[360px] mx-auto rounded-[28px] bg-gradient-to-b from-[#FF5500] via-[#F24E00] to-[#E04500] text-white p-3.5 shadow-2xl flex flex-col justify-between overflow-hidden border border-orange-400/30">
-                      {/* Top Bar Header in Ticket */}
-                      <div className="flex items-center justify-between mb-2.5 px-1 pt-0.5 shrink-0">
-                        <div className="w-7 h-7 rounded-full flex items-center justify-center bg-black/15 text-white">
-                          <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+                    {/* Same frame and card as the buyer's e-ticket (ETicketModal), filled with this
+                        account's latest real ticket. The banner follows the unsaved form. */}
+                    <div className="relative w-full max-w-[370px] sm:max-w-[390px] mx-auto rounded-[32px] sm:rounded-[36px] bg-[#F24E00] text-white p-3 sm:p-4 shadow-2xl flex flex-col justify-start border border-orange-400/30">
+                      <div className="flex items-center justify-between px-1 pt-0.5 shrink-0 mb-1.5 sm:mb-2">
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center bg-black/15 text-white shadow-sm shrink-0">
+                          <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                         </div>
-                        <h2 className="text-sm font-bold text-white tracking-tight">
+                        <h2 className="text-sm sm:text-base font-bold text-white tracking-tight leading-tight">
                           {lang === 'lo' ? 'ປີ້ E-Ticket ຂອງທ່ານ' : 'Your E-Ticket'}
                         </h2>
-                        <div className="w-7 h-7" />
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
                       </div>
 
-                      {/* White E-Ticket Inner Card */}
-                      <div className="relative flex-1 flex flex-col justify-between bg-white rounded-[22px] text-gray-900 shadow-xl overflow-hidden pt-2 sm:pt-2.5 pb-3 px-4 min-h-0">
-                        {/* Top Ticket Details */}
-                        <div className="flex-1 flex flex-col justify-start min-h-0">
-                          {/* Event Image Banner Header */}
-                          <div className="w-full h-32 sm:h-36 rounded-xl sm:rounded-2xl overflow-hidden mb-2.5 shrink-0 bg-gray-100 shadow-2xs border border-gray-100">
-                            <img 
-                              src={ticketPreview?.eventImage || '/pasopkan_logo.png'} 
-                              alt={ticketPreview?.eventTitle || 'Event'} 
-                              className="w-full h-full object-cover object-center" 
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = '/pasopkan_logo.png';
-                              }}
-                            />
+                      {(ticketPreview?.ticketCount ?? 0) > 1 && (
+                        <div className="w-full flex items-center justify-between bg-black/25 rounded-full px-3 sm:px-4 py-1 sm:py-1.5 mb-1.5 sm:mb-2 text-xs font-bold text-white shadow-xs border border-white/15 shrink-0">
+                          <div className="w-6 h-6 sm:w-6.5 sm:h-6.5 rounded-full bg-white/20 opacity-20 flex items-center justify-center shrink-0">
+                            <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
                           </div>
-
-                          {/* Event Title */}
-                          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-gray-950 leading-tight mb-2.5 tracking-tight line-clamp-1">
-                            {ticketPreview?.eventTitle || (ticketPreviewLoading
-                              ? (lang === 'en' ? 'Loading ticket…' : 'ກຳລັງໂຫຼດປີ້…')
-                              : (lang === 'en' ? 'No issued ticket' : 'ບໍ່ມີປີ້ທີ່ອອກແລ້ວ'))}
-                          </h1>
-
-                          {/* 2-Column Info Grid */}
-                          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 mb-2.5">
-                            <div>
-                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
-                                {lang === 'lo' ? 'ວັນທີ' : 'Date'}
-                              </p>
-                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight mt-0.5">
-                                {ticketPreview?.selectedDate
-                                  ? formatEventDateDDMMYYYY(ticketPreview.selectedDate)
-                                  : '—'}
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
-                                {lang === 'lo' ? 'ເວລາ' : 'Time'}
-                              </p>
-                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight mt-0.5">
-                                {ticketPreview?.selectedTime || '—'}
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
-                                {lang === 'lo' ? 'ປະເພດການເຂົ້າ' : 'Check In Type'}
-                              </p>
-                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 leading-tight truncate mt-0.5">
-                                {ticketPreview?.tierName || '—'}
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-xs sm:text-sm font-bold text-gray-500 uppercase tracking-wider">
-                                {lang === 'lo' ? 'ລະຫັດອໍເດີ' : 'Order ID'}
-                              </p>
-                              <p className="text-base sm:text-lg md:text-xl font-black text-gray-950 font-mono tracking-tight leading-tight mt-0.5">
-                                {ticketPreview?.orderNumber || '—'}
-                              </p>
-                            </div>
+                          <span className="tracking-wider uppercase text-[11px] sm:text-xs font-black text-white">
+                            {lang === 'lo' ? `ປີ້ທີ 1 ຈາກ ${ticketPreview?.ticketCount}` : `Ticket 1 of ${ticketPreview?.ticketCount}`}
+                          </span>
+                          <div className="w-6 h-6 sm:w-6.5 sm:h-6.5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                            <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
                           </div>
                         </div>
+                      )}
 
-                        {/* Bottom QR Section: Cutting Line placed directly near the QR Code */}
-                        <div className="shrink-0 flex flex-col pt-1">
-                          {/* Perforated Divider with Circular Concave Cutouts */}
-                          <div className="relative my-2 -mx-4 py-0.5 flex items-center shrink-0">
-                            {/* Left Cutout */}
-                            <div className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#F24E00] z-10" />
-                            
-                            {/* Dashed Perforation Line */}
-                            <div className="w-full border-t-2 border-dashed border-gray-200 mx-4" />
-
-                            {/* Right Cutout */}
-                            <div className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#F24E00] z-10" />
+                      <ETicketCard
+                        lang={lang === 'lo' ? 'lo' : 'en'}
+                        imageUrl={ticketPreview?.eventImage}
+                        title={ticketPreview?.eventTitle || (ticketPreviewLoading
+                          ? (lang === 'en' ? 'Loading ticket…' : 'ກຳລັງໂຫຼດປີ້…')
+                          : (lang === 'en' ? 'No issued ticket' : 'ບໍ່ມີປີ້ທີ່ອອກແລ້ວ'))}
+                        dateText={ticketPreview?.selectedDate ? formatEventDate(ticketPreview.selectedDate, lang === 'lo' ? 'lo' : 'en') || '—' : '—'}
+                        timeText={formatTicketTime(ticketPreview?.selectedTime)}
+                        tierName={ticketPreview?.tierName || '—'}
+                        orderId={ticketPreview?.orderNumber || '—'}
+                        ticketCode={ticketPreview?.ticketCode}
+                        sponsorSettings={ticketSponsorsForm}
+                        qrFallback={
+                          <div className={`grid w-[180px] h-[180px] sm:w-[195px] sm:h-[195px] place-items-center px-4 text-center text-xs font-semibold ${ticketPreviewError ? 'text-red-600' : 'text-gray-400'}`}>
+                            {ticketPreviewLoading
+                              ? (lang === 'en' ? 'Loading account tickets…' : 'ກຳລັງໂຫຼດປີ້ຂອງບັນຊີ…')
+                              : ticketPreviewError
+                              ? (lang === 'en' ? 'Could not load a real ticket from the backend.' : 'ບໍ່ສາມາດໂຫຼດປີ້ຈິງຈາກ Backend ໄດ້')
+                              : (lang === 'en' ? 'No confirmed ticket is available on this account.' : 'ບັນຊີນີ້ບໍ່ມີປີ້ທີ່ຢືນຢັນຈາກ Backend')}
                           </div>
-
-                          {/* Direct QR Code Section */}
-                          <div className="py-0.5 flex flex-col items-center justify-center min-h-0">
-                            <div className="p-2 sm:p-3 bg-white rounded-2xl sm:rounded-3xl border border-gray-200 shadow-md flex items-center justify-center shrink-0">
-                              {ticketPreviewLoading ? (
-                                <div className="grid h-56 w-56 place-items-center text-sm font-semibold text-gray-400">
-                                  {lang === 'en' ? 'Loading account tickets…' : 'ກຳລັງໂຫຼດປີ້ຂອງບັນຊີ…'}
-                                </div>
-                              ) : ticketPreviewError ? (
-                                <div className="grid h-56 w-56 place-items-center px-4 text-center text-xs font-semibold text-red-600">
-                                  {lang === 'en' ? 'Could not load a real ticket from the backend.' : 'ບໍ່ສາມາດໂຫຼດປີ້ຈິງຈາກ Backend ໄດ້'}
-                                </div>
-                              ) : ticketPreview ? (
-                                <QRCodeSVG
-                                  value={ticketPreview.ticketCode}
-                                  size={360}
-                                  className="w-56 h-56 min-[390px]:w-[245px] min-[390px]:h-[245px] sm:w-[255px] sm:h-[255px]"
-                                  level="H"
-                                  includeMargin={false}
-                                />
-                              ) : (
-                                <div className="grid h-56 w-56 place-items-center px-4 text-center text-xs font-semibold text-gray-400">
-                                  {lang === 'en' ? 'No confirmed ticket is available on this account.' : 'ບັນຊີນີ້ບໍ່ມີປີ້ທີ່ຢືນຢັນຈາກ Backend'}
-                                </div>
-                              )}
-                            </div>
+                        }
+                        emptyAdSlot={
+                          <div className="flex h-11 sm:h-12 w-full items-center justify-center rounded-xl sm:rounded-2xl border-2 border-dashed border-gray-200 text-[11px] font-semibold text-gray-400">
+                            {lang === 'en' ? 'No banner — buyers see nothing here' : 'ບໍ່ມີປ້າຍ — ຜູ້ຊື້ຈະບໍ່ເຫັນຫຍັງຢູ່ບ່ອນນີ້'}
                           </div>
-                        </div>
-
-                        {/* Dynamic Sponsor Ad Banner under QR Code */}
-                        {ticketSponsorsForm.isEnabled && resolvedPreviewAd.isDisplayed && resolvedPreviewAd.bannerUrl ? (
-                          <div className="pt-2 pb-0.5 flex flex-col items-center justify-center shrink-0 border-t border-gray-100/80 mt-1 w-full">
-                            {/* Full-width sponsor banner */}
-                            {/* Same size and crop as the real e-ticket (ETicketModal) */}
-                            <div className="w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl overflow-hidden bg-gray-50 border border-gray-200/80 shadow-2xs">
-                              <img 
-                                src={resolvedPreviewAd.bannerUrl} 
-                                alt={resolvedPreviewAd.name || 'Ad Banner'} 
-                                className="w-full h-full object-cover object-center rounded-xl hover:scale-[1.02] transition-transform duration-200" 
-                                referrerPolicy="no-referrer" 
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).src = '/Pasopkan ads.png';
-                                }}
-                              />
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="pt-2 pb-0.5 mt-1 w-full border-t border-gray-100/80">
-                            <div className="flex h-11 sm:h-12 w-full items-center justify-center rounded-xl sm:rounded-2xl border-2 border-dashed border-gray-200 text-[11px] font-semibold text-gray-400">
-                              {lang === 'en' ? 'No banner — buyers see nothing here' : 'ບໍ່ມີປ້າຍ — ຜູ້ຊື້ຈະບໍ່ເຫັນຫຍັງຢູ່ບ່ອນນີ້'}
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                        }
+                      />
                     </div>
 
                     {(() => {
