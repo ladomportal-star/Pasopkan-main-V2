@@ -129,7 +129,10 @@ async function settlePaidPayment(
     );
     const host = await tx.event.findUnique({
       where: { id: order.eventId },
-      select: { organizer: { select: { user: { select: { id: true, authId: true } } } } },
+      select: {
+        dateType: true,
+        organizer: { select: { user: { select: { id: true, authId: true } } } },
+      },
     });
     const hostUid = host?.organizer.user.authId;
     if (hostUid && hostUid !== order.user.authId) {
@@ -154,6 +157,9 @@ async function settlePaidPayment(
         eventTitle: order.eventTitle,
         tickets,
         totalKip: order.totalKip,
+        isBooking: host.dateType === "booking",
+        selectedDate: order.selectedDate,
+        selectedTime: order.selectedTime,
       });
     }
     isPaid = true;

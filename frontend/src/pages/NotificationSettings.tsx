@@ -30,8 +30,9 @@ const copy = {
     saveError: 'Could not save your changes. Please try again.', saved: 'Notification settings saved.',
     whatsapp: 'WhatsApp sales alerts', whatsappDesc: 'Get a WhatsApp message from Pasopkan when attendees buy tickets for your events.',
     waOff: 'Off', waOffDesc: 'No WhatsApp messages.',
-    waInstant: 'Every paid order', waInstantDesc: 'One message for each order, right after payment.',
-    waDaily: 'Daily summary', waDailyDesc: 'One message each morning with yesterday\'s orders, tickets and total. Nothing on days without sales.',
+    waInstant: 'Every paid order', waInstantDesc: 'Standard events: one message for each order, right after payment.',
+    waDaily: 'Daily summary', waDailyDesc: 'Standard events: one message each morning with yesterday\'s orders, tickets and total. Nothing on days without sales.',
+    waBooking: 'Booking events always alert you right away, with the booked date and time, so you can prepare.',
     waPhone: 'WhatsApp number', waPhoneHint: 'Lao mobile (020 5555 1234) or international with + (e.g. +66 81 234 5678).',
     waLanguage: 'Message language', waConsent: 'By turning this on, you agree to receive these WhatsApp messages from Pasopkan. You can turn them off here at any time.',
     waPhoneRequired: 'Enter your WhatsApp number to turn on alerts.',
@@ -50,8 +51,9 @@ const copy = {
     saveError: 'ບັນທຶກບໍ່ສຳເລັດ. ກະລຸນາລອງອີກຄັ້ງ.', saved: 'ບັນທຶກຄ່າການແຈ້ງເຕືອນແລ້ວ.',
     whatsapp: 'ແຈ້ງເຕືອນຍອດຂາຍທາງ WhatsApp', whatsappDesc: 'ຮັບຂໍ້ຄວາມ WhatsApp ຈາກ Pasopkan ເມື່ອມີຜູ້ຊື້ປີ້ກິດຈະກຳຂອງທ່ານ.',
     waOff: 'ປິດ', waOffDesc: 'ບໍ່ສົ່ງຂໍ້ຄວາມ WhatsApp.',
-    waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ ທັນທີຫຼັງຊຳລະເງິນ.',
-    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ໜຶ່ງຂໍ້ຄວາມທຸກເຊົ້າ ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງມື້ວານ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
+    waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ ທັນທີຫຼັງຊຳລະເງິນ.',
+    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມທຸກເຊົ້າ ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງມື້ວານ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
+    waBooking: 'ກິດຈະກຳແບບຈອງ ຈະແຈ້ງເຕືອນທັນທີທຸກຄັ້ງທີ່ມີຜູ້ຈອງ ພ້ອມວັນ ແລະ ເວລາທີ່ຈອງ ເພື່ອໃຫ້ທ່ານກຽມພ້ອມ.',
     waPhone: 'ເບີ WhatsApp', waPhoneHint: 'ເບີມືຖືລາວ (020 5555 1234) ຫຼື ເບີຕ່າງປະເທດທີ່ມີ + (ເຊັ່ນ +66 81 234 5678).',
     waLanguage: 'ພາສາຂອງຂໍ້ຄວາມ', waConsent: 'ເມື່ອເປີດໃຊ້ ທ່ານຍິນຍອມຮັບຂໍ້ຄວາມ WhatsApp ເຫຼົ່ານີ້ຈາກ Pasopkan. ທ່ານສາມາດປິດໄດ້ທຸກເວລາຢູ່ໜ້ານີ້.',
     waPhoneRequired: 'ກະລຸນາໃສ່ເບີ WhatsApp ເພື່ອເປີດການແຈ້ງເຕືອນ.',
@@ -232,6 +234,9 @@ export default function NotificationSettings() {
                     );
                   })}
                 </div>
+                {whatsappMode !== 'off' && (
+                  <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-[10px] font-semibold leading-relaxed text-emerald-800">{t.waBooking}</p>
+                )}
                 {whatsappMode !== 'off' && (
                   <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
                     <label className="block">

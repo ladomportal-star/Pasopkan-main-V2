@@ -64,6 +64,7 @@ const schema = z.object({
     .default("v23.0"),
   WHATSAPP_ORDER_TEMPLATE: z.string().trim().default("pasopkan_new_order"),
   WHATSAPP_DAILY_TEMPLATE: z.string().trim().default("pasopkan_daily_sales"),
+  WHATSAPP_BOOKING_TEMPLATE: z.string().trim().default("pasopkan_new_booking"),
   // Hour (Laos time, 0-23) when the daily summary of the previous day is sent.
   WHATSAPP_DAILY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
 
@@ -152,6 +153,7 @@ export const env = {
     apiVersion: e.WHATSAPP_API_VERSION,
     orderTemplate: e.WHATSAPP_ORDER_TEMPLATE,
     dailyTemplate: e.WHATSAPP_DAILY_TEMPLATE,
+    bookingTemplate: e.WHATSAPP_BOOKING_TEMPLATE,
     dailyHour: e.WHATSAPP_DAILY_HOUR,
     get configured() {
       return Boolean(this.accessToken && this.phoneNumberId);

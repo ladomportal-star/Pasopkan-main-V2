@@ -120,9 +120,20 @@ export function setWhatsAppSenderForTests(fake?: WhatsAppSender) {
 
 export const whatsappEnabled = () => enabledOverride ?? env.whatsapp.configured;
 
+/** "2026-12-20" + "14:00" -> "20/12/2026 14:00"; anything unexpected is passed through. */
+export function formatBookingWhen(date?: string | null, time?: string | null) {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
+  const day = iso ? `${iso[3]}/${iso[2]}/${iso[1]}` : (date ?? "").trim();
+  return [day, (time ?? "").trim()].filter(Boolean).join(" ") || "-";
+}
+
 /**
- * Queue a "new paid order" alert for the event's organizer, if they chose instant alerts.
- * Call inside the transaction that confirms the order.
+ * Queue an alert for the event's organizer when an order is paid. Call inside the transaction
+ * that confirms the order.
+ *  - Booking events: alert at once whenever WhatsApp alerts are on, because the organizer has
+ *    a booked slot to prepare for.
+ *  - Standard events: alert at once only for "every paid order"; "daily summary" waits for the
+ *    morning summary instead.
  */
 export async function queueOrderWhatsApp(
   tx: Prisma.TransactionClient,
@@ -133,6 +144,9 @@ export async function queueOrderWhatsApp(
     eventTitle: string;
     tickets: number;
     totalKip: number;
+    isBooking: boolean;
+    selectedDate?: string | null;
+    selectedTime?: string | null;
   },
 ) {
   if (!whatsappEnabled()) return;
@@ -145,23 +159,31 @@ export async function queueOrderWhatsApp(
       whatsappOptInAt: true,
     },
   });
-  if (pref?.whatsappMode !== "instant" || !pref.whatsappPhone || !pref.whatsappOptInAt) return;
+  if (!pref?.whatsappPhone || !pref.whatsappOptInAt) return;
+  const sendNow =
+    pref.whatsappMode === "instant" || (pref.whatsappMode === "daily" && input.isBooking);
+  if (!sendNow) return;
   const language = pref.whatsappLanguage === "en" ? "en" : "lo";
+  const total = formatKip(input.totalKip, language);
+  const params = input.isBooking
+    ? [
+        String(input.tickets),
+        input.eventTitle,
+        formatBookingWhen(input.selectedDate, input.selectedTime),
+        input.orderNumber,
+        total,
+      ]
+    : [String(input.tickets), input.eventTitle, input.orderNumber, total];
   await tx.whatsAppMessage.createMany({
     data: [
       {
         userId: input.organizerUserId,
-        kind: "order",
+        kind: input.isBooking ? "booking" : "order",
         dedupeKey: `order:${input.orderId}`,
         toPhone: pref.whatsappPhone,
-        template: env.whatsapp.orderTemplate,
+        template: input.isBooking ? env.whatsapp.bookingTemplate : env.whatsapp.orderTemplate,
         language,
-        params: [
-          String(input.tickets),
-          input.eventTitle,
-          input.orderNumber,
-          formatKip(input.totalKip, language),
-        ].map(cleanParam),
+        params: params.map(cleanParam),
       },
     ],
     skipDuplicates: true,
@@ -170,7 +192,8 @@ export async function queueOrderWhatsApp(
 
 /**
  * Once a day, at WHATSAPP_DAILY_HOUR Laos time or later, queue yesterday's sales summary for
- * each organizer who chose the daily summary. Days without paid orders send nothing.
+ * each organizer who chose the daily summary. It covers standard events only: booking events
+ * were already alerted one by one. Days without paid orders send nothing.
  */
 export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<number> {
   if (!whatsappEnabled()) return 0;
@@ -214,7 +237,7 @@ export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<num
       where: {
         status: "confirmed",
         paidAt: { gte: yesterdayStart, lt: todayStart },
-        event: { organizerId: organizer.id },
+        event: { organizerId: organizer.id, dateType: { not: "booking" } },
       },
       select: { totalKip: true, _count: { select: { items: true } } },
     });

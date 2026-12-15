@@ -61,11 +61,27 @@ async function hostWithEvent(host: string) {
     tiers: [{ name: "General", priceKip: 100000, quantityTotal: 10 }],
   });
 }
-async function paidOrder(eventId: string, tierId: string, buyer: string) {
+/** An organizer's booking event, bookable on 20 Dec 2026 at 14:00. */
+async function hostWithBookingEvent(host: string) {
+  const event = await hostWithEvent(host);
+  await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
+  await db.eventDate.create({
+    data: { eventId: event.id, date: new Date("2026-12-20T00:00:00Z"), timeSlots: ["14:00"] },
+  });
+  return event;
+}
+const bookedSlot = { selectedDate: "2026-12-20", selectedTime: "14:00" };
+
+async function paidOrder(
+  eventId: string,
+  tierId: string,
+  buyer: string,
+  extra: Record<string, unknown> = {},
+) {
   const res = await request(app)
     .post("/api/tickets")
     .set(await as(buyer))
-    .send({ eventId, tierId, quantity: 2 });
+    .send({ eventId, tierId, quantity: 2, ...extra });
   expect(res.status).toBe(200);
   const order = res.body.order as { id: string; orderNumber: string };
   const result = await paymentService.recordWebhook(
@@ -277,6 +293,48 @@ describe("WhatsApp alert for each paid order", () => {
   });
 });
 
+describe("WhatsApp alert for booking events", () => {
+  it("alerts at once for a booking even when the organizer chose the daily summary", async () => {
+    enableWhatsApp();
+    const event = await hostWithBookingEvent("wa-booking");
+    await savePrefs("wa-booking", {
+      whatsappMode: "daily",
+      whatsappPhone: "02055551240",
+      whatsappLanguage: "en",
+    });
+    const order = await paidOrder(event.id, event.tiers[0].id, "wa-booking-buyer", bookedSlot);
+
+    expect(await processWhatsAppOutbox()).toEqual({ sent: 1, failed: 0 });
+    expect(sent).toEqual([
+      {
+        to: "+8562055551240",
+        template: env.whatsapp.bookingTemplate,
+        language: "en",
+        params: ["2", "That Luang Concert", "20/12/2026 14:00", order.orderNumber, "200,000 LAK"],
+      },
+    ]);
+    expect(
+      await db.whatsAppMessage.findUniqueOrThrow({ where: { dedupeKey: `order:${order.id}` } }),
+    ).toMatchObject({ kind: "booking", status: "sent" });
+  });
+
+  it("also uses the booking alert for organizers on every paid order, and none when off", async () => {
+    enableWhatsApp();
+    const instant = await hostWithBookingEvent("wa-booking-instant");
+    await savePrefs("wa-booking-instant", {
+      whatsappMode: "instant",
+      whatsappPhone: "02055551241",
+    });
+    const off = await hostWithBookingEvent("wa-booking-off");
+    const a = await paidOrder(instant.id, instant.tiers[0].id, "wa-bi-buyer", bookedSlot);
+    const b = await paidOrder(off.id, off.tiers[0].id, "wa-bo-buyer", bookedSlot);
+    expect(
+      await db.whatsAppMessage.findUniqueOrThrow({ where: { dedupeKey: `order:${a.id}` } }),
+    ).toMatchObject({ kind: "booking", template: env.whatsapp.bookingTemplate });
+    expect(await db.whatsAppMessage.count({ where: { dedupeKey: `order:${b.id}` } })).toBe(0);
+  });
+});
+
 describe("WhatsApp daily summary", () => {
   // 15 Dec 2026, 08:30 in Laos (UTC+7) is 01:30 UTC.
   const morning = new Date("2026-12-15T01:30:00Z");
@@ -294,8 +352,11 @@ describe("WhatsApp daily summary", () => {
     const a = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b1");
     const b = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b2");
     const old = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b3");
+    // Bookings were already alerted one by one, so the summary leaves them out.
+    const booking = await hostWithBookingEvent("wa-digest");
+    const booked = await paidOrder(booking.id, booking.tiers[0].id, "wa-digest-b4", bookedSlot);
     await db.order.updateMany({
-      where: { id: { in: [a.id, b.id] } },
+      where: { id: { in: [a.id, b.id, booked.id] } },
       data: { paidAt: yesterdayNoon },
     });
     await db.order.update({ where: { id: old.id }, data: { paidAt: twoDaysAgo } });
