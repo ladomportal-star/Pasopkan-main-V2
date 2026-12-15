@@ -93,5 +93,12 @@ export interface NotificationPreferences {
   eventStatusEnabled: boolean;
   refundsEnabled: boolean;
   payoutsEnabled: boolean;
+  /** Organizer WhatsApp sales alerts: off, every paid order, or a morning summary. */
+  whatsappMode?: 'off' | 'instant' | 'daily';
+  whatsappPhone?: string | null;
+  whatsappLanguage?: 'lo' | 'en';
+  whatsappOptInAt?: string | null;
+  /** True for organizers once the server has WhatsApp set up. Read-only. */
+  whatsappAvailable?: boolean;
   updatedAt?: string;
 }

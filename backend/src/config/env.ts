@@ -54,6 +54,18 @@ const schema = z.object({
   WENOVA_SMS_SCRIPT_ID: z.string().trim().optional().default(""),
   WENOVA_SMS_HEADER: z.string().trim().optional().default(""),
   WENOVA_SMS_API_URL: z.string().url().default("https://apimicroservices.wenova.fun/sms/package"),
+  // WhatsApp Cloud API (Meta) for organizer sales alerts. Off until token and phone ID are set.
+  WHATSAPP_ACCESS_TOKEN: z.string().trim().optional().default(""),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().trim().optional().default(""),
+  WHATSAPP_API_VERSION: z
+    .string()
+    .trim()
+    .regex(/^v\d+\.\d+$/)
+    .default("v23.0"),
+  WHATSAPP_ORDER_TEMPLATE: z.string().trim().default("pasopkan_new_order"),
+  WHATSAPP_DAILY_TEMPLATE: z.string().trim().default("pasopkan_daily_sales"),
+  // Hour (Laos time, 0-23) when the daily summary of the previous day is sent.
+  WHATSAPP_DAILY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
 
   // Payment credentials are server-only. A provider adapter must also be
   // implemented and explicitly registered before any live payment is enabled.
@@ -134,6 +146,17 @@ export const env = {
     header: e.WENOVA_SMS_HEADER,
     apiUrl: e.WENOVA_SMS_API_URL,
   },
+  whatsapp: {
+    accessToken: e.WHATSAPP_ACCESS_TOKEN,
+    phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID,
+    apiVersion: e.WHATSAPP_API_VERSION,
+    orderTemplate: e.WHATSAPP_ORDER_TEMPLATE,
+    dailyTemplate: e.WHATSAPP_DAILY_TEMPLATE,
+    dailyHour: e.WHATSAPP_DAILY_HOUR,
+    get configured() {
+      return Boolean(this.accessToken && this.phoneNumberId);
+    },
+  },
   payment: {
     provider: e.PAYMENT_PROVIDER,
     apiBaseUrl: e.PAYMENT_API_BASE_URL,
@@ -193,6 +216,11 @@ export function checkEnv(warn: (msg: string) => void) {
   if (paymentCredentialCount > 0 && !env.payment.credentialsComplete) {
     warn(
       "Payment gateway configuration is incomplete - live checkout and refunds remain disabled.",
+    );
+  }
+  if (Boolean(env.whatsapp.accessToken) !== Boolean(env.whatsapp.phoneNumberId)) {
+    warn(
+      "WhatsApp is only partially configured - set both WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID to send organizer alerts.",
     );
   }
   if (!env.payment.credentialsComplete) {

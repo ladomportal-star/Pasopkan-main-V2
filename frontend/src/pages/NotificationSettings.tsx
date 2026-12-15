@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, Check, CircleX, Layers3, LoaderCircle,
-  Bell, Save, Settings, ShieldCheck, SlidersHorizontal, Wallet,
+  Bell, MessageCircle, Save, Settings, ShieldCheck, SlidersHorizontal, Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -28,6 +28,13 @@ const copy = {
     save: 'Save changes', loading: 'Loading your notification settings…',
     loadError: 'Could not load notification settings from the server.', retry: 'Try again',
     saveError: 'Could not save your changes. Please try again.', saved: 'Notification settings saved.',
+    whatsapp: 'WhatsApp sales alerts', whatsappDesc: 'Get a WhatsApp message from Pasopkan when attendees buy tickets for your events.',
+    waOff: 'Off', waOffDesc: 'No WhatsApp messages.',
+    waInstant: 'Every paid order', waInstantDesc: 'One message for each order, right after payment.',
+    waDaily: 'Daily summary', waDailyDesc: 'One message each morning with yesterday\'s orders, tickets and total. Nothing on days without sales.',
+    waPhone: 'WhatsApp number', waPhoneHint: 'Lao mobile (020 5555 1234) or international with + (e.g. +66 81 234 5678).',
+    waLanguage: 'Message language', waConsent: 'By turning this on, you agree to receive these WhatsApp messages from Pasopkan. You can turn them off here at any time.',
+    waPhoneRequired: 'Enter your WhatsApp number to turn on alerts.',
   },
   lo: {
     title: 'ຕັ້ງຄ່າການແຈ້ງເຕືອນ', subtitle: 'ຈັດການວິທີ ແລະ ເນື້ອຫາການແຈ້ງເຕືອນຂອງທ່ານໃນ Pasopkan.', back: 'ກັບຄືນໄປໜ້າບັນຊີ',
@@ -41,6 +48,13 @@ const copy = {
     save: 'ບັນທຶກການຕັ້ງຄ່າ', loading: 'ກຳລັງໂຫຼດຄ່າການແຈ້ງເຕືອນ…',
     loadError: 'ໂຫຼດຄ່າການແຈ້ງເຕືອນຈາກ Server ບໍ່ສຳເລັດ.', retry: 'ລອງອີກຄັ້ງ',
     saveError: 'ບັນທຶກບໍ່ສຳເລັດ. ກະລຸນາລອງອີກຄັ້ງ.', saved: 'ບັນທຶກຄ່າການແຈ້ງເຕືອນແລ້ວ.',
+    whatsapp: 'ແຈ້ງເຕືອນຍອດຂາຍທາງ WhatsApp', whatsappDesc: 'ຮັບຂໍ້ຄວາມ WhatsApp ຈາກ Pasopkan ເມື່ອມີຜູ້ຊື້ປີ້ກິດຈະກຳຂອງທ່ານ.',
+    waOff: 'ປິດ', waOffDesc: 'ບໍ່ສົ່ງຂໍ້ຄວາມ WhatsApp.',
+    waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ ທັນທີຫຼັງຊຳລະເງິນ.',
+    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ໜຶ່ງຂໍ້ຄວາມທຸກເຊົ້າ ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງມື້ວານ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
+    waPhone: 'ເບີ WhatsApp', waPhoneHint: 'ເບີມືຖືລາວ (020 5555 1234) ຫຼື ເບີຕ່າງປະເທດທີ່ມີ + (ເຊັ່ນ +66 81 234 5678).',
+    waLanguage: 'ພາສາຂອງຂໍ້ຄວາມ', waConsent: 'ເມື່ອເປີດໃຊ້ ທ່ານຍິນຍອມຮັບຂໍ້ຄວາມ WhatsApp ເຫຼົ່ານີ້ຈາກ Pasopkan. ທ່ານສາມາດປິດໄດ້ທຸກເວລາຢູ່ໜ້ານີ້.',
+    waPhoneRequired: 'ກະລຸນາໃສ່ເບີ WhatsApp ເພື່ອເປີດການແຈ້ງເຕືອນ.',
   },
 };
 
@@ -83,7 +97,19 @@ export default function NotificationSettings() {
     if (!preferences || saving) return;
     setSaving(true);
     setFeedback(null);
-    const values = Object.fromEntries(preferenceKeys.map((key) => [key, preferences[key]])) as Omit<NotificationPreferences, 'updatedAt'>;
+    const values = Object.fromEntries(preferenceKeys.map((key) => [key, preferences[key]])) as unknown as NotificationPreferences;
+    if (preferences.whatsappAvailable) {
+      const mode = preferences.whatsappMode ?? 'off';
+      const phone = preferences.whatsappPhone?.trim() || null;
+      if (mode !== 'off' && !phone) {
+        setFeedback({ message: t.waPhoneRequired, error: true });
+        setSaving(false);
+        return;
+      }
+      values.whatsappMode = mode;
+      values.whatsappPhone = phone;
+      values.whatsappLanguage = preferences.whatsappLanguage ?? 'lo';
+    }
     const result = await api.saveNotificationPreferences(values, { token });
     if (result.ok && result.data?.preferences) {
       setPreferences(result.data.preferences);
@@ -93,6 +119,15 @@ export default function NotificationSettings() {
     }
     setSaving(false);
   };
+
+  const whatsappModes = [
+    { value: 'off', title: t.waOff, description: t.waOffDesc },
+    { value: 'instant', title: t.waInstant, description: t.waInstantDesc },
+    { value: 'daily', title: t.waDaily, description: t.waDailyDesc },
+  ] as const;
+  const whatsappMode = preferences?.whatsappMode ?? 'off';
+  const setWhatsApp = (patch: Partial<NotificationPreferences>) =>
+    setPreferences((current) => current ? { ...current, ...patch } : current);
 
   const categoryRows = [
     { key: 'systemUpdatesEnabled', title: t.system, description: t.systemDesc, icon: Layers3, tone: 'text-purple-500 bg-purple-50' },
@@ -167,6 +202,72 @@ export default function NotificationSettings() {
               </div>
               {renderRows(categoryRows)}
             </section>
+            {preferences.whatsappAvailable && (
+              <section className="mt-5 rounded-3xl border border-gray-100 bg-white px-5 py-5 shadow-sm sm:px-6">
+                <div className="mb-4 flex items-center gap-3 border-b border-gray-100 pb-4">
+                  <MessageCircle className="h-5 w-5 text-emerald-600" />
+                  <div><h2 className="text-sm font-bold text-slate-900">{t.whatsapp}</h2><p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">{t.whatsappDesc}</p></div>
+                </div>
+                <div role="radiogroup" aria-label={t.whatsapp} className="grid gap-2 sm:grid-cols-3">
+                  {whatsappModes.map((option) => {
+                    const selected = whatsappMode === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={saving}
+                        onClick={() => setWhatsApp({ whatsappMode: option.value })}
+                        className={`rounded-2xl border px-3 py-2.5 text-left transition-colors disabled:opacity-60 ${selected ? 'border-[#ff5a00] bg-orange-50' : 'border-gray-200 bg-white hover:bg-gray-50'}`}
+                      >
+                        <span className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                          <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-[#ff5a00]' : 'border-slate-300'}`}>
+                            {selected && <span className="h-1.5 w-1.5 rounded-full bg-[#ff5a00]" />}
+                          </span>
+                          {option.title}
+                        </span>
+                        <span className="mt-1 block text-[10px] leading-relaxed text-slate-500">{option.description}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {whatsappMode !== 'off' && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-slate-700">{t.waPhone}</span>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={preferences.whatsappPhone ?? ''}
+                        onChange={(event) => setWhatsApp({ whatsappPhone: event.target.value })}
+                        placeholder="020 5555 1234"
+                        className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#ff5a00] focus:ring-2 focus:ring-orange-100"
+                      />
+                      <span className="mt-1 block text-[10px] leading-relaxed text-slate-500">{t.waPhoneHint}</span>
+                    </label>
+                    <div>
+                      <span className="text-[11px] font-bold text-slate-700">{t.waLanguage}</span>
+                      <div className="mt-1 flex rounded-xl border border-gray-200 p-0.5">
+                        {(['lo', 'en'] as const).map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            aria-pressed={(preferences.whatsappLanguage ?? 'lo') === code}
+                            onClick={() => setWhatsApp({ whatsappLanguage: code })}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${(preferences.whatsappLanguage ?? 'lo') === code ? 'bg-[#ff5a00] text-white' : 'text-slate-600 hover:bg-gray-50'}`}
+                          >
+                            {code === 'lo' ? 'ລາວ' : 'English'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-[10px] leading-relaxed text-slate-500 sm:col-span-2">{t.waConsent}</p>
+                  </div>
+                )}
+              </section>
+            )}
             <div className="mt-5 flex flex-col items-end gap-3">
               {feedback && <p role={feedback.error ? 'alert' : 'status'} className={`flex items-center gap-2 text-sm ${feedback.error ? 'text-red-600' : 'text-emerald-700'}`}>
                 {feedback.error ? <AlertCircle className="h-4 w-4" /> : <Check className="h-4 w-4" />}{feedback.message}

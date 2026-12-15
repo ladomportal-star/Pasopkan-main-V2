@@ -1,0 +1,334 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import request from "supertest";
+import { createApp } from "../src/app.ts";
+import { db } from "../src/config/database.ts";
+import { env } from "../src/config/env.ts";
+import { paymentService } from "../src/services/payment.service.ts";
+import type { PaymentProvider } from "../src/services/payment-provider.ts";
+import {
+  normalizeWhatsAppPhone,
+  processWhatsAppOutbox,
+  queueDailyWhatsAppSummaries,
+  setWhatsAppSenderForTests,
+  WhatsAppSendError,
+  type WhatsAppTemplateMessage,
+} from "../src/services/whatsapp.service.ts";
+import { as } from "./helpers/auth.ts";
+import { createEvent } from "./helpers/seed.ts";
+
+const app = createApp();
+
+// Payments: trust the webhook body as already verified (signatures are tested elsewhere).
+const fakeProvider: PaymentProvider = {
+  id: "phajay",
+  verifyWebhook: async ({ rawBody }) => JSON.parse(rawBody.toString("utf8")),
+  createCheckout: async () => ({ transactionId: null, checkoutUrl: null }),
+  checkTransaction: async (transactionId) => ({ outcome: "pending", transactionId }),
+  refund: async () => ({ refundId: "R", status: "processing" }),
+  checkRefund: async () => ({ status: "processing" }),
+};
+const providerSlot = paymentService as unknown as { provider: PaymentProvider | null };
+const paymentEnv = env.payment as { provider: string };
+
+// WhatsApp: record what would be sent; `failWith` makes the next sends fail.
+let sent: WhatsAppTemplateMessage[] = [];
+let failWith: Error | null = null;
+const enableWhatsApp = () =>
+  setWhatsAppSenderForTests(async (message) => {
+    if (failWith) throw failWith;
+    sent.push(message);
+    return { id: `wamid.${sent.length}` };
+  });
+
+const savePrefs = async (uid: string, whatsapp: Record<string, unknown>) =>
+  request(app)
+    .put("/api/notification-preferences")
+    .set(await as(uid))
+    .send({
+      pushEnabled: true,
+      emailEnabled: true,
+      systemUpdatesEnabled: true,
+      eventStatusEnabled: true,
+      refundsEnabled: true,
+      payoutsEnabled: true,
+      ...whatsapp,
+    });
+
+/** An organizer with one published event, and a buyer's paid 2-ticket order for it. */
+async function hostWithEvent(host: string) {
+  return createEvent(app, await as(host), {
+    title: "That Luang Concert",
+    tiers: [{ name: "General", priceKip: 100000, quantityTotal: 10 }],
+  });
+}
+async function paidOrder(eventId: string, tierId: string, buyer: string) {
+  const res = await request(app)
+    .post("/api/tickets")
+    .set(await as(buyer))
+    .send({ eventId, tierId, quantity: 2 });
+  expect(res.status).toBe(200);
+  const order = res.body.order as { id: string; orderNumber: string };
+  const result = await paymentService.recordWebhook(
+    Buffer.from(
+      JSON.stringify({
+        transactionId: `TX-${order.orderNumber}`,
+        merchantReference: order.orderNumber,
+        amountKip: 200000,
+        currency: "LAK",
+        outcome: "paid",
+      }),
+    ),
+    {},
+  );
+  expect(result.isPaid).toBe(true);
+  return order;
+}
+const userIdOf = async (authId: string) =>
+  (await db.user.findUniqueOrThrow({ where: { authId }, select: { id: true } })).id;
+
+beforeEach(() => {
+  providerSlot.provider = fakeProvider;
+  paymentEnv.provider = "phajay";
+  sent = [];
+  failWith = null;
+});
+afterEach(() => {
+  setWhatsAppSenderForTests();
+  providerSlot.provider = null;
+  paymentEnv.provider = "";
+});
+
+describe("WhatsApp phone numbers", () => {
+  it("accepts Lao mobiles in local form and international numbers with +", () => {
+    expect(normalizeWhatsAppPhone("020 5555 1234")).toBe("+8562055551234");
+    expect(normalizeWhatsAppPhone("2055551234")).toBe("+8562055551234");
+    expect(normalizeWhatsAppPhone("+66 81-234-5678")).toBe("+66812345678");
+    expect(normalizeWhatsAppPhone("0812345678")).toBeNull();
+    expect(normalizeWhatsAppPhone("hello")).toBeNull();
+  });
+});
+
+describe("WhatsApp settings", () => {
+  it("is hidden and cannot be switched on while the server has no WhatsApp credentials", async () => {
+    await hostWithEvent("wa-nocreds");
+    const res = await request(app)
+      .get("/api/notification-preferences")
+      .set(await as("wa-nocreds"));
+    expect(res.status).toBe(200);
+    expect(res.body.preferences).toMatchObject({ whatsappMode: "off", whatsappAvailable: false });
+    const save = await savePrefs("wa-nocreds", {
+      whatsappMode: "instant",
+      whatsappPhone: "02055551234",
+    });
+    expect(save.status).toBe(503);
+  });
+
+  it("lets an organizer turn alerts on with a valid number, recording consent", async () => {
+    enableWhatsApp();
+    await hostWithEvent("wa-settings");
+    const bad = await savePrefs("wa-settings", { whatsappMode: "instant", whatsappPhone: "12" });
+    expect(bad.status).toBe(422);
+
+    const on = await savePrefs("wa-settings", {
+      whatsappMode: "daily",
+      whatsappPhone: "020 5555 1234",
+      whatsappLanguage: "en",
+    });
+    expect(on.status).toBe(200);
+    expect(on.body.preferences).toMatchObject({
+      whatsappMode: "daily",
+      whatsappPhone: "+8562055551234",
+      whatsappLanguage: "en",
+      whatsappAvailable: true,
+    });
+    const consentAt = on.body.preferences.whatsappOptInAt;
+    expect(consentAt).toBeTruthy();
+
+    // An older client that does not send the WhatsApp fields leaves them untouched.
+    const old = await savePrefs("wa-settings", {});
+    expect(old.body.preferences).toMatchObject({
+      whatsappMode: "daily",
+      whatsappOptInAt: consentAt,
+    });
+
+    // Switching off withdraws consent but keeps the number for next time.
+    const off = await savePrefs("wa-settings", { whatsappMode: "off" });
+    expect(off.body.preferences).toMatchObject({
+      whatsappMode: "off",
+      whatsappOptInAt: null,
+      whatsappPhone: "+8562055551234",
+    });
+  });
+
+  it("is only for organizers", async () => {
+    enableWhatsApp();
+    await db.user.create({ data: { authId: "wa-buyer-only" } });
+    const res = await savePrefs("wa-buyer-only", {
+      whatsappMode: "instant",
+      whatsappPhone: "02055551234",
+    });
+    expect(res.status).toBe(403);
+    const get = await request(app)
+      .get("/api/notification-preferences")
+      .set(await as("wa-buyer-only"));
+    expect(get.body.preferences.whatsappAvailable).toBe(false);
+  });
+});
+
+describe("WhatsApp alert for each paid order", () => {
+  it("queues one alert per paid order and sends it exactly once", async () => {
+    enableWhatsApp();
+    const event = await hostWithEvent("wa-instant");
+    expect(
+      (await savePrefs("wa-instant", { whatsappMode: "instant", whatsappPhone: "02055551234" }))
+        .status,
+    ).toBe(200);
+
+    const order = await paidOrder(event.id, event.tiers[0].id, "wa-instant-buyer");
+    // A replayed "paid" webhook must not queue a second alert.
+    await paymentService.recordWebhook(
+      Buffer.from(
+        JSON.stringify({
+          transactionId: `TX-${order.orderNumber}`,
+          merchantReference: order.orderNumber,
+          amountKip: 200000,
+          currency: "LAK",
+          outcome: "paid",
+        }),
+      ),
+      {},
+    );
+    const queued = await db.whatsAppMessage.findMany({ where: { dedupeKey: `order:${order.id}` } });
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({
+      kind: "order",
+      status: "pending",
+      toPhone: "+8562055551234",
+    });
+
+    expect(await processWhatsAppOutbox()).toEqual({ sent: 1, failed: 0 });
+    expect(sent).toEqual([
+      {
+        to: "+8562055551234",
+        template: env.whatsapp.orderTemplate,
+        language: "lo",
+        params: ["2", "That Luang Concert", order.orderNumber, "200,000 ກີບ"],
+      },
+    ]);
+    const row = await db.whatsAppMessage.findUniqueOrThrow({ where: { id: queued[0].id } });
+    expect(row).toMatchObject({ status: "sent", providerMessageId: "wamid.1", attempts: 1 });
+
+    expect(await processWhatsAppOutbox()).toEqual({ sent: 0, failed: 0 });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends nothing to organizers who chose the daily summary or no WhatsApp", async () => {
+    enableWhatsApp();
+    const daily = await hostWithEvent("wa-daily-only");
+    await savePrefs("wa-daily-only", { whatsappMode: "daily", whatsappPhone: "02055551235" });
+    const off = await hostWithEvent("wa-off");
+    const a = await paidOrder(daily.id, daily.tiers[0].id, "wa-daily-only-buyer");
+    const b = await paidOrder(off.id, off.tiers[0].id, "wa-off-buyer");
+    expect(
+      await db.whatsAppMessage.count({
+        where: { dedupeKey: { in: [`order:${a.id}`, `order:${b.id}`] } },
+      }),
+    ).toBe(0);
+  });
+
+  it("confirms the payment even when WhatsApp fails, and retries then gives up", async () => {
+    enableWhatsApp();
+    const event = await hostWithEvent("wa-retry");
+    await savePrefs("wa-retry", { whatsappMode: "instant", whatsappPhone: "02055551236" });
+    const order = await paidOrder(event.id, event.tiers[0].id, "wa-retry-buyer");
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(
+      "confirmed",
+    );
+
+    const key = { dedupeKey: `order:${order.id}` };
+    failWith = new WhatsAppSendError("WhatsApp API unreachable", false);
+    await processWhatsAppOutbox();
+    expect(await db.whatsAppMessage.findUniqueOrThrow({ where: key })).toMatchObject({
+      status: "pending",
+      attempts: 1,
+    });
+    await processWhatsAppOutbox();
+    await processWhatsAppOutbox();
+    expect(await db.whatsAppMessage.findUniqueOrThrow({ where: key })).toMatchObject({
+      status: "failed",
+      attempts: 3,
+      lastError: "WhatsApp API unreachable",
+    });
+    failWith = null;
+    await processWhatsAppOutbox();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("does not retry an error that cannot succeed (e.g. not a WhatsApp number)", async () => {
+    enableWhatsApp();
+    const event = await hostWithEvent("wa-permanent");
+    await savePrefs("wa-permanent", { whatsappMode: "instant", whatsappPhone: "02055551237" });
+    const order = await paidOrder(event.id, event.tiers[0].id, "wa-permanent-buyer");
+    failWith = new WhatsAppSendError("WhatsApp API: recipient is not a WhatsApp user", true);
+    expect(await processWhatsAppOutbox()).toMatchObject({ failed: 1 });
+    expect(
+      await db.whatsAppMessage.findUniqueOrThrow({ where: { dedupeKey: `order:${order.id}` } }),
+    ).toMatchObject({ status: "failed", attempts: 1 });
+  });
+});
+
+describe("WhatsApp daily summary", () => {
+  // 15 Dec 2026, 08:30 in Laos (UTC+7) is 01:30 UTC.
+  const morning = new Date("2026-12-15T01:30:00Z");
+  const yesterdayNoon = new Date("2026-12-14T05:00:00Z"); // 12:00 on 14 Dec in Laos
+  const twoDaysAgo = new Date("2026-12-13T05:00:00Z");
+
+  it("sends yesterday's paid orders once, after the configured hour", async () => {
+    enableWhatsApp();
+    const event = await hostWithEvent("wa-digest");
+    await savePrefs("wa-digest", {
+      whatsappMode: "daily",
+      whatsappPhone: "+66 81 234 5678",
+      whatsappLanguage: "en",
+    });
+    const a = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b1");
+    const b = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b2");
+    const old = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b3");
+    await db.order.updateMany({
+      where: { id: { in: [a.id, b.id] } },
+      data: { paidAt: yesterdayNoon },
+    });
+    await db.order.update({ where: { id: old.id }, data: { paidAt: twoDaysAgo } });
+    const userId = await userIdOf("wa-digest");
+
+    // 07:30 in Laos: before the summary hour.
+    expect(await queueDailyWhatsAppSummaries(new Date("2026-12-15T00:30:00Z"))).toBe(0);
+
+    await queueDailyWhatsAppSummaries(morning);
+    const queued = await db.whatsAppMessage.findUniqueOrThrow({
+      where: { dedupeKey: `daily:${userId}:2026-12-14` },
+    });
+    expect(queued).toMatchObject({
+      kind: "daily_summary",
+      template: env.whatsapp.dailyTemplate,
+      language: "en",
+      toPhone: "+66812345678",
+      params: ["14/12/2026", "2", "4", "400,000 LAK"],
+    });
+
+    // Later the same day: already done.
+    await queueDailyWhatsAppSummaries(new Date("2026-12-15T09:00:00Z"));
+    expect(await db.whatsAppMessage.count({ where: { userId, kind: "daily_summary" } })).toBe(1);
+  });
+
+  it("sends nothing on a day without sales", async () => {
+    enableWhatsApp();
+    await hostWithEvent("wa-quiet");
+    await savePrefs("wa-quiet", { whatsappMode: "daily", whatsappPhone: "02055551238" });
+    const userId = await userIdOf("wa-quiet");
+    await queueDailyWhatsAppSummaries(morning);
+    expect(await db.whatsAppMessage.count({ where: { userId } })).toBe(0);
+    const pref = await db.notificationPreference.findUniqueOrThrow({ where: { userId } });
+    expect(pref.whatsappDigestSentFor).toBe("2026-12-15");
+  });
+});

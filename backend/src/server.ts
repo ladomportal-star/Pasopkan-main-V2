@@ -5,6 +5,7 @@ import { pool } from "./config/database.ts";
 import { releaseExpiredOrders } from "./services/ticket.service.ts";
 import { printStartupBanner } from "./utils/startupBanner.ts";
 import { paymentService } from "./services/payment.service.ts";
+import { processWhatsAppOutbox, queueDailyWhatsAppSummaries } from "./services/whatsapp.service.ts";
 
 checkEnv((msg) => logger.warn("[env]", msg));
 paymentService.configureFromEnvironment();
@@ -60,6 +61,25 @@ const refundSync = setInterval(
   15 * 60 * 1000,
 );
 refundSync.unref();
+
+// WhatsApp alerts for organizers (no-op until WHATSAPP_* credentials are set): deliver queued
+// messages every minute, and queue the morning summaries once their hour has passed.
+const whatsappOutbox = setInterval(
+  () =>
+    processWhatsAppOutbox().catch((err) =>
+      logger.error("[whatsapp] sending queued messages failed:", err.message),
+    ),
+  60 * 1000,
+);
+whatsappOutbox.unref();
+const whatsappDaily = setInterval(
+  () =>
+    queueDailyWhatsAppSummaries()
+      .then((queued) => (queued > 0 ? processWhatsAppOutbox() : undefined))
+      .catch((err) => logger.error("[whatsapp] daily summaries failed:", err.message)),
+  10 * 60 * 1000,
+);
+whatsappDaily.unref();
 
 // Listen-time errors (e.g. port already taken) - clear message, clean exit
 server.on("error", (err: NodeJS.ErrnoException) => {

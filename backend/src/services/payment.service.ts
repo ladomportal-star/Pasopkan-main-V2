@@ -6,6 +6,7 @@ import { createNotification } from "./notification.service.ts";
 import type { PaymentCheckoutMethod, PaymentProvider } from "./payment-provider.ts";
 import { PhajayProvider } from "./phajay-provider.ts";
 import { releaseOrderStock } from "./order-reservation.ts";
+import { kickWhatsAppOutbox, queueOrderWhatsApp } from "./whatsapp.service.ts";
 import { logger } from "../utils/logger.ts";
 import type { Prisma } from "../lib/prisma.ts";
 
@@ -128,7 +129,7 @@ async function settlePaidPayment(
     );
     const host = await tx.event.findUnique({
       where: { id: order.eventId },
-      select: { organizer: { select: { user: { select: { authId: true } } } } },
+      select: { organizer: { select: { user: { select: { id: true, authId: true } } } } },
     });
     const hostUid = host?.organizer.user.authId;
     if (hostUid && hostUid !== order.user.authId) {
@@ -145,6 +146,15 @@ async function settlePaidPayment(
         },
         tx,
       );
+      // Queued in this transaction and sent afterwards, so WhatsApp never affects the payment.
+      await queueOrderWhatsApp(tx, {
+        organizerUserId: host.organizer.user.id,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        eventTitle: order.eventTitle,
+        tickets,
+        totalKip: order.totalKip,
+      });
     }
     isPaid = true;
   } else if (order.status === "pending" || order.status === "cancelled") {
@@ -271,7 +281,7 @@ class PaymentService {
       headers,
       webhookSecret: env.payment.webhookSecret,
     });
-    return db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const existing = await tx.payment.findFirst({
         where: {
           provider: provider.id,
@@ -346,6 +356,8 @@ class PaymentService {
       });
       return { txId: verified.transactionId, isPaid: false, status: state };
     });
+    if (result.isPaid) kickWhatsAppOutbox();
+    return result;
   }
 
   /** Send an approved refund to PhaJay, or retry one PhaJay reported as failed. */
@@ -618,6 +630,7 @@ class PaymentService {
           await db.$transaction((tx) =>
             settlePaidPayment(tx, payment.id, settledTxId, "status_poll"),
           );
+          kickWhatsAppOutbox();
           return {
             status: "COMPLETED",
             verified: true,
