@@ -89,6 +89,7 @@ model User {
   orders Order[]
   notifications Notification[]
   notificationPreferences NotificationPreference?
+  whatsappMessages WhatsAppMessage[]
   audits AuditLog[]
   refundReviews Refund[]
   paidPayouts EventPayout[] @relation("PayoutPaidBy")
@@ -402,7 +403,41 @@ model NotificationPreference {
   eventStatusEnabled Boolean @default(true)
   refundsEnabled Boolean @default(true)
   payoutsEnabled Boolean @default(true)
+  /// WhatsApp alerts for organizers: "off", "instant" (every paid order) or "daily" (morning summary).
+  whatsappMode String @default("off")
+  /// E.164 number, e.g. +8562055501234. Only set by the user, with consent (whatsappOptInAt).
+  whatsappPhone String?
+  /// Template language: "lo" or "en".
+  whatsappLanguage String @default("lo")
+  whatsappOptInAt DateTime? @db.Timestamptz(3)
+  /// Laos date (YYYY-MM-DD) of the last daily summary claimed, so each day is sent once.
+  whatsappDigestSentFor String?
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// Outbox of WhatsApp template messages. Rows are written in the same transaction as the event
+/// they report (e.g. a paid order) and delivered later, so delivery never affects that event.
+model WhatsAppMessage {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "order" or "daily_summary"
+  kind String
+  /// One message per order / per user and day, even if the producer runs twice.
+  dedupeKey String @unique
+  toPhone String
+  template String
+  language String
+  params Json
+  /// pending -> sending -> sent | failed
+  status String @default("pending")
+  attempts Int @default(0)
+  providerMessageId String?
+  lastError String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  sentAt DateTime? @db.Timestamptz(3)
+  @@index([status, createdAt])
 }
 model AuditLog {
   id String @id @default(uuid()) @db.Uuid
