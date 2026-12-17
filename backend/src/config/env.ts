@@ -67,6 +67,10 @@ const schema = z.object({
   WHATSAPP_BOOKING_TEMPLATE: z.string().trim().default("pasopkan_new_booking"),
   // Hour (Laos time, 0-23) when the daily summary of the previous day is sent.
   WHATSAPP_DAILY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+  // Delivery receipts: Meta calls /api/webhooks/whatsapp. The verify token is any secret text
+  // also entered in the Meta app's WhatsApp webhook settings; the app secret signs each call.
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().trim().optional().default(""),
+  WHATSAPP_APP_SECRET: z.string().trim().optional().default(""),
 
   // Payment credentials are server-only. A provider adapter must also be
   // implemented and explicitly registered before any live payment is enabled.
@@ -155,6 +159,8 @@ export const env = {
     dailyTemplate: e.WHATSAPP_DAILY_TEMPLATE,
     bookingTemplate: e.WHATSAPP_BOOKING_TEMPLATE,
     dailyHour: e.WHATSAPP_DAILY_HOUR,
+    webhookVerifyToken: e.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+    appSecret: e.WHATSAPP_APP_SECRET,
     get configured() {
       return Boolean(this.accessToken && this.phoneNumberId);
     },
@@ -223,6 +229,11 @@ export function checkEnv(warn: (msg: string) => void) {
   if (Boolean(env.whatsapp.accessToken) !== Boolean(env.whatsapp.phoneNumberId)) {
     warn(
       "WhatsApp is only partially configured - set both WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID to send organizer alerts.",
+    );
+  }
+  if (Boolean(env.whatsapp.webhookVerifyToken) !== Boolean(env.whatsapp.appSecret)) {
+    warn(
+      "WhatsApp delivery receipts are only partially configured - set both WHATSAPP_WEBHOOK_VERIFY_TOKEN and WHATSAPP_APP_SECRET.",
     );
   }
   if (!env.payment.credentialsComplete) {

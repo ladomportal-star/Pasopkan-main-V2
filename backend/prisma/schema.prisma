@@ -429,15 +429,21 @@ model WhatsAppMessage {
   template String
   language String
   params Json
-  /// pending -> sending -> sent | failed
+  /// pending -> sending -> sent | failed (our side: whether WhatsApp accepted it)
   status String @default("pending")
   attempts Int @default(0)
   providerMessageId String?
   lastError String?
+  /// From WhatsApp's delivery receipts: sent -> delivered -> read, or failed
+  deliveryStatus String?
+  deliveryError String?
+  deliveredAt DateTime? @db.Timestamptz(3)
+  readAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   sentAt DateTime? @db.Timestamptz(3)
   @@index([status, createdAt])
+  @@index([providerMessageId])
 }
 model AuditLog {
   id String @id @default(uuid()) @db.Uuid
