@@ -479,9 +479,20 @@ export default function Account() {
   const [manualCode, setManualCode] = useState("");
 
   const location = useLocation();
+  // Links from outside the app (e.g. WhatsApp alerts) can't carry router state, so
+  // ?tab=my-event and ?event=<id> open the same places as targetTab / targetEventId.
+  const linkTarget = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab");
+    const tabs = ["profile", "my-event", "payouts"] as const;
+    return {
+      tab: tabs.find((name) => name === tab),
+      eventId: params.get("event") || undefined,
+    };
+  }, [location.search]);
   const [requestedTab, setActiveTab] = useState<
     "profile" | "my-event" | "payouts"
-  >((location.state as any)?.targetTab || "profile");
+  >((location.state as any)?.targetTab || linkTarget.tab || "profile");
   const activeTab = organizerAccess ? requestedTab : "profile";
 
   const [manageEventSubTab, setManageEventSubTab] = useState<
@@ -500,13 +511,15 @@ export default function Account() {
 
   useEffect(() => {
     const state = location.state as { targetTab?: typeof requestedTab; targetEventId?: string } | null;
-    if (state?.targetTab) {
-      setActiveTab(state.targetTab);
+    const targetTab = state?.targetTab || linkTarget.tab;
+    if (targetTab) {
+      setActiveTab(targetTab);
       window.scrollTo(0, 0);
     }
     // A notification about one event opens Manage Event on that event.
-    if (state?.targetEventId) setSelectedEventId(state.targetEventId);
-  }, [location.state]);
+    const targetEventId = state?.targetEventId || linkTarget.eventId;
+    if (targetEventId) setSelectedEventId(targetEventId);
+  }, [location.state, linkTarget]);
 
   const loadMyEvents = useCallback(async () => {
     const ownerId = user?.id;
@@ -523,7 +536,10 @@ export default function Account() {
       return { ...mapped, registered };
     });
     setMyEvents(mine);
-    const requestedEventId = (location.state as { targetEventId?: string } | null)?.targetEventId;
+    const requestedEventId =
+      (location.state as { targetEventId?: string } | null)?.targetEventId ||
+      new URLSearchParams(window.location.search).get("event") ||
+      undefined;
     setSelectedEventId((prev) => {
       if (mine.some((ev) => ev.id === prev)) return prev;
       if (requestedEventId && mine.some((ev) => ev.id === requestedEventId)) return requestedEventId;
