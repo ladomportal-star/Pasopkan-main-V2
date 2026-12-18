@@ -18,6 +18,7 @@ import {
   ExternalLink,
   LayoutDashboard,
   MapPin,
+  MessageCircle,
   Pencil,
   Plus,
   RotateCcw,
@@ -44,6 +45,7 @@ import AdminActivityLog, {
   type AdminAuditLogItem,
 } from "../components/AdminActivityLog";
 import AdminNotifications from "../components/AdminNotifications";
+import AdminWhatsApp from "../components/AdminWhatsApp";
 import SiteSettingsTab from "../components/SiteSettingsTab";
 import AdminBlogsTab from "../components/AdminBlogsTab";
 import AdminShell, { type AdminNavGroup } from "../components/admin/AdminShell";
@@ -836,6 +838,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       label: tr("ເນື້ອຫາ"),
       items: [
         { id: "notifications", label: tr("ການແຈ້ງເຕືອນ"), icon: Bell },
+        { id: "whatsapp", label: tr("ການແຈ້ງເຕືອນ WhatsApp"), icon: MessageCircle },
         { id: "blogs", label: tr("ບົດຄວາມ"), icon: BookOpen },
         { id: "settings", label: tr("ຕັ້ງຄ່າເວັບໄຊ"), icon: Settings },
       ],
@@ -940,6 +943,10 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     refunds: { title: tr("ການຄືນເງິນ"), description: tr("ກວດ ແລະ ອະນຸມັດຄຳຂໍຄືນເງິນ. PhaJay ຄືນເງິນເຕັມຈຳນວນທີ່ຊຳລະເທົ່ານັ້ນ") },
     activity: { title: tr("ປະຫວັດການເຮັດວຽກ"), description: tr("ທຸກການປ່ຽນແປງທີ່ສຳຄັນ ພ້ອມຜູ້ດຳເນີນການ ແລະ ເວລາ") },
     notifications: { title: tr("ການແຈ້ງເຕືອນ"), description: tr("ສົ່ງຂໍ້ຄວາມຫາຜູ້ໃຊ້ທັງໝົດ ຫຼື ສະເພາະຜູ້ຈັດງານ") },
+    whatsapp: {
+      title: tr("ການແຈ້ງເຕືອນ WhatsApp"),
+      description: tr("ຂໍ້ຄວາມ WhatsApp ທີ່ສົ່ງຫາຜູ້ຈັດງານ ແລະ ສະຖານະການສົ່ງ"),
+    },
     settings: { title: tr("ຕັ້ງຄ່າເວັບໄຊ"), description: tr("ໜ້າຫຼັກ, ຂໍ້ມູນຕິດຕໍ່, ເງື່ອນໄຂ ແລະ ຜູ້ສະໜັບສະໜູນ") },
     blogs: { title: tr("ບົດຄວາມ"), description: tr("ຂຽນ ແລະ ເຜີຍແຜ່ບົດຄວາມທີ່ສະແດງໃນໜ້າຫຼັກ") },
   };
@@ -1661,6 +1668,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
             {activeTab === "activity" && <AdminActivityLog token={token} initialLogs={auditLogs} />}
 
             {activeTab === "notifications" && <AdminNotifications token={token} />}
+
+            {activeTab === "whatsapp" && <AdminWhatsApp token={token} />}
 
             {activeTab === "settings" && (
               <Card>

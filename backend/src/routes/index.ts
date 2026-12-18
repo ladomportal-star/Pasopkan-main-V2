@@ -16,6 +16,7 @@ import eventSubmissionOtpRoutes from "./event-submission-otp.routes.ts";
 import organizerTermsRoutes from "./organizer-terms.routes.ts";
 import organizerRoutes from "./organizer.routes.ts";
 import seoRoutes from "./seo.routes.ts";
+import adminWhatsAppRoutes from "./admin-whatsapp.routes.ts";
 import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
 
 const apiRouter = Router();
@@ -82,5 +83,6 @@ apiRouter.use(eventSubmissionOtpRoutes);
 apiRouter.use(organizerTermsRoutes);
 apiRouter.use(organizerRoutes);
 apiRouter.use(seoRoutes);
+apiRouter.use(adminWhatsAppRoutes);
 
 export default apiRouter;
