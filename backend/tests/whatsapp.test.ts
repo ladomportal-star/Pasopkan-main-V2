@@ -401,3 +401,99 @@ describe("WhatsApp daily summary", () => {
     expect(pref.whatsappDigestSentFor).toBe("2026-12-15");
   });
 });
+
+describe("WhatsApp alerts to several numbers", () => {
+  it("saves up to 5 numbers, main number first, and asks for consent again only for new ones", async () => {
+    enableWhatsApp();
+    await hostWithEvent("wa-multi");
+    const tooMany = await savePrefs("wa-multi", {
+      whatsappMode: "daily",
+      whatsappPhones: ["02055551231", "02055551232", "02055551233", "02055551234", "02055551235", "02055551236"],
+    });
+    expect(tooMany.status).toBe(400);
+    const invalid = await savePrefs("wa-multi", {
+      whatsappMode: "daily",
+      whatsappPhones: ["02055551231", "12"],
+    });
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.message ?? invalid.body.error ?? "").toContain("12");
+
+    const on = await savePrefs("wa-multi", {
+      whatsappMode: "daily",
+      // Blank entries and repeats are dropped.
+      whatsappPhones: ["020 5555 1231", "", "+66 81 234 5678", "02055551231"],
+    });
+    expect(on.status).toBe(200);
+    expect(on.body.preferences).toMatchObject({
+      whatsappPhone: "+8562055551231",
+      whatsappPhones: ["+8562055551231", "+66812345678"],
+    });
+    expect(on.body.preferences).not.toHaveProperty("whatsappExtraPhones");
+    const consentAt = on.body.preferences.whatsappOptInAt;
+
+    // Removing a number keeps the earlier agreement.
+    const fewer = await savePrefs("wa-multi", {
+      whatsappMode: "instant",
+      whatsappPhones: ["02055551231"],
+    });
+    expect(fewer.body.preferences).toMatchObject({
+      whatsappMode: "instant",
+      whatsappPhones: ["+8562055551231"],
+      whatsappOptInAt: consentAt,
+    });
+
+    // Adding one records a new agreement.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const more = await savePrefs("wa-multi", {
+      whatsappMode: "instant",
+      whatsappPhones: ["02055551231", "02055551239"],
+    });
+    expect(more.body.preferences.whatsappPhones).toEqual(["+8562055551231", "+8562055551239"]);
+    expect(more.body.preferences.whatsappOptInAt).not.toBe(consentAt);
+
+    // An older client sending one number changes the main number and keeps the others.
+    const legacy = await savePrefs("wa-multi", {
+      whatsappMode: "instant",
+      whatsappPhone: "02055551230",
+    });
+    expect(legacy.body.preferences.whatsappPhones).toEqual(["+8562055551230", "+8562055551239"]);
+  });
+
+  it("sends each order, booking and daily summary to every number once", async () => {
+    enableWhatsApp();
+    const event = await hostWithEvent("wa-fan");
+    const booking = await hostWithBookingEvent("wa-fan");
+    await savePrefs("wa-fan", {
+      whatsappMode: "daily",
+      whatsappPhones: ["02055551241", "02055551242", "02055551243"],
+    });
+    const userId = await userIdOf("wa-fan");
+    const phones = ["+8562055551241", "+8562055551242", "+8562055551243"];
+
+    const booked = await paidOrder(booking.id, booking.tiers[0].id, "wa-fan-b1", bookedSlot);
+    const bookingAlerts = await db.whatsAppMessage.findMany({
+      where: { dedupeKey: { startsWith: `order:${booked.id}` } },
+      orderBy: { toPhone: "asc" },
+    });
+    expect(bookingAlerts.map((m) => m.toPhone)).toEqual(phones);
+    expect(bookingAlerts.map((m) => m.dedupeKey).sort()).toEqual(
+      [`order:${booked.id}`, `order:${booked.id}:${phones[1]}`, `order:${booked.id}:${phones[2]}`].sort(),
+    );
+    expect(new Set(bookingAlerts.map((m) => JSON.stringify(m.params))).size).toBe(1);
+
+    // Standard events wait for the summary; it goes to every number too.
+    const sale = await paidOrder(event.id, event.tiers[0].id, "wa-fan-b2");
+    expect(await db.whatsAppMessage.count({ where: { dedupeKey: { startsWith: `order:${sale.id}` } } })).toBe(0);
+    await db.order.update({
+      where: { id: sale.id },
+      data: { paidAt: new Date("2026-12-15T03:00:00Z") },
+    });
+    await queueDailyWhatsAppSummaries(new Date("2026-12-15T09:30:00Z"));
+    await queueDailyWhatsAppSummaries(new Date("2026-12-15T10:30:00Z"));
+    const summaries = await db.whatsAppMessage.findMany({
+      where: { userId, kind: "daily_summary" },
+      orderBy: { toPhone: "asc" },
+    });
+    expect(summaries.map((m) => m.toPhone)).toEqual(phones);
+  });
+});

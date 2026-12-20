@@ -11,6 +11,8 @@ export const notificationPreferencesBody = z
     // Organizer WhatsApp alerts. Optional so older clients keep working.
     whatsappMode: z.enum(["off", "instant", "daily"]).optional(),
     whatsappPhone: z.string().trim().max(32).nullable().optional(),
+    // Every number that gets the alerts, main number first (up to 5). Wins over whatsappPhone.
+    whatsappPhones: z.array(z.string().trim().max(32)).max(5).optional(),
     whatsappLanguage: z.enum(["lo", "en"]).optional(),
   })
   .strict();
