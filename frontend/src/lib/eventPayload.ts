@@ -302,6 +302,7 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
         : [],
     bookingTimeSlots:
       e.dateType === "booking" ? Array.from(new Set(availableDates.flatMap((d: FeEvent) => d.timeSlots))) : [],
+    bookingClosures: e.dateType === "booking" ? e.bookingClosures ?? {} : {},
     bookingSlotCapacities:
       e.dateType === "booking"
         ? (e.bookingSlotCapacities ?? e.privateDetails?.bookingSlotCapacities ?? Object.fromEntries((e.dates ?? []).map((d: BackendEvent) => [d.date, d.capacity ?? 0])))

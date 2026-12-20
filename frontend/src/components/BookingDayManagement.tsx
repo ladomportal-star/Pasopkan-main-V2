@@ -8,6 +8,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { LaoEvent } from '../data/events';
 import { api } from '../lib/api';
+import SlotRequestPanel from './SlotRequestPanel';
 
 export interface BookingAttendee {
   id: string;
@@ -731,6 +732,14 @@ export default function BookingDayManagement({
           </div>
         </div>
       </div>
+
+      <SlotRequestPanel
+        eventId={String(event.id)}
+        currentSlots={eventSlots}
+        defaultCapacity={Number(event.bookingCapacity) || 10}
+        lang={lang === 'lo' ? 'lo' : 'en'}
+        theme={theme}
+      />
 
       {viewMode === 'daily' ? (
         <>

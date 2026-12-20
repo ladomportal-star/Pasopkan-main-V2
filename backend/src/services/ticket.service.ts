@@ -4,6 +4,7 @@ import { env } from "../config/env.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { alertAdmins } from "./admin-alert.service.ts";
+import { bookingBlockReason, readBookingOverrides } from "./booking-overrides.service.ts";
 import { getOrCreateUser } from "./user.service.ts";
 import { saleBoundary, validateAttendees } from "./event-registration.ts";
 import type { PaymentCheckoutMethod } from "./payment-provider.ts";
@@ -268,6 +269,13 @@ export async function createOrder(input: CreateOrderInput) {
         !bookingDate.timeSlots.includes(input.selectedTime)
       )
         throw new HttpError(422, "The selected booking session is unavailable");
+      // Days the organizer closed and slots they paused in "Manage bookings".
+      const blocked = bookingBlockReason(
+        await readBookingOverrides(tx, event.id),
+        date,
+        input.selectedTime,
+      );
+      if (blocked) throw new HttpError(422, blocked);
       const capacities = event.privateDetails?.bookingSlotCapacities;
       const capacity =
         capacities && typeof capacities === "object" && !Array.isArray(capacities)

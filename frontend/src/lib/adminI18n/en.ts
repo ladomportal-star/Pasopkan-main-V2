@@ -390,4 +390,10 @@ export const ADMIN_EN: Record<string, string> = {
   "ການແຈ້ງເຕືອນຈະສະແດງຢູ່ນີ້ ເມື່ອຜູ້ຈັດງານເປີດ WhatsApp ແລະ ມີຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ.": "Alerts appear here once an organizer turns on WhatsApp and gets a paid order.",
   "ກົດເພື່ອເບິ່ງເຫດຜົນ": "Tap to see why",
   "ຈະລອງສົ່ງໃໝ່ອັດຕະໂນມັດ": "Retried automatically",
+  "ຄຳຂໍເພີ່ມຮອບເວລາ": "New time slot requests",
+  "ກິດຈະກຳຍັງເປີດຂາຍຢູ່. ຮອບໃໝ່ຈະເປີດໃຫ້ຈອງເມື່ອທ່ານອະນຸມັດ.": "The event stays on sale. New slots open for booking when you approve them.",
+  "ກະລຸນາໃສ່ເຫດຜົນທີ່ປະຕິເສດ": "Please enter a reason for rejecting",
+  "ບັນທຶກບໍ່ສຳເລັດ": "Could not save",
+  "ຮອບປັດຈຸບັນ": "Current slots",
+  "ຂໍເພີ່ມ": "Asks to add",
 };

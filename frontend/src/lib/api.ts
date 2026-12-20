@@ -26,6 +26,23 @@ export function apiUrl(path: string): string {
   return `${API_BASE_URL}${normalizedPath}`;
 }
 
+/** New time slots an organizer asked to add to a live booking event. */
+export interface SlotRequest {
+  slots: Array<{ time: string; capacity: number }>;
+  status: "pending" | "approved" | "rejected";
+  requestedAt: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+}
+
+export interface AdminSlotRequest extends SlotRequest {
+  eventId: string;
+  eventTitle: string;
+  eventStatus: string;
+  organizerName: string;
+  currentSlots: string[];
+}
+
 export interface ApiResult<T = unknown> {
   ok: boolean;
   status: number;
@@ -445,6 +462,49 @@ export const api = {
       "PUT",
       `/organizer/events/${encodeURIComponent(eventId)}/booking-overrides`,
       { overrides },
+      opts,
+    ),
+
+  getSlotRequest: (eventId: string, opts?: RequestOptions) =>
+    request<{ request: SlotRequest | null }>(
+      "GET",
+      `/organizer/events/${encodeURIComponent(eventId)}/slot-request`,
+      undefined,
+      opts,
+    ),
+
+  requestNewSlots: (
+    eventId: string,
+    slots: Array<{ time: string; capacity: number }>,
+    opts?: RequestOptions,
+  ) =>
+    request<{ request: SlotRequest }>(
+      "POST",
+      `/organizer/events/${encodeURIComponent(eventId)}/slot-request`,
+      { slots },
+      opts,
+    ),
+
+  cancelSlotRequest: (eventId: string, opts?: RequestOptions) =>
+    request<{ request: null }>(
+      "DELETE",
+      `/organizer/events/${encodeURIComponent(eventId)}/slot-request`,
+      undefined,
+      opts,
+    ),
+
+  listSlotRequests: (opts?: RequestOptions) =>
+    request<{ requests: AdminSlotRequest[] }>("GET", "/admin/slot-requests", undefined, opts),
+
+  reviewSlotRequest: (
+    eventId: string,
+    decision: { approve: boolean; reason?: string },
+    opts?: RequestOptions,
+  ) =>
+    request<{ request: SlotRequest }>(
+      "POST",
+      `/admin/slot-requests/${encodeURIComponent(eventId)}/review`,
+      decision,
       opts,
     ),
 

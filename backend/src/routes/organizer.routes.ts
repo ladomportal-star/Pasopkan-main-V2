@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
+import { requireAdmin, requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
 import { validate } from "../middlewares/validate.middleware.ts";
 import {
   createOrganizerWalkinBooking,
@@ -13,7 +13,16 @@ import {
   updateOrganizerBankDetails,
 } from "../services/organizer.service.ts";
 import {
+  cancelSlotRequest,
+  getSlotRequest,
+  listPendingSlotRequests,
+  requestNewSlots,
+  reviewSlotRequest,
+} from "../services/slot-request.service.ts";
+import {
   bookingOverridesBody,
+  slotRequestBody,
+  slotReviewBody,
   createWalkinBody,
   organizerAttendeeItemParams,
   organizerAttendeesParams,
@@ -85,6 +94,52 @@ router.put(
     const body = bookingOverridesBody.parse(req.body);
     const data = await saveBookingDayOverrides(req.params.eventId, req.user!.uid, body.overrides);
     res.json(data);
+  },
+);
+
+router.get(
+  "/organizer/events/:eventId/slot-request",
+  requireAuth,
+  requireRegisteredUser,
+  validate({ params: organizerAttendeesParams }),
+  async (req, res) => {
+    res.json(await getSlotRequest(req.params.eventId, req.user!.uid));
+  },
+);
+
+router.post(
+  "/organizer/events/:eventId/slot-request",
+  requireAuth,
+  requireRegisteredUser,
+  validate({ params: organizerAttendeesParams, body: slotRequestBody }),
+  async (req, res) => {
+    const body = slotRequestBody.parse(req.body);
+    res.status(201).json(await requestNewSlots(req.params.eventId, req.user!.uid, body.slots));
+  },
+);
+
+router.delete(
+  "/organizer/events/:eventId/slot-request",
+  requireAuth,
+  requireRegisteredUser,
+  validate({ params: organizerAttendeesParams }),
+  async (req, res) => {
+    res.json(await cancelSlotRequest(req.params.eventId, req.user!.uid));
+  },
+);
+
+router.get("/admin/slot-requests", requireAuth, requireAdmin, async (_req, res) => {
+  res.json(await listPendingSlotRequests());
+});
+
+router.post(
+  "/admin/slot-requests/:eventId/review",
+  requireAuth,
+  requireAdmin,
+  validate({ params: organizerAttendeesParams, body: slotReviewBody }),
+  async (req, res) => {
+    const body = slotReviewBody.parse(req.body);
+    res.json(await reviewSlotRequest(req.params.eventId, req.user!.uid, body));
   },
 );
 
