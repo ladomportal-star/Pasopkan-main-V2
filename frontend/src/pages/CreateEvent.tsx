@@ -3126,11 +3126,22 @@ export default function CreateEvent() {
     setSmsNotificationStatus(null);
     try {
       // Drafts and submissions share one payload, so all four steps round-trip identically.
-      const payload = {
+      const payload: Record<string, unknown> = {
         ...toEventPayload(buildFormEvent("pending_review")),
         termsAccepted: true,
         submissionOtp: submissionOtp ?? undefined,
       };
+      // An admin's edit to a live event is saved as reviewed: keep it on sale
+      // instead of sending it back to the review queue.
+      const editedStatus = localEvents.find(
+        (event) => String(event.id) === String(editingEventId),
+      )?.status;
+      if (
+        user?.role === "admin" &&
+        editingEventId &&
+        ["published", "sold_out", "active"].includes(String(editedStatus ?? "").toLowerCase())
+      )
+        delete payload.status;
       const result = editingEventId
         ? await api.updateEvent(String(editingEventId), payload)
         : await api.createEvent(payload);
