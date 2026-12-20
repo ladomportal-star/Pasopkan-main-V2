@@ -3,11 +3,12 @@ import { HttpError } from "../middlewares/error.middleware.ts";
 import { getOrCreateUser } from "./user.service.ts";
 import { requireVerifiedPhone } from "./verified-phone.service.ts";
 import { activeAdminUids, createNotification } from "./notification.service.ts";
+import { alertAdmins, clip } from "./admin-alert.service.ts";
 
 export async function applyAsOrganizer(uid: string, name: string, description?: string) {
   const phone = await requireVerifiedPhone(uid);
   const user = await getOrCreateUser(uid);
-  return db.$transaction(async (tx) => {
+  const application = await db.$transaction(async (tx) => {
     // Serialize submissions for one account so rapid retries cannot create two pending requests.
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
     if (await tx.organizer.findUnique({ where: { userId: user.id } }))
@@ -34,6 +35,8 @@ export async function applyAsOrganizer(uid: string, name: string, description?: 
     }
     return application;
   });
+  void alertAdmins(`New organizer application from "${clip(name)}".`);
+  return application;
 }
 
 /** Self-service organizer setup lets a signed-in user save drafts immediately. */

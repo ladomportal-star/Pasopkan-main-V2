@@ -54,6 +54,8 @@ const schema = z.object({
   WENOVA_SMS_SCRIPT_ID: z.string().trim().optional().default(""),
   WENOVA_SMS_HEADER: z.string().trim().optional().default(""),
   WENOVA_SMS_API_URL: z.string().url().default("https://apimicroservices.wenova.fun/sms/package"),
+  // Lao mobiles (comma-separated, up to 5) that get an SMS when an admin needs to act.
+  ADMIN_ALERT_PHONES: z.string().trim().optional().default(""),
   // WhatsApp Cloud API (Meta) for organizer sales alerts. Off until token and phone ID are set.
   WHATSAPP_ACCESS_TOKEN: z.string().trim().optional().default(""),
   WHATSAPP_PHONE_NUMBER_ID: z.string().trim().optional().default(""),
@@ -151,6 +153,7 @@ export const env = {
     header: e.WENOVA_SMS_HEADER,
     apiUrl: e.WENOVA_SMS_API_URL,
   },
+  adminAlertPhones: e.ADMIN_ALERT_PHONES,
   whatsapp: {
     accessToken: e.WHATSAPP_ACCESS_TOKEN,
     phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID,

@@ -3,6 +3,7 @@ import { db } from "../config/database.ts";
 import { env } from "../config/env.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { activeAdminUids, createNotification } from "./notification.service.ts";
+import { alertAdmins } from "./admin-alert.service.ts";
 import { getOrCreateUser } from "./user.service.ts";
 import { saleBoundary, validateAttendees } from "./event-registration.ts";
 import type { PaymentCheckoutMethod } from "./payment-provider.ts";
@@ -83,7 +84,7 @@ export function orderEventStart(order: {
 }
 
 export async function requestOrderRefund(uid: string, orderId: string, reason?: string) {
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     // Lock before reading status: two simultaneous requests would otherwise both see
     // "confirmed" and both return a free order's stock. Payments first, then the order,
     // the same order payment settlement uses, so the two cannot deadlock.
@@ -217,6 +218,10 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
     });
     return { order: updatedOrder, refund: null };
   });
+  // Paid refunds wait for an admin; free orders were refunded on the spot.
+  if (result.refund)
+    void alertAdmins(`Refund request for order ${result.order.orderNumber} needs review.`);
+  return result;
 }
 export async function createOrder(input: CreateOrderInput) {
   if (input.paymentTxnId)
