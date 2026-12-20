@@ -1,16 +1,26 @@
 import { z } from "zod";
 
+// A calendar date or timestamp the database can store. Empty means "no date".
+const dateText = z
+  .string()
+  .refine((v) => v === "" || !Number.isNaN(Date.parse(v)), "Use a real date, e.g. 2027-01-31");
+
 const tier = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
   priceKip: z.coerce.number().int().nonnegative().default(0),
-  quantityTotal: z.coerce.number().int().nonnegative().max(2147483647).nullish(),
+  quantityTotal: z.coerce
+    .number()
+    .int()
+    .positive("Ticket quantity must be at least 1, or leave it empty for unlimited")
+    .max(2147483647)
+    .nullish(),
   perOrderLimit: z.coerce.number().int().positive().nullish(),
   sortOrder: z.coerce.number().int().default(0),
 });
 
 const eventDate = z.object({
-  date: z.string().min(1),
+  date: dateText.pipe(z.string().min(1)),
   startTime: z.string().optional(),
   endTime: z.string().optional(),
   timeSlots: z.array(z.string()).optional(),
@@ -110,9 +120,9 @@ export const createEventBody = z.object({
     .optional(),
 
   dateType: z.enum(["fixed", "flexible", "booking"]).default("fixed"),
-  startDate: z.string().nullish(),
+  startDate: dateText.nullish(),
   startTime: z.string().nullish(),
-  endDate: z.string().nullish(),
+  endDate: dateText.nullish(),
   endTime: z.string().nullish(),
   flexibleDateDesc: z.string().nullish(),
   timezone: z.string().default("Asia/Vientiane"),

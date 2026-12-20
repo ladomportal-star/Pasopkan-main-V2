@@ -35,6 +35,36 @@ const boundary = (value: unknown, end = false): string | null => {
   const date = day(value);
   return date ? new Date(`${date}T${end ? "23:59:59.999" : "00:00:00"}+07:00`).toISOString() : null;
 };
+// Booking events open on weekdays ("Mon", "Tue", ...). The API sells by calendar
+// date, so each chosen weekday becomes a real date for the next BOOKING_WINDOW_DAYS.
+export const BOOKING_WINDOW_DAYS = 180;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const isIsoDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const weekdayOf = (v: unknown) => {
+  const key = String(v ?? "").trim().slice(0, 3).toLowerCase();
+  return WEEKDAYS.find((w) => w.toLowerCase() === key);
+};
+export function expandBookingDays(values: unknown[], now = new Date()): string[] {
+  const picked = new Set(values.map(weekdayOf).filter(Boolean));
+  const dates = new Set(values.map(day).filter(isIsoDay) as string[]);
+  if (picked.size) {
+    // Today in Vientiane (UTC+7), counted in whole UTC days.
+    const local = new Date(now.getTime() + 7 * 3600_000);
+    const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+    for (let i = 0; i < BOOKING_WINDOW_DAYS; i++) {
+      const date = new Date(start + i * 86_400_000);
+      if (picked.has(WEEKDAYS[date.getUTCDay()])) dates.add(date.toISOString().slice(0, 10));
+    }
+  }
+  return [...dates].sort();
+}
+/** Weekday names ("Mon", ...) found in a list of booking dates, in week order. */
+export function bookingWeekdays(dates: string[]): string[] {
+  const found = new Set(
+    dates.filter(isIsoDay).map((d) => WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]),
+  );
+  return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].filter((w) => found.has(w as never));
+}
 const optionalLimit = (value: unknown): number | null =>
   value == null || value === "" || value === "unlimited" ? null : num(value) || null;
 
@@ -44,7 +74,8 @@ type FeEvent = any;
 export function toEventPayload(e: FeEvent): Record<string, unknown> {
   const canonicalImage = (url: string) => e.mediaReferences?.[url] ?? url;
   const dateType = ["fixed", "flexible", "booking"].includes(e.dateType) ? e.dateType : "fixed";
-  const calendarDates = (dateType === "booking" ? e.bookingAvailableDays ?? [] :
+  const bookingDates = dateType === "booking" ? expandBookingDays(e.bookingAvailableDays ?? []) : [];
+  const calendarDates = (dateType === "booking" ? bookingDates :
     dateType === "flexible" ? (e.availableDates ?? []).map((d: FeEvent) => d.date) : [])
     .map(day).filter(Boolean).sort();
   const sessions = dateType === "flexible" ? [...(e.availableDates ?? [])]
@@ -138,7 +169,7 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
       })),
 
     dates: (dateType === "booking"
-      ? (e.bookingAvailableDays ?? []).map((date: string) => ({ date, timeSlots: e.bookingTimeSlots ?? [] }))
+      ? bookingDates.map((date) => ({ date, timeSlots: e.bookingTimeSlots ?? [] }))
       : dateType === "flexible" ? e.availableDates ?? [] : [])
       .filter((d: FeEvent) => d?.date)
       .map((d: FeEvent) => ({
@@ -259,7 +290,7 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
       e.dateType === "booking"
         ? (Array.isArray(e.bookingAvailableDays) && e.bookingAvailableDays.length
             ? e.bookingAvailableDays
-            : (sortedDates.length > 0 ? sortedDates : (rawStartDate ? [rawStartDate] : [])))
+            : bookingWeekdays(sortedDates))
         : [],
     bookingTimeSlots:
       e.dateType === "booking" ? Array.from(new Set(availableDates.flatMap((d: FeEvent) => d.timeSlots))) : [],
