@@ -1538,6 +1538,14 @@ export default function BookingDayManagement({
                 lang={lang === 'lo' ? 'lo' : 'en'}
                 theme={theme}
                 onChange={syncPendingSlots}
+                onSent={() => {
+                  setShowSlotRequest(false);
+                  setToastMessage(
+                    lang === 'lo'
+                      ? 'ສົ່ງຮອບເວລາໃໝ່ແລ້ວ. ລໍຖ້າແອັດມິນອະນຸມັດ.'
+                      : 'Time slot sent. Waiting for admin approval.',
+                  );
+                }}
               />
             </motion.div>
           </div>
