@@ -158,7 +158,6 @@ const translations = {
     manageEvent: "Manage Event",
     profileSettings: "Profile Settings",
     notifications: "Notifications",
-    privacySecurity: "Privacy & Security",
     payoutSettings: "Payout Settings",
     helpCenter: "Help Center",
     updateProfile: "Update Profile",
@@ -237,7 +236,6 @@ const translations = {
     manageEvent: "ຈັດການກິດຈະກຳ",
     profileSettings: "ຕັ້ງຄ່າໂປຣໄຟລ໌",
     notifications: "ການແຈ້ງເຕືອນ",
-    privacySecurity: "ຄວາມເປັນສ່ວນຕົວ ແລະ ຄວາມປອດໄພ",
     payoutSettings: "ຕັ້ງຄ່າການຈ່າຍເງິນ",
     helpCenter: "ສູນຊ່ວຍເຫຼືອ",
     updateProfile: "ອັບເດດໂປຣໄຟລ໌",
@@ -1518,17 +1516,6 @@ export default function Account() {
       path: "/language",
       color: "text-indigo-500 dark:text-indigo-450",
       bg: "bg-indigo-50 dark:bg-indigo-500/10",
-    },
-    {
-      icon: Shield,
-      label: t.privacySecurity,
-      desc:
-        lang === "en"
-          ? "Manage 2FA authenticator and account security"
-          : "ຈັດການ 2FA Authenticator ແລະ ຄວາມປອດໄພຂອງບັນຊີ",
-      path: "/security",
-      color: "text-emerald-500 dark:text-emerald-450",
-      bg: "bg-emerald-50 dark:bg-emerald-500/10",
     },
     {
       icon: HelpCircle,
