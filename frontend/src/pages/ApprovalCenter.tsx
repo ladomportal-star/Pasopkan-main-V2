@@ -46,6 +46,7 @@ import AdminActivityLog, {
 } from "../components/AdminActivityLog";
 import AdminNotifications from "../components/AdminNotifications";
 import AdminWhatsApp from "../components/AdminWhatsApp";
+import AdminSlotRequests from "../components/AdminSlotRequests";
 import SiteSettingsTab from "../components/SiteSettingsTab";
 import AdminBlogsTab from "../components/AdminBlogsTab";
 import AdminShell, { type AdminNavGroup } from "../components/admin/AdminShell";
@@ -261,6 +262,13 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
   const [applications, setApplications] = useState<Application[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [eventCursor, setEventCursor] = useState<string | null>(null);
+  const [slotRequestCount, setSlotRequestCount] = useState(0);
+  useEffect(() => {
+    if (!admin) return;
+    void api.listSlotRequests().then((res) => {
+      if (res.ok && res.data) setSlotRequestCount(res.data.requests.length);
+    });
+  }, [admin]);
   const [pendingReviewSummary, setPendingReviewSummary] =
     useState<PendingReviewSummary>({ total: 0, urgent: 0 });
   const [refunds, setRefunds] = useState<Refund[]>([]);
@@ -813,7 +821,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     {
       label: tr("ລໍຖ້າດຳເນີນການ"),
       items: [
-        { id: "pending", label: tr("ກິດຈະກຳລໍຖ້າອະນຸມັດ"), icon: ClipboardCheck, count: pendingReviewSummary.total },
+        { id: "pending", label: tr("ກິດຈະກຳລໍຖ້າອະນຸມັດ"), icon: ClipboardCheck, count: pendingReviewSummary.total + slotRequestCount },
         { id: "applications", label: tr("ຄຳຂໍເປັນຜູ້ຈັດງານ"), icon: UserPlus, count: pendingApplications },
         { id: "refunds", label: tr("ການຄືນເງິນ"), icon: RotateCcw, count: pendingRefunds },
       ],
@@ -1056,6 +1064,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
 
             {activeTab === "pending" && (
               <div className="space-y-4">
+                <AdminSlotRequests onChange={setSlotRequestCount} />
                 <StatGrid cols={2}>
                   <StatCard
                     label={tr("ລໍຖ້າອະນຸມັດ")}

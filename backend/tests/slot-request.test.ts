@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import request from "supertest";
+import { createApp } from "../src/app.ts";
+import { db } from "../src/config/database.ts";
+import { as } from "./helpers/auth.ts";
+import { createEvent } from "./helpers/seed.ts";
+
+const app = createApp();
+
+async function admin(uid: string) {
+  await db.user.create({ data: { authId: uid, role: "admin" } });
+  return as(uid);
+}
+
+const book = async (buyer: string, eventId: string, tierId: string, time: string) =>
+  request(app)
+    .post("/api/tickets")
+    .set(await as(buyer))
+    .send({ eventId, tierId, quantity: 1, selectedDate: "2099-10-01", selectedTime: time });
+
+describe("adding time slots to a live booking event", () => {
+  it("keeps the event live and opens the new slot only after an admin approves", async () => {
+    const owner = await as("slots-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    const tierId = event.tiers[0].id;
+
+    const asked = await request(app)
+      .post(`/api/organizer/events/${event.id}/slot-request`)
+      .set(owner)
+      .send({ slots: [{ time: "15:00", capacity: 1 }, { time: "09:00", capacity: 5 }] });
+    expect(asked.status).toBe(201);
+    // The slot that already exists is dropped; the new one waits for review.
+    expect(asked.body.request).toMatchObject({
+      status: "pending",
+      slots: [{ time: "15:00", capacity: 1 }],
+    });
+
+    // Still on sale with its current slots, and the new slot cannot be booked yet.
+    const live = await db.event.findUniqueOrThrow({ where: { id: event.id } });
+    expect(live.status).toBe("published");
+    expect((await book("slots-buyer-1", event.id, tierId, "09:00")).status).toBe(200);
+    expect((await book("slots-buyer-2", event.id, tierId, "15:00")).status).toBe(422);
+
+    // Organizers cannot approve their own request.
+    const self = await request(app)
+      .post(`/api/admin/slot-requests/${event.id}/review`)
+      .set(owner)
+      .send({ approve: true });
+    expect(self.status).toBe(403);
+
+    const reviewer = await admin("slots-admin");
+    const list = await request(app).get("/api/admin/slot-requests").set(reviewer);
+    expect(list.status).toBe(200);
+    expect(list.body.requests).toEqual([
+      expect.objectContaining({ eventId: event.id, currentSlots: ["09:00"], status: "pending" }),
+    ]);
+
+    const approved = await request(app)
+      .post(`/api/admin/slot-requests/${event.id}/review`)
+      .set(reviewer)
+      .send({ approve: true });
+    expect(approved.status).toBe(200);
+    expect(approved.body.request.status).toBe("approved");
+
+    expect((await book("slots-buyer-3", event.id, tierId, "15:00")).status).toBe(200);
+    // The approved capacity of 1 is enforced.
+    expect((await book("slots-buyer-4", event.id, tierId, "15:00")).status).toBe(409);
+
+    const again = await request(app)
+      .post(`/api/admin/slot-requests/${event.id}/review`)
+      .set(reviewer)
+      .send({ approve: true });
+    expect(again.status).toBe(409);
+  });
+
+  it("leaves the slots unchanged when an admin rejects, and needs a reason", async () => {
+    const owner = await as("slots-reject-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    await request(app)
+      .post(`/api/organizer/events/${event.id}/slot-request`)
+      .set(owner)
+      .send({ slots: [{ time: "18:00", capacity: 10 }] });
+    const reviewer = await admin("slots-reject-admin");
+    const noReason = await request(app)
+      .post(`/api/admin/slot-requests/${event.id}/review`)
+      .set(reviewer)
+      .send({ approve: false });
+    expect(noReason.status).toBe(400);
+    const rejected = await request(app)
+      .post(`/api/admin/slot-requests/${event.id}/review`)
+      .set(reviewer)
+      .send({ approve: false, reason: "Venue closes at 17:00" });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.request).toMatchObject({
+      status: "rejected",
+      rejectionReason: "Venue closes at 17:00",
+    });
+    const seen = await request(app)
+      .get(`/api/organizer/events/${event.id}/slot-request`)
+      .set(owner);
+    expect(seen.body.request.status).toBe("rejected");
+    expect(
+      (await book("slots-reject-buyer", event.id, event.tiers[0].id, "18:00")).status,
+    ).toBe(422);
+  });
+
+  it("refuses requests from other organizers, bad times and unpublished events", async () => {
+    const owner = await as("slots-rules-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    const stranger = await as("slots-stranger");
+    await db.user.upsert({
+      where: { authId: "slots-stranger" },
+      create: { authId: "slots-stranger", role: "organizer" },
+      update: {},
+    });
+    const url = `/api/organizer/events/${event.id}/slot-request`;
+    expect(
+      (await request(app).post(url).set(stranger).send({ slots: [{ time: "10:00", capacity: 5 }] }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await request(app).post(url).set(owner).send({ slots: [{ time: "25:00", capacity: 5 }] }))
+        .status,
+    ).toBe(400);
+    const draft = await createEvent(app, owner, {
+      status: "draft",
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    expect(
+      (
+        await request(app)
+          .post(`/api/organizer/events/${draft.id}/slot-request`)
+          .set(owner)
+          .send({ slots: [{ time: "10:00", capacity: 5 }] })
+      ).status,
+    ).toBe(409);
+  });
+});

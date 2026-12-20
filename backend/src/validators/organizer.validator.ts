@@ -48,6 +48,23 @@ export const bookingOverridesBody = z.object({
   ),
 });
 
+export const slotRequestBody = z.object({
+  slots: z
+    .array(
+      z.object({
+        time: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:30"),
+        capacity: z.coerce.number().int().min(1).max(100000),
+      }),
+    )
+    .min(1)
+    .max(24),
+});
+
+export const slotReviewBody = z.object({
+  approve: z.boolean(),
+  reason: z.string().trim().max(1000).optional(),
+});
+
 export const organizerBankDetailsBody = z.object({
   bankName: z.string().trim().min(1).max(120),
   accountHolder: z.string().trim().min(1).max(160),
