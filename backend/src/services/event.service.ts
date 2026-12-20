@@ -1,5 +1,6 @@
 import { db } from "../config/database.ts";
 import type { Prisma } from "../lib/prisma.ts";
+import { Prisma as PrismaNS } from "../generated/prisma/client.ts";
 import { assertMediaReferences } from "./media.service.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { consumeSubmissionOtp, validateSubmissionOtp } from "./event-submission-otp.service.ts";
@@ -128,6 +129,8 @@ function columns(body: Partial<CreateEventBody>) {
     ...(description !== undefined ? { description: sanitizeRichText(description) } : {}),
     ...(startDate !== undefined ? { startDate: startDate ? new Date(startDate) : null } : {}),
     ...(endDate !== undefined ? { endDate: endDate ? new Date(endDate) : null } : {}),
+    // A JSON column is cleared with DbNull, not a plain null.
+    ...(rest.buyerFields === null ? { buyerFields: PrismaNS.DbNull } : {}),
   };
 }
 async function children(
@@ -232,6 +235,19 @@ export async function createEvent(body: CreateEventBody, uid: string) {
   return created;
 }
 export async function updateEvent(ref: string, patch: UpdateEventBody, uid: string) {
+  // An admin editing an organizer's event re-sends the organizer's own uploads; images
+  // already on this event may stay, while any new image must be the editor's upload.
+  const stored = await db.event.findFirst({
+    where: refWhere(ref),
+    select: {
+      coverImageUrl: true,
+      galleryUrls: true,
+      zoneImageUrl: true,
+      organizer: { select: { logoUrl: true } },
+      privateDetails: { select: { organizerSocialLinks: true } },
+    },
+  });
+  const kept = new Set(JSON.stringify(stored ?? {}).match(/storage:\/\/[^"\\]+/g) ?? []);
   assertMediaReferences(
     [
       patch.coverImageUrl,
@@ -242,6 +258,7 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
     ],
     uid,
     "public",
+    kept,
   );
   const [actorRole, currentEvent] = await Promise.all([
     db.user.findUnique({

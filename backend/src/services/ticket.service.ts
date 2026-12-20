@@ -303,6 +303,7 @@ export async function createOrder(input: CreateOrderInput) {
       event.requireEveryTicketInfo,
       qty,
       input.attendees,
+      event.buyerFields,
     );
     const windows = event.privateDetails?.ticketSaleWindows;
     const window = Array.isArray(windows) ? windows[tier.sortOrder] : null;

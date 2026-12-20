@@ -73,7 +73,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
 
   const todayStr = new Date().toISOString().split('T')[0];
   const checkDate = event.endDate || event.date;
-  const isPast = checkDate ? checkDate < todayStr : false;
+  const isPast = event.dateType !== 'booking' && checkDate ? checkDate < todayStr : false;
 
   const getDistanceString = () => {
     if (!userCoords) return null;

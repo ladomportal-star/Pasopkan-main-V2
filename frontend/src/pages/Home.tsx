@@ -515,6 +515,7 @@ export default function Home() {
       const todayStr = `${year}-${month}-${day}`;
 
       const activeEvents = allEvents.filter(evt => {
+        if (evt.dateType === 'booking') return true;
         const checkDate = evt.endDate || evt.bookingEndDate || evt.date;
         return !checkDate || checkDate >= todayStr;
       });

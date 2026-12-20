@@ -189,6 +189,7 @@ model Event {
   showRemainingTickets Boolean @default(true)
   enableCountdown Boolean @default(false)
   requireEveryTicketInfo Boolean @default(false)
+  buyerFields Json?
   maxTicketsPerOrder Int?
   viewsCount Int @default(0)
   reviewedByUserId String? @db.Uuid

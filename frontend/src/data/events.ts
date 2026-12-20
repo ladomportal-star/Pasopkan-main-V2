@@ -1,3 +1,10 @@
+/** Checkout details an organizer can choose to ask; name and phone are always asked. */
+export type BuyerField = "email" | "gender" | "dob";
+export const BUYER_FIELDS: BuyerField[] = ["email", "gender", "dob"];
+/** Which optional details this event asks for (events saved before the choice ask all). */
+export const askedBuyerFields = (event?: { buyerFields?: BuyerField[] | null } | null) =>
+  new Set<BuyerField>(Array.isArray(event?.buyerFields) ? event!.buyerFields : BUYER_FIELDS);
+
 // @ts-ignore
 import thatLuangImage from '../assets/images/that_luang_festival_1783950645361.jpg';
 
@@ -73,6 +80,8 @@ export interface LaoEvent {
   timeSlots?: string[];
   availableDates?: { date: string, startTime: string, endTime: string }[];
   requireEveryTicketInfo?: boolean;
+  /** Optional details asked at checkout; null/undefined means all of them (older events). */
+  buyerFields?: BuyerField[] | null;
   endDate?: string;
   /** Readable URL key; falls back to the id when absent. */
   slug?: string;

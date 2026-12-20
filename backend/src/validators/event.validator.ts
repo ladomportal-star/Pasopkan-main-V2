@@ -77,6 +77,10 @@ const question = z.object({
   required: z.boolean().default(false),
   options: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
 });
+/** Optional checkout details the organizer asks for; name and phone are always asked. */
+export const BUYER_FIELDS = ["email", "gender", "dob"] as const;
+const buyerFields = z.array(z.enum(BUYER_FIELDS)).max(BUYER_FIELDS.length);
+
 export const attendeeQuestionsSchema = z
   .array(question)
   .max(50)
@@ -146,6 +150,7 @@ export const createEventBody = z.object({
   showRemainingTickets: z.coerce.boolean().default(true),
   enableCountdown: z.coerce.boolean().default(false),
   requireEveryTicketInfo: z.coerce.boolean().default(false),
+  buyerFields: buyerFields.nullish(),
   maxTicketsPerOrder: z.coerce.number().int().positive().nullish(),
 
   organizer: z
@@ -202,6 +207,7 @@ export const updateEventBody = createEventBody.partial().extend({
   showRemainingTickets: z.coerce.boolean().optional(),
   enableCountdown: z.coerce.boolean().optional(),
   requireEveryTicketInfo: z.coerce.boolean().optional(),
+  buyerFields: buyerFields.nullish(),
   tiers: z.array(tier).optional(),
   dates: z.array(eventDate).optional(),
   coupons: coupons.optional(),
