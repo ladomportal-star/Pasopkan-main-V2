@@ -2849,9 +2849,10 @@ export default function CreateEvent() {
   const handleGalleryFilesInput = async (
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    // Copy the files first: clearing the input empties its FileList in Chrome/Brave.
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
+    if (files.length === 0) return;
 
     const remainingSlots = 10 - galleryImages.length;
     if (remainingSlots <= 0) {
@@ -2863,10 +2864,9 @@ export default function CreateEvent() {
       return;
     }
 
-    const filesToProcess = (Array.from(files) as File[]).slice(
-      0,
-      remainingSlots,
-    );
+    const filesToProcess = files
+      .filter((file) => file.type.startsWith("image/") || file.type === "")
+      .slice(0, remainingSlots);
     setGalleryUploadProgress(20);
 
     try {
@@ -2876,6 +2876,13 @@ export default function CreateEvent() {
         ),
       );
       const validUrls = compressedList.filter(Boolean);
+      if (validUrls.length === 0) {
+        alert(
+          lang === "lo"
+            ? "ອ່ານຮູບນີ້ບໍ່ໄດ້. ກະລຸນາເລືອກຮູບ JPG ຫຼື PNG."
+            : "Could not read this image. Please choose a JPG or PNG.",
+        );
+      }
       setGalleryImages((prev) => {
         const updated = [...prev, ...validUrls].slice(0, 10);
         if (!horizontalImage && !verticalImage && updated.length > 0) {
@@ -2890,7 +2897,6 @@ export default function CreateEvent() {
       console.error(err);
       setGalleryUploadProgress(null);
     }
-    e.target.value = "";
   };
 
   const handleGalleryDrop = async (e: React.DragEvent<HTMLDivElement>) => {
