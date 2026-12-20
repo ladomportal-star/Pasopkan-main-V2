@@ -31,11 +31,12 @@ const copy = {
     whatsapp: 'WhatsApp sales alerts', whatsappDesc: 'Get a WhatsApp message from Pasopkan when attendees buy tickets for your events.',
     waOff: 'Off', waOffDesc: 'No WhatsApp messages.',
     waInstant: 'Every paid order', waInstantDesc: 'Standard events: one message for each order, right after payment.',
-    waDaily: 'Daily summary', waDailyDesc: 'Standard events: one message each morning with yesterday\'s orders, tickets and total. Nothing on days without sales.',
+    waDaily: 'Daily summary', waDailyDesc: 'Standard events: one message every day at 16:00 with the orders, tickets and total of the last 24 hours. Nothing on days without sales.',
     waBooking: 'Booking events always alert you right away, with the booked date and time, so you can prepare.',
     waPhone: 'WhatsApp number', waPhoneHint: 'Lao mobile (020 5555 1234) or international with + (e.g. +66 81 234 5678).',
     waLanguage: 'Message language', waConsent: 'By turning this on, you agree to receive these WhatsApp messages from Pasopkan. You can turn them off here at any time.',
     waPhoneRequired: 'Enter your WhatsApp number to turn on alerts.',
+    waRecommended: 'Recommended',
   },
   lo: {
     title: 'ຕັ້ງຄ່າການແຈ້ງເຕືອນ', subtitle: 'ຈັດການວິທີ ແລະ ເນື້ອຫາການແຈ້ງເຕືອນຂອງທ່ານໃນ Pasopkan.', back: 'ກັບຄືນໄປໜ້າບັນຊີ',
@@ -52,11 +53,12 @@ const copy = {
     whatsapp: 'ແຈ້ງເຕືອນຍອດຂາຍທາງ WhatsApp', whatsappDesc: 'ຮັບຂໍ້ຄວາມ WhatsApp ຈາກ Pasopkan ເມື່ອມີຜູ້ຊື້ປີ້ກິດຈະກຳຂອງທ່ານ.',
     waOff: 'ປິດ', waOffDesc: 'ບໍ່ສົ່ງຂໍ້ຄວາມ WhatsApp.',
     waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ ທັນທີຫຼັງຊຳລະເງິນ.',
-    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມທຸກເຊົ້າ ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງມື້ວານ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
+    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມທຸກມື້ ເວລາ 16:00 ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງ 24 ຊົ່ວໂມງທີ່ຜ່ານມາ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
     waBooking: 'ກິດຈະກຳແບບຈອງ ຈະແຈ້ງເຕືອນທັນທີທຸກຄັ້ງທີ່ມີຜູ້ຈອງ ພ້ອມວັນ ແລະ ເວລາທີ່ຈອງ ເພື່ອໃຫ້ທ່ານກຽມພ້ອມ.',
     waPhone: 'ເບີ WhatsApp', waPhoneHint: 'ເບີມືຖືລາວ (020 5555 1234) ຫຼື ເບີຕ່າງປະເທດທີ່ມີ + (ເຊັ່ນ +66 81 234 5678).',
     waLanguage: 'ພາສາຂອງຂໍ້ຄວາມ', waConsent: 'ເມື່ອເປີດໃຊ້ ທ່ານຍິນຍອມຮັບຂໍ້ຄວາມ WhatsApp ເຫຼົ່ານີ້ຈາກ Pasopkan. ທ່ານສາມາດປິດໄດ້ທຸກເວລາຢູ່ໜ້ານີ້.',
     waPhoneRequired: 'ກະລຸນາໃສ່ເບີ WhatsApp ເພື່ອເປີດການແຈ້ງເຕືອນ.',
+    waRecommended: 'ແນະນຳ',
   },
 };
 
@@ -70,6 +72,8 @@ export default function NotificationSettings() {
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
+  // True while the WhatsApp choice is only the suggested default (never set up, not touched yet).
+  const [whatsappSuggested, setWhatsappSuggested] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -80,7 +84,14 @@ export default function NotificationSettings() {
       setPreferences(null);
       setLoadError(true);
     } else {
-      setPreferences(result.data.preferences);
+      const loaded = result.data.preferences;
+      // Organizers who never set up WhatsApp alerts start on the recommended choice: daily summary
+      // for standard events, which still alerts right away for every booking. Nothing is sent
+      // until they enter a number and save.
+      const neverSetUp = loaded.whatsappAvailable && (loaded.whatsappMode ?? 'off') === 'off'
+        && !loaded.whatsappPhone && !loaded.whatsappOptInAt;
+      setWhatsappSuggested(Boolean(neverSetUp));
+      setPreferences(neverSetUp ? { ...loaded, whatsappMode: 'daily' } : loaded);
     }
     setLoading(false);
   }, [token]);
@@ -101,8 +112,9 @@ export default function NotificationSettings() {
     setFeedback(null);
     const values = Object.fromEntries(preferenceKeys.map((key) => [key, preferences[key]])) as unknown as NotificationPreferences;
     if (preferences.whatsappAvailable) {
-      const mode = preferences.whatsappMode ?? 'off';
       const phone = preferences.whatsappPhone?.trim() || null;
+      // An untouched suggestion with no number simply stays off, so saving other settings works.
+      const mode = whatsappSuggested && !phone ? 'off' : preferences.whatsappMode ?? 'off';
       if (mode !== 'off' && !phone) {
         setFeedback({ message: t.waPhoneRequired, error: true });
         setSaving(false);
@@ -114,7 +126,10 @@ export default function NotificationSettings() {
     }
     const result = await api.saveNotificationPreferences(values, { token });
     if (result.ok && result.data?.preferences) {
-      setPreferences(result.data.preferences);
+      const saved = result.data.preferences;
+      const stillSuggested = whatsappSuggested && (saved.whatsappMode ?? 'off') === 'off' && !saved.whatsappPhone;
+      setWhatsappSuggested(stillSuggested);
+      setPreferences(stillSuggested ? { ...saved, whatsappMode: 'daily' } : saved);
       setFeedback({ message: t.saved, error: false });
     } else {
       setFeedback({ message: result.error || t.saveError, error: true });
@@ -123,13 +138,15 @@ export default function NotificationSettings() {
   };
 
   const whatsappModes = [
-    { value: 'off', title: t.waOff, description: t.waOffDesc },
-    { value: 'instant', title: t.waInstant, description: t.waInstantDesc },
-    { value: 'daily', title: t.waDaily, description: t.waDailyDesc },
+    { value: 'daily', title: t.waDaily, description: t.waDailyDesc, recommended: true },
+    { value: 'instant', title: t.waInstant, description: t.waInstantDesc, recommended: false },
+    { value: 'off', title: t.waOff, description: t.waOffDesc, recommended: false },
   ] as const;
   const whatsappMode = preferences?.whatsappMode ?? 'off';
-  const setWhatsApp = (patch: Partial<NotificationPreferences>) =>
+  const setWhatsApp = (patch: Partial<NotificationPreferences>) => {
+    if (patch.whatsappMode) setWhatsappSuggested(false);
     setPreferences((current) => current ? { ...current, ...patch } : current);
+  };
 
   const categoryRows = [
     { key: 'systemUpdatesEnabled', title: t.system, description: t.systemDesc, icon: Layers3, tone: 'text-purple-500 bg-purple-50' },
@@ -228,6 +245,9 @@ export default function NotificationSettings() {
                             {selected && <span className="h-1.5 w-1.5 rounded-full bg-[#ff5a00]" />}
                           </span>
                           {option.title}
+                          {option.recommended && (
+                            <span className="ml-auto rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">{t.waRecommended}</span>
+                          )}
                         </span>
                         <span className="mt-1 block text-[10px] leading-relaxed text-slate-500">{option.description}</span>
                       </button>

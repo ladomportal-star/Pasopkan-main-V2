@@ -190,21 +190,31 @@ export async function queueOrderWhatsApp(
   });
 }
 
+/** "14/12/2026" for a whole Laos day, else "14/12 16:00 - 15/12 16:00". */
+function summaryLabel(start: Date, end: Date, hour: number): string {
+  const [y, m, d] = laosDate(start).split("-");
+  if (hour === 0) return `${d}/${m}/${y}`;
+  const [, m2, d2] = laosDate(end).split("-");
+  const time = `${String(hour).padStart(2, "0")}:00`;
+  return `${d}/${m} ${time} - ${d2}/${m2} ${time}`;
+}
+
 /**
- * Once a day, at WHATSAPP_DAILY_HOUR Laos time or later, queue yesterday's sales summary for
- * each organizer who chose the daily summary. It covers standard events only: booking events
- * were already alerted one by one. Days without paid orders send nothing.
+ * Once a day, at WHATSAPP_DAILY_HOUR Laos time or later, queue a sales summary for each organizer
+ * who chose the daily summary. It covers the 24 hours that end at that hour today (e.g. 16:00
+ * yesterday to 16:00 today), so every sale is in exactly one summary, even if a run is late.
+ * Standard events only: booking events were already alerted one by one. Quiet days send nothing.
  */
 export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<number> {
   if (!whatsappEnabled()) return 0;
   const local = new Date(now.getTime() + LAOS_OFFSET_MS);
-  if (local.getUTCHours() < env.whatsapp.dailyHour) return 0;
+  const hour = env.whatsapp.dailyHour;
+  if (local.getUTCHours() < hour) return 0;
   const today = local.toISOString().slice(0, 10);
   const todayStart = new Date(Date.parse(`${today}T00:00:00Z`) - LAOS_OFFSET_MS);
-  const yesterdayStart = new Date(todayStart.getTime() - DAY_MS);
-  const yesterday = laosDate(yesterdayStart);
-  const [y, m, d] = yesterday.split("-");
-  const dateLabel = `${d}/${m}/${y}`;
+  const windowEnd = new Date(todayStart.getTime() + hour * 60 * 60 * 1000);
+  const windowStart = new Date(windowEnd.getTime() - DAY_MS);
+  const dateLabel = summaryLabel(windowStart, windowEnd, hour);
 
   const notYetToday = {
     OR: [{ whatsappDigestSentFor: null }, { whatsappDigestSentFor: { not: today } }],
@@ -236,7 +246,7 @@ export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<num
     const orders = await db.order.findMany({
       where: {
         status: "confirmed",
-        paidAt: { gte: yesterdayStart, lt: todayStart },
+        paidAt: { gte: windowStart, lt: windowEnd },
         event: { organizerId: organizer.id, dateType: { not: "booking" } },
       },
       select: { totalKip: true, _count: { select: { items: true } } },
@@ -251,7 +261,7 @@ export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<num
         {
           userId: pref.userId,
           kind: "daily_summary",
-          dedupeKey: `daily:${pref.userId}:${yesterday}`,
+          dedupeKey: `daily:${pref.userId}:${today}`,
           toPhone: pref.whatsappPhone,
           template: env.whatsapp.dailyTemplate,
           language,

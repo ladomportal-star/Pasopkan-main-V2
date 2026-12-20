@@ -336,12 +336,16 @@ describe("WhatsApp alert for booking events", () => {
 });
 
 describe("WhatsApp daily summary", () => {
-  // 15 Dec 2026, 08:30 in Laos (UTC+7) is 01:30 UTC.
-  const morning = new Date("2026-12-15T01:30:00Z");
-  const yesterdayNoon = new Date("2026-12-14T05:00:00Z"); // 12:00 on 14 Dec in Laos
-  const twoDaysAgo = new Date("2026-12-13T05:00:00Z");
+  // Summaries go out at 16:00 Laos time (UTC+7) and cover the 24 hours before it.
+  // 15 Dec 2026, 16:30 in Laos is 09:30 UTC.
+  const afternoon = new Date("2026-12-15T09:30:00Z");
+  const yesterdayEvening = new Date("2026-12-14T13:00:00Z"); // 20:00 on 14 Dec in Laos
+  const thisMorning = new Date("2026-12-15T03:00:00Z"); // 10:00 on 15 Dec in Laos
+  const beforeWindow = new Date("2026-12-14T08:00:00Z"); // 15:00 on 14 Dec in Laos
+  const afterWindow = new Date("2026-12-15T09:10:00Z"); // 16:10 on 15 Dec in Laos
 
-  it("sends yesterday's paid orders once, after the configured hour", async () => {
+  it("sends the last 24 hours of paid orders once, at the configured hour", async () => {
+    expect(env.whatsapp.dailyHour).toBe(16);
     enableWhatsApp();
     const event = await hostWithEvent("wa-digest");
     await savePrefs("wa-digest", {
@@ -351,34 +355,38 @@ describe("WhatsApp daily summary", () => {
     });
     const a = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b1");
     const b = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b2");
-    const old = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b3");
+    const early = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b3");
+    const late = await paidOrder(event.id, event.tiers[0].id, "wa-digest-b5");
     // Bookings were already alerted one by one, so the summary leaves them out.
     const booking = await hostWithBookingEvent("wa-digest");
     const booked = await paidOrder(booking.id, booking.tiers[0].id, "wa-digest-b4", bookedSlot);
     await db.order.updateMany({
-      where: { id: { in: [a.id, b.id, booked.id] } },
-      data: { paidAt: yesterdayNoon },
+      where: { id: { in: [a.id, booked.id] } },
+      data: { paidAt: yesterdayEvening },
     });
-    await db.order.update({ where: { id: old.id }, data: { paidAt: twoDaysAgo } });
+    await db.order.update({ where: { id: b.id }, data: { paidAt: thisMorning } });
+    // Already in yesterday's summary / belongs to tomorrow's.
+    await db.order.update({ where: { id: early.id }, data: { paidAt: beforeWindow } });
+    await db.order.update({ where: { id: late.id }, data: { paidAt: afterWindow } });
     const userId = await userIdOf("wa-digest");
 
-    // 07:30 in Laos: before the summary hour.
-    expect(await queueDailyWhatsAppSummaries(new Date("2026-12-15T00:30:00Z"))).toBe(0);
+    // 15:30 in Laos: before the summary hour.
+    expect(await queueDailyWhatsAppSummaries(new Date("2026-12-15T08:30:00Z"))).toBe(0);
 
-    await queueDailyWhatsAppSummaries(morning);
+    await queueDailyWhatsAppSummaries(afternoon);
     const queued = await db.whatsAppMessage.findUniqueOrThrow({
-      where: { dedupeKey: `daily:${userId}:2026-12-14` },
+      where: { dedupeKey: `daily:${userId}:2026-12-15` },
     });
     expect(queued).toMatchObject({
       kind: "daily_summary",
       template: env.whatsapp.dailyTemplate,
       language: "en",
       toPhone: "+66812345678",
-      params: ["14/12/2026", "2", "4", "400,000 LAK"],
+      params: ["14/12 16:00 - 15/12 16:00", "2", "4", "400,000 LAK"],
     });
 
     // Later the same day: already done.
-    await queueDailyWhatsAppSummaries(new Date("2026-12-15T09:00:00Z"));
+    await queueDailyWhatsAppSummaries(new Date("2026-12-15T15:00:00Z"));
     expect(await db.whatsAppMessage.count({ where: { userId, kind: "daily_summary" } })).toBe(1);
   });
 
@@ -387,7 +395,7 @@ describe("WhatsApp daily summary", () => {
     await hostWithEvent("wa-quiet");
     await savePrefs("wa-quiet", { whatsappMode: "daily", whatsappPhone: "02055551238" });
     const userId = await userIdOf("wa-quiet");
-    await queueDailyWhatsAppSummaries(morning);
+    await queueDailyWhatsAppSummaries(afternoon);
     expect(await db.whatsAppMessage.count({ where: { userId } })).toBe(0);
     const pref = await db.notificationPreference.findUniqueOrThrow({ where: { userId } });
     expect(pref.whatsappDigestSentFor).toBe("2026-12-15");
