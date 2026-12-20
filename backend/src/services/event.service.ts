@@ -6,6 +6,7 @@ import { consumeSubmissionOtp, validateSubmissionOtp } from "./event-submission-
 import type { CreateEventBody, UpdateEventBody } from "../validators/event.validator.ts";
 import { registrationQuestions } from "./event-registration.ts";
 import { activeAdminUids, createNotification } from "./notification.service.ts";
+import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { sanitizeRichText } from "../utils/html.ts";
 const publicInclude = {
   tiers: { orderBy: { sortOrder: "asc" } },
@@ -183,7 +184,7 @@ export async function createEvent(body: CreateEventBody, uid: string) {
   if (role?.role === "organizer" && !role.organizerTermsAcceptedAt && !body.termsAccepted)
     throw new HttpError(400, "Accept the organizer terms before creating an event");
   const otp = submitting ? await validateSubmissionOtp(uid, body.submissionOtp) : null;
-  return db.$transaction(async (tx) => {
+  const created = await db.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { authId: uid }, include: { organizer: true } });
     if (!user) throw new HttpError(403, "A registered account is required");
     if (user.role !== "admin" && (user.role !== "organizer" || !user.organizer))
@@ -223,8 +224,11 @@ export async function createEvent(body: CreateEventBody, uid: string) {
     }
     if (body.organizer)
       await tx.organizer.update({ where: { id: organizer.id }, data: body.organizer });
+    if (submitting) await notifyAdminsOfSubmission(tx, event);
     return tx.event.findUnique({ where: { id: event.id }, include: ownerInclude });
   });
+  if (submitting && created) void alertAdmins(`New event to review: "${clip(created.title)}".`);
+  return created;
 }
 export async function updateEvent(ref: string, patch: UpdateEventBody, uid: string) {
   assertMediaReferences(
@@ -264,7 +268,8 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
   if (submitting && !actorRole?.organizerTermsAcceptedAt && !patch.termsAccepted)
     throw new HttpError(400, "Accept the organizer terms before submitting an event");
   const otp = submitting ? await validateSubmissionOtp(uid, patch.submissionOtp) : null;
-  return db.$transaction(async (tx) => {
+  let submittedTitle: string | null = null;
+  const updated = await db.$transaction(async (tx) => {
     const event = await tx.event.findFirst({ where: refWhere(ref), include: { organizer: true } });
     if (!event) return null;
     const [locked] = await tx.$queryRaw<
@@ -415,27 +420,38 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
           );
         }
       } else if (actor.role === "organizer" && data.status === "pending_review") {
-        const adminUids = await activeAdminUids(tx);
-        await Promise.all(
-          adminUids.map((adminUid) =>
-            createNotification(
-              adminUid,
-              {
-                type: "noted",
-                title: "Event submitted for review",
-                titleLo: "ມີກິດຈະກຳລໍຖ້າກວດສອບ",
-                message: `Organizer submitted “${event.title}” for review.`,
-                messageLo: `Organizer ໄດ້ສົ່ງ “${event.title}” ເພື່ອກວດສອບ.`,
-                data: { eventId: event.id, status: data.status },
-              },
-              tx,
-            ),
-          ),
-        );
+        await notifyAdminsOfSubmission(tx, event);
+        submittedTitle = event.title;
       }
     }
     return tx.event.findUnique({ where: { id: event.id }, include: ownerInclude });
   });
+  if (submittedTitle) void alertAdmins(`Event to review: "${clip(submittedTitle)}".`);
+  return updated;
+}
+
+/** In-app notice to every active admin that an organizer submitted an event for review. */
+async function notifyAdminsOfSubmission(
+  tx: Prisma.TransactionClient,
+  event: { id: string; title: string },
+) {
+  const adminUids = await activeAdminUids(tx);
+  await Promise.all(
+    adminUids.map((adminUid) =>
+      createNotification(
+        adminUid,
+        {
+          type: "noted",
+          title: "Event submitted for review",
+          titleLo: "ມີກິດຈະກຳລໍຖ້າກວດສອບ",
+          message: `Organizer submitted “${event.title}” for review.`,
+          messageLo: `Organizer ໄດ້ສົ່ງ “${event.title}” ເພື່ອກວດສອບ.`,
+          data: { eventId: event.id, status: "pending_review" },
+        },
+        tx,
+      ),
+    ),
+  );
 }
 export async function listEvents(query: {
   status?: string;

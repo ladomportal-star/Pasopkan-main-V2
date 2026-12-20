@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { createNotification } from "./notification.service.ts";
+import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { computePayout, DEFAULT_PAYOUT_FEE_PERCENT, getPayoutBillUrl } from "./payout.service.ts";
 import type {
   CreateWalkinBody,
@@ -505,7 +506,8 @@ export function bankDetailsChanged(before: BankFields, after: BankFields) {
 }
 
 export async function updateOrganizerBankDetails(uid: string, body: OrganizerBankDetailsBody) {
-  return db.$transaction(async (tx) => {
+  let alertName: string | null = null;
+  const result = await db.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { authId: uid },
       include: { organizer: true },
@@ -543,6 +545,7 @@ export async function updateOrganizerBankDetails(uid: string, body: OrganizerBan
 
     // A changed payout account is what an attacker with a stolen login would do first,
     // so the owner is always told (this notice has no opt-out topic).
+    if (changed && hadBank) alertName = updated.name || fullName || "An organizer";
     if (changed && hadBank)
       await createNotification(
         uid,
@@ -579,6 +582,12 @@ export async function updateOrganizerBankDetails(uid: string, body: OrganizerBan
       },
     };
   });
+  // Check a changed payout account with the organizer before the next transfer.
+  if (alertName)
+    void alertAdmins(
+      `"${clip(alertName)}" changed their payout bank account. Confirm before the next transfer.`,
+    );
+  return result;
 }
 
 export async function getOrganizerAnalytics(uid: string) {
