@@ -30,8 +30,8 @@ const copy = {
     saveError: 'Could not save your changes. Please try again.', saved: 'Notification settings saved.',
     whatsapp: 'WhatsApp sales alerts', whatsappDesc: 'Get a WhatsApp message from Pasopkan when attendees buy tickets for your events.',
     waOff: 'Off', waOffDesc: 'No WhatsApp messages.',
-    waInstant: 'Every paid order', waInstantDesc: 'Standard events: one message for each order, right after payment.',
-    waDaily: 'Daily summary', waDailyDesc: 'Standard events: one message every day at 16:00 with the orders, tickets and total of the last 24 hours. Nothing on days without sales.',
+    waInstant: 'Every paid order', waInstantDesc: 'One message for each paid order, right after payment.',
+    waDaily: 'Daily summary', waDailyDesc: 'Booking events: one message for every paid booking, right away. Standard events: one message every day at 16:00 with the orders, tickets and total of the last 24 hours. Nothing on days without sales.',
     waBooking: 'Booking events always alert you right away, with the booked date and time, so you can prepare.',
     waPhone: 'WhatsApp numbers', waPhoneHint: 'Up to 5 numbers, e.g. you and your team. Lao mobile (020 5555 1234) or international with + (e.g. +66 81 234 5678).',
     waAddPhone: 'Add number', waRemovePhone: 'Remove number',
@@ -53,8 +53,8 @@ const copy = {
     saveError: 'ບັນທຶກບໍ່ສຳເລັດ. ກະລຸນາລອງອີກຄັ້ງ.', saved: 'ບັນທຶກຄ່າການແຈ້ງເຕືອນແລ້ວ.',
     whatsapp: 'ແຈ້ງເຕືອນຍອດຂາຍທາງ WhatsApp', whatsappDesc: 'ຮັບຂໍ້ຄວາມ WhatsApp ຈາກ Pasopkan ເມື່ອມີຜູ້ຊື້ປີ້ກິດຈະກຳຂອງທ່ານ.',
     waOff: 'ປິດ', waOffDesc: 'ບໍ່ສົ່ງຂໍ້ຄວາມ WhatsApp.',
-    waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ ທັນທີຫຼັງຊຳລະເງິນ.',
-    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມທຸກມື້ ເວລາ 16:00 ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງ 24 ຊົ່ວໂມງທີ່ຜ່ານມາ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
+    waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ ທັນທີຫຼັງຊຳລະເງິນ.',
+    waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ກິດຈະກຳແບບຈອງ: ໜຶ່ງຂໍ້ຄວາມຕໍ່ທຸກການຈອງທີ່ຊຳລະແລ້ວ ທັນທີ. ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມທຸກມື້ ເວລາ 16:00 ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງ 24 ຊົ່ວໂມງທີ່ຜ່ານມາ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
     waBooking: 'ກິດຈະກຳແບບຈອງ ຈະແຈ້ງເຕືອນທັນທີທຸກຄັ້ງທີ່ມີຜູ້ຈອງ ພ້ອມວັນ ແລະ ເວລາທີ່ຈອງ ເພື່ອໃຫ້ທ່ານກຽມພ້ອມ.',
     waPhone: 'ເບີ WhatsApp', waPhoneHint: 'ໄດ້ສູງສຸດ 5 ເບີ ເຊັ່ນ ເບີຂອງທ່ານ ແລະ ທີມງານ. ເບີມືຖືລາວ (020 5555 1234) ຫຼື ເບີຕ່າງປະເທດທີ່ມີ + (ເຊັ່ນ +66 81 234 5678).',
     waAddPhone: 'ເພີ່ມເບີ', waRemovePhone: 'ລຶບເບີ',
@@ -76,9 +76,18 @@ const forForm = (preferences: NotificationPreferences): NotificationPreferences 
   return { ...preferences, whatsappPhones: phones.length ? phones : [''] };
 };
 
+/** "+85620XXXXXXXX" for a Lao mobile stored with or without the plus or leading 0. */
+const accountWhatsApp = (phone: string) => {
+  const digits = phone.replace(/\D/g, '');
+  if (/^85620\d{8}$/.test(digits)) return `+${digits}`;
+  if (/^020\d{8}$/.test(digits)) return `+856${digits.slice(1)}`;
+  if (/^20\d{8}$/.test(digits)) return `+856${digits}`;
+  return '';
+};
+
 export default function NotificationSettings() {
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { lang } = useLanguage();
   const t = copy[lang === 'lo' ? 'lo' : 'en'];
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -88,6 +97,19 @@ export default function NotificationSettings() {
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
   // True while the WhatsApp choice is only the suggested default (never set up, not touched yet).
   const [whatsappSuggested, setWhatsappSuggested] = useState(false);
+
+  // The suggested start for organizers who never set up WhatsApp: the daily summary (which still
+  // alerts for every paid booking right away), sent to their account phone. Nothing is sent
+  // until they press Save.
+  const accountPhone = user?.phone ? accountWhatsApp(user.phone) : '';
+  const suggested = useCallback(
+    (prefs: NotificationPreferences): NotificationPreferences => ({
+      ...prefs,
+      whatsappMode: 'daily',
+      whatsappPhones: accountPhone ? [accountPhone] : prefs.whatsappPhones,
+    }),
+    [accountPhone],
+  );
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -100,15 +122,15 @@ export default function NotificationSettings() {
     } else {
       const loaded = result.data.preferences;
       // Organizers who never set up WhatsApp alerts start on the recommended choice: daily summary
-      // for standard events, which still alerts right away for every booking. Nothing is sent
-      // until they enter a number and save.
+      // for standard events, which still alerts right away for every booking, sent to their
+      // account phone. Nothing is sent until they press Save.
       const neverSetUp = loaded.whatsappAvailable && (loaded.whatsappMode ?? 'off') === 'off'
         && phonesOf(loaded).length === 0 && !loaded.whatsappOptInAt;
       setWhatsappSuggested(Boolean(neverSetUp));
-      setPreferences(forForm(neverSetUp ? { ...loaded, whatsappMode: 'daily' } : loaded));
+      setPreferences(forForm(neverSetUp ? suggested(loaded) : loaded));
     }
     setLoading(false);
-  }, [token]);
+  }, [token, suggested]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -144,7 +166,7 @@ export default function NotificationSettings() {
       const saved = result.data.preferences;
       const stillSuggested = whatsappSuggested && (saved.whatsappMode ?? 'off') === 'off' && phonesOf(saved).length === 0;
       setWhatsappSuggested(stillSuggested);
-      setPreferences(forForm(stillSuggested ? { ...saved, whatsappMode: 'daily' } : saved));
+      setPreferences(forForm(stillSuggested ? suggested(saved) : saved));
       setFeedback({ message: t.saved, error: false });
     } else {
       setFeedback({ message: result.error || t.saveError, error: true });
