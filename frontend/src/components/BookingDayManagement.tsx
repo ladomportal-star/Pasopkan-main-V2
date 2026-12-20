@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { LaoEvent } from '../data/events';
-import { api } from '../lib/api';
+import { api, type SlotRequest } from '../lib/api';
 import SlotRequestPanel from './SlotRequestPanel';
 
 export interface BookingAttendee {
@@ -290,6 +290,20 @@ export default function BookingDayManagement({
 
   // Modals state
   const [showWalkinModal, setShowWalkinModal] = useState(false);
+  const [showSlotRequest, setShowSlotRequest] = useState(false);
+  // Slots the organizer asked to add; shown on the day's slot card until an admin decides.
+  const [pendingSlots, setPendingSlots] = useState<SlotRequest['slots']>([]);
+  const syncPendingSlots = (request: SlotRequest | null) =>
+    setPendingSlots(request?.status === 'pending' ? request.slots : []);
+  useEffect(() => {
+    let active = true;
+    void api.getSlotRequest(String(event.id)).then((res) => {
+      if (active && res.ok) syncPendingSlots(res.data?.request ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [event.id]);
   const [isSavingWalkin, setIsSavingWalkin] = useState(false);
   const [walkinForm, setWalkinForm] = useState({
     name: '',
@@ -721,6 +735,15 @@ export default function BookingDayManagement({
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSlotRequest(true)}
+              className="px-4 py-2.5 rounded-2xl bg-adv-slate hover:bg-black text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              <Clock className="w-4 h-4" />
+              <span>{lang === 'lo' ? 'ເພີ່ມຮອບເວລາ' : 'Add time slot'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowWalkinModal(true)}
@@ -729,17 +752,10 @@ export default function BookingDayManagement({
               <Plus className="w-4 h-4" />
               <span>{currentLang.addWalkin}</span>
             </button>
+            </div>
           </div>
         </div>
       </div>
-
-      <SlotRequestPanel
-        eventId={String(event.id)}
-        currentSlots={eventSlots}
-        defaultCapacity={Number(event.bookingCapacity) || 10}
-        lang={lang === 'lo' ? 'lo' : 'en'}
-        theme={theme}
-      />
 
       {viewMode === 'daily' ? (
         <>
@@ -1135,6 +1151,37 @@ export default function BookingDayManagement({
                   </div>
                 );
               })}
+              {selectedDate >= todayStr && pendingSlots
+                .filter((p) => !eventSlots.includes(p.time))
+                .map((p) => (
+                  <div
+                    key={`pending-${p.time}`}
+                    className={`rounded-2xl p-4 border border-dashed ${
+                      theme === 'dark' ? 'bg-zinc-950 border-amber-500/40' : 'bg-amber-50/60 border-amber-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                          <Clock className="w-4 h-4" />
+                        </div>
+                        <span className="font-black text-sm sm:text-base">{p.time}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-700 border border-amber-500/30">
+                        {lang === 'lo' ? 'ລໍຖ້າອະນຸມັດ' : 'Waiting approval'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between mb-1.5">
+                      <span className="text-xs text-gray-400 font-semibold">{currentLang.slotCapacity}</span>
+                      <span className="text-xs text-gray-500 font-bold">{p.capacity} spots</span>
+                    </div>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400 font-medium pt-2 border-t border-amber-200/60 dark:border-zinc-850">
+                      {lang === 'lo'
+                        ? 'ຈະເປີດໃຫ້ລູກຄ້າຈອງ ເມື່ອແອັດມິນອະນຸມັດ.'
+                        : 'Opens for booking when an admin approves it.'}
+                    </p>
+                  </div>
+                ))}
             </div>
           </div>
 
@@ -1461,6 +1508,41 @@ export default function BookingDayManagement({
           )}
         </div>
       )}
+
+      {/* Add time slot: organizer request, approved by an admin */}
+      <AnimatePresence>
+        {showSlotRequest && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => setShowSlotRequest(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                aria-label={lang === 'lo' ? 'ປິດ' : 'Close'}
+                onClick={() => setShowSlotRequest(false)}
+                className="absolute top-4 right-4 z-10 p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+              <SlotRequestPanel
+                eventId={String(event.id)}
+                currentSlots={eventSlots}
+                defaultCapacity={Number(event.bookingCapacity) || 10}
+                lang={lang === 'lo' ? 'lo' : 'en'}
+                theme={theme}
+                onChange={syncPendingSlots}
+              />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* 6. Walk-in Modal */}
       <AnimatePresence>

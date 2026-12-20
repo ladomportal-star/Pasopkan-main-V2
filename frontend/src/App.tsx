@@ -4,6 +4,7 @@
  */
 
 import { useEffect, Suspense } from 'react';
+import { useAppUpdate } from './hooks/useAppUpdate';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -137,6 +138,7 @@ function AnimatedRoutes() {
 function SessionContent() {
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
+  useAppUpdate();
   const navigate = useNavigate();
   useEffect(() => {
     // Google returns to the configured site root; finish the saved local return there.
