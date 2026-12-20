@@ -1630,9 +1630,9 @@ export default function EventDetails({
 
                     <div className="flex flex-col items-center gap-1.5 pt-0.5">
                       <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs font-medium text-gray-400">
-                        <div className="flex items-center gap-1 text-gray-500">
-                          <MapPin className="w-3.5 h-3.5 text-adv-orange/70 shrink-0" />
-                          <span className="truncate max-w-[260px]">
+                        <div className="flex items-start gap-1 text-gray-500 max-w-full">
+                          <MapPin className="w-3.5 h-3.5 mt-px text-adv-orange/70 shrink-0" />
+                          <span className="min-w-0 break-words leading-snug">
                             {event.venue || event.location}
                           </span>
                         </div>
@@ -1744,9 +1744,9 @@ export default function EventDetails({
                         {/* Ticket Dashboard style location on line 1, date and time on line 2 */}
                         <div className="flex flex-col items-start gap-2">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-white/85">
-                            <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-md px-3 py-1 rounded-lg border border-white/15">
-                              <MapPin className="w-3.5 h-3.5 text-adv-orange/90 shrink-0" />
-                              <span className="truncate max-w-[280px]">
+                            <div className="flex items-start gap-1.5 bg-black/40 backdrop-blur-md px-3 py-1 rounded-lg border border-white/15 max-w-full">
+                              <MapPin className="w-3.5 h-3.5 mt-px text-adv-orange/90 shrink-0" />
+                              <span className="min-w-0 break-words leading-snug">
                                 {event.venue || event.location}
                               </span>
                             </div>
@@ -1804,9 +1804,9 @@ export default function EventDetails({
                     {/* Ticket Dashboard style location on line 1, date and time on line 2 */}
                     <div className="flex flex-col items-start gap-2">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-medium text-gray-500">
-                        <div className="flex items-center gap-1.5 bg-white px-3 py-1 rounded-lg border border-gray-200 shadow-xs">
-                          <MapPin className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                          <span className="truncate max-w-[280px]">
+                        <div className="flex items-start gap-1.5 bg-white px-3 py-1 rounded-lg border border-gray-200 shadow-xs max-w-full">
+                          <MapPin className="w-3.5 h-3.5 mt-px text-adv-orange shrink-0" />
+                          <span className="min-w-0 break-words leading-snug">
                             {event.venue || event.location}
                           </span>
                         </div>
