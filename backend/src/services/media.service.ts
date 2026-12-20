@@ -63,8 +63,11 @@ export function assertMediaReferences(
   value: unknown,
   uid: string,
   visibility?: "public" | "private",
+  /** References already saved on the record being edited; they may belong to another user. */
+  kept?: ReadonlySet<string>,
 ) {
   if (typeof value === "string") {
+    if (kept?.has(value)) return;
     if (/data:|base64,/i.test(value)) throw new HttpError(400, "Upload images before saving");
     if (value.includes("/storage/v1/object/sign/"))
       throw new HttpError(400, "Store a media reference, not an expiring signed URL");
@@ -77,7 +80,7 @@ export function assertMediaReferences(
       if (visibility && match[1] !== buckets[visibility])
         throw new HttpError(400, "Incorrect media visibility");
     }
-  } else if (Array.isArray(value)) value.forEach((v) => assertMediaReferences(v, uid, visibility));
+  } else if (Array.isArray(value)) value.forEach((v) => assertMediaReferences(v, uid, visibility, kept));
   else if (value && typeof value === "object")
-    Object.values(value).forEach((v) => assertMediaReferences(v, uid, visibility));
+    Object.values(value).forEach((v) => assertMediaReferences(v, uid, visibility, kept));
 }
