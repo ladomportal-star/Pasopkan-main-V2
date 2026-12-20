@@ -30,6 +30,11 @@ const day = (v: unknown): string | undefined => {
   const local = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(value);
   return local ? `${local[3]}-${local[2].padStart(2, "0")}-${local[1].padStart(2, "0")}` : value.slice(0, 10);
 };
+/** A calendar date (YYYY-MM-DD) the API accepts, or undefined. Never sends "Mon" or "". */
+const isoDay = (v: unknown): string | undefined => {
+  const d = day(v);
+  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) ? d : undefined;
+};
 const boundary = (value: unknown, end = false): string | null => {
   if (typeof value === "string" && value.includes("T")) return new Date(value).toISOString();
   const date = day(value);
@@ -77,7 +82,7 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
   const bookingDates = dateType === "booking" ? expandBookingDays(e.bookingAvailableDays ?? []) : [];
   const calendarDates = (dateType === "booking" ? bookingDates :
     dateType === "flexible" ? (e.availableDates ?? []).map((d: FeEvent) => d.date) : [])
-    .map(day).filter(Boolean).sort();
+    .map(isoDay).filter(Boolean).sort();
   const sessions = dateType === "flexible" ? [...(e.availableDates ?? [])]
     .sort((a, b) => String(day(a.date)).localeCompare(String(day(b.date)))) : [];
 
@@ -94,9 +99,9 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
     status: toStatus(e.status),
 
     dateType,
-    startDate: calendarDates[0] ?? day(e.date) ?? day(e.startDate) ?? day(e.bookingStartDate) ?? null,
+    startDate: calendarDates[0] ?? isoDay(e.date) ?? isoDay(e.startDate) ?? isoDay(e.bookingStartDate) ?? null,
     startTime: str(sessions[0]?.startTime) ?? (dateType === "booking" ? str(e.bookingTimeSlots?.[0]) : undefined) ?? str(e.time) ?? str(e.startTime) ?? null,
-    endDate: calendarDates.at(-1) ?? day(e.endDate) ?? day(e.bookingEndDate) ?? null,
+    endDate: calendarDates.at(-1) ?? isoDay(e.endDate) ?? isoDay(e.bookingEndDate) ?? null,
     endTime: str(sessions.at(-1)?.endTime) ?? str(e.endTime) ?? null,
     flexibleDateDesc: dateType === "flexible" ? str(e.flexibleDateDesc) ?? null : null,
 
@@ -161,7 +166,10 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
         name: String(t.name),
         sortOrder: index,
         priceKip: num(t.price),
-        quantityTotal: t.quantity === "unlimited" ? null : t.quantity != null && t.quantity !== ""
+        // An empty quantity box means unlimited (null), never 0.
+        quantityTotal: t.quantity === "unlimited" || (typeof t.quantity === "string" && t.quantity.trim() === "")
+          ? null
+          : t.quantity != null
           ? num(t.quantity)
           : t.available != null && Number.isFinite(Number(t.available))
           ? num(t.available) + num(t.sold)
@@ -171,9 +179,9 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
     dates: (dateType === "booking"
       ? bookingDates.map((date) => ({ date, timeSlots: e.bookingTimeSlots ?? [] }))
       : dateType === "flexible" ? e.availableDates ?? [] : [])
-      .filter((d: FeEvent) => d?.date)
+      .filter((d: FeEvent) => isoDay(d?.date))
       .map((d: FeEvent) => ({
-        date: day(d.date),
+        date: isoDay(d.date),
         startTime: str(d.startTime),
         endTime: str(d.endTime),
         timeSlots: Array.isArray(d.timeSlots) ? d.timeSlots : undefined,
