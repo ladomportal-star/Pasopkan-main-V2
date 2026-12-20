@@ -281,6 +281,7 @@ function InlineCalendar({
   availableDates,
   bookingAvailableDays,
   bookingEndDate,
+  bookingClosedDates,
   lang,
 }: {
   selectedDate: string;
@@ -290,6 +291,7 @@ function InlineCalendar({
   availableDates?: { date: string; startTime?: string; endTime?: string }[];
   bookingAvailableDays?: string[];
   bookingEndDate?: string;
+  bookingClosedDates?: string[];
   lang: "en" | "lo";
 }) {
   const today = new Date();
@@ -455,7 +457,8 @@ function InlineCalendar({
               bookingAvailableDays.length === 0 ||
               bookingAvailableDays.includes(dayShort) ||
               bookingAvailableDays.includes(dayFull);
-            isSelectable = withinRange && matchesDay;
+            isSelectable =
+              withinRange && matchesDay && !bookingClosedDates?.includes(dateStr);
             isSelected = dateStr === selectedDate;
           } else {
             // Event Date
@@ -1031,6 +1034,16 @@ export default function EventDetails({
     }
     return null;
   }, [event, selectedTimeSlot]);
+
+  // A slot the organizer paused for the chosen day cannot stay selected.
+  useEffect(() => {
+    if (
+      event?.dateType === "booking" &&
+      selectedTimeSlot &&
+      event.bookingClosures?.[selectedVisitDate]?.pausedSlots.includes(selectedTimeSlot)
+    )
+      setSelectedTimeSlot("");
+  }, [event, selectedVisitDate, selectedTimeSlot]);
 
   const parsedMaxTickets = event?.maxTickets
     ? parseInt(String(event.maxTickets), 10)
@@ -2136,6 +2149,9 @@ export default function EventDetails({
                     availableDates={event.availableDates}
                     bookingAvailableDays={event.bookingAvailableDays}
                     bookingEndDate={event.endDate}
+                    bookingClosedDates={Object.entries(event.bookingClosures ?? {})
+                      .filter(([, day]) => day.closed)
+                      .map(([date]) => date)}
                     lang={lang}
                   />
                   {event.dateType === "fixed" && event.time && (
@@ -2220,7 +2236,10 @@ export default function EventDetails({
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2">
                           {availableSlots.map((slot) => {
-                            const isSelected = selectedTimeSlot === slot;
+                            const isPaused =
+                              event.dateType === "booking" &&
+                              !!event.bookingClosures?.[selectedVisitDate]?.pausedSlots.includes(slot);
+                            const isSelected = selectedTimeSlot === slot && !isPaused;
                             const slotCap =
                               event.dateType === "booking"
                                 ? event.bookingSlotCapacities?.[slot] !==
@@ -2233,9 +2252,13 @@ export default function EventDetails({
                               <button
                                 key={slot}
                                 type="button"
-                                onClick={() => setSelectedTimeSlot(slot)}
+                                disabled={isPaused}
+                                aria-disabled={isPaused}
+                                onClick={() => !isPaused && setSelectedTimeSlot(slot)}
                                 className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all duration-200 flex flex-col items-center justify-center gap-0.5 relative ${
-                                  isSelected
+                                  isPaused
+                                    ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed line-through"
+                                    : isSelected
                                     ? "border-adv-orange bg-orange-50/90 text-adv-orange ring-2 ring-adv-orange/30 shadow-xs"
                                     : "border-gray-200 bg-white text-adv-slate hover:border-gray-300 hover:bg-gray-50/60"
                                 }`}
@@ -2256,7 +2279,12 @@ export default function EventDetails({
                                         ? "Evening"
                                         : "ຕອນແລງ"}
                                 </span>
-                                {slotCap !== null && (
+                                {isPaused && (
+                                  <span className="text-xs font-extrabold text-gray-500 no-underline">
+                                    {lang === "en" ? "Closed" : "ປິດຮອບນີ້"}
+                                  </span>
+                                )}
+                                {slotCap !== null && !isPaused && (
                                   <span
                                     className={`text-xs font-extrabold px-1.5 py-0.5 rounded-md mt-1 flex items-center gap-1 border ${
                                       isSelected

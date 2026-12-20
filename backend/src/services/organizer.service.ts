@@ -3,6 +3,7 @@ import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { createNotification } from "./notification.service.ts";
 import { alertAdmins, clip } from "./admin-alert.service.ts";
+import { bookingOverridesKey, readBookingOverrides } from "./booking-overrides.service.ts";
 import { computePayout, DEFAULT_PAYOUT_FEE_PERCENT, getPayoutBillUrl } from "./payout.service.ts";
 import type {
   CreateWalkinBody,
@@ -357,10 +358,7 @@ export async function createOrganizerWalkinBooking(
 
 export async function getBookingDayOverrides(eventId: string, uid: string) {
   await assertEventOwnerOrAdmin(eventId, uid);
-  const row = await db.siteSetting.findUnique({
-    where: { id: `booking_overrides:${eventId}` },
-  });
-  return { overrides: (row?.data as Record<string, unknown> | null) ?? {} };
+  return { overrides: await readBookingOverrides(db, eventId) };
 }
 
 export async function saveBookingDayOverrides(
@@ -369,7 +367,7 @@ export async function saveBookingDayOverrides(
   overrides: Record<string, unknown>,
 ) {
   const { actor } = await assertEventOwnerOrAdmin(eventId, uid);
-  const key = `booking_overrides:${eventId}`;
+  const key = bookingOverridesKey(eventId);
   const saved = await db.$transaction(async (tx) => {
     const row = await tx.siteSetting.upsert({
       where: { id: key },

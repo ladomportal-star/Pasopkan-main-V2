@@ -55,6 +55,8 @@ export interface LaoEvent {
   bookingApprovalMode?: 'auto' | 'manual';
   bookingTimeSlots?: string[];
   bookingSlotCapacities?: Record<string, number>;
+  /** Days the organizer closed and slots they paused, from "Manage bookings". */
+  bookingClosures?: Record<string, { closed: boolean; pausedSlots: string[] }>;
   bookingAvailableDays?: string[];
   bookingNotes?: string;
   bookingStartDate?: string;

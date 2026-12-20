@@ -7,6 +7,7 @@ import type { CreateEventBody, UpdateEventBody } from "../validators/event.valid
 import { registrationQuestions } from "./event-registration.ts";
 import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { alertAdmins, clip } from "./admin-alert.service.ts";
+import { publicBookingClosures, readBookingOverrides } from "./booking-overrides.service.ts";
 import { sanitizeRichText } from "../utils/html.ts";
 const publicInclude = {
   tiers: { orderBy: { sortOrder: "asc" } },
@@ -489,7 +490,17 @@ export async function listEvents(query: {
     .map((row) => (query.mine ? row : publicRegistration(row)));
   return { events, nextCursor: rows.length > query.limit ? (events.at(-1)?.id ?? null) : null };
 }
+/** The event for this viewer, with closed booking days and paused slots for booking events. */
 export async function getEvent(ref: string, uid?: string) {
+  const event = await findEventForViewer(ref, uid);
+  if (!event || event.dateType !== "booking") return event;
+  return {
+    ...event,
+    bookingClosures: publicBookingClosures(await readBookingOverrides(db, event.id)),
+  };
+}
+
+async function findEventForViewer(ref: string, uid?: string) {
   const event = await db.event.findFirst({ where: refWhere(ref), include: registrationInclude });
   if (!event) return null;
   const actor = uid ? await db.user.findUnique({ where: { authId: uid } }) : null;
