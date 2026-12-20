@@ -93,7 +93,7 @@ export interface NotificationPreferences {
   eventStatusEnabled: boolean;
   refundsEnabled: boolean;
   payoutsEnabled: boolean;
-  /** Organizer WhatsApp sales alerts: off, every paid order, or a morning summary. */
+  /** Organizer WhatsApp sales alerts: off, every paid order, or a daily summary at 16:00 (Laos time). */
   whatsappMode?: 'off' | 'instant' | 'daily';
   whatsappPhone?: string | null;
   whatsappLanguage?: 'lo' | 'en';

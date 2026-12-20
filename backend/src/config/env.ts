@@ -66,7 +66,7 @@ const schema = z.object({
   WHATSAPP_DAILY_TEMPLATE: z.string().trim().default("pasopkan_daily_sales"),
   WHATSAPP_BOOKING_TEMPLATE: z.string().trim().default("pasopkan_new_booking"),
   // Hour (Laos time, 0-23) when the daily summary of the previous day is sent.
-  WHATSAPP_DAILY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+  WHATSAPP_DAILY_HOUR: z.coerce.number().int().min(0).max(23).default(16),
   // Delivery receipts: Meta calls /api/webhooks/whatsapp. The verify token is any secret text
   // also entered in the Meta app's WhatsApp webhook settings; the app secret signs each call.
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().trim().optional().default(""),
