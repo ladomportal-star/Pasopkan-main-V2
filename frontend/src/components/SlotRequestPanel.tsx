@@ -46,15 +46,22 @@ export default function SlotRequestPanel({
   defaultCapacity,
   lang,
   theme,
+  onChange,
 }: {
   eventId: string;
   currentSlots: string[];
   defaultCapacity: number;
   lang: 'en' | 'lo';
   theme: 'dark' | 'light';
+  /** Called whenever the saved request changes, so other cards can show it. */
+  onChange?: (request: SlotRequest | null) => void;
 }) {
   const t = text[lang];
-  const [request, setRequest] = useState<SlotRequest | null>(null);
+  const [request, setRequestState] = useState<SlotRequest | null>(null);
+  const setRequest = (next: SlotRequest | null) => {
+    setRequestState(next);
+    onChange?.(next);
+  };
   const [draft, setDraft] = useState<Array<{ time: string; capacity: number }>>([]);
   const [time, setTime] = useState('');
   const [capacity, setCapacity] = useState(String(defaultCapacity || 10));

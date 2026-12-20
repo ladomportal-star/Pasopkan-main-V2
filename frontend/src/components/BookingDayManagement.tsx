@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { LaoEvent } from '../data/events';
-import { api } from '../lib/api';
+import { api, type SlotRequest } from '../lib/api';
 import SlotRequestPanel from './SlotRequestPanel';
 
 export interface BookingAttendee {
@@ -291,6 +291,19 @@ export default function BookingDayManagement({
   // Modals state
   const [showWalkinModal, setShowWalkinModal] = useState(false);
   const [showSlotRequest, setShowSlotRequest] = useState(false);
+  // Slots the organizer asked to add; shown on the day's slot card until an admin decides.
+  const [pendingSlots, setPendingSlots] = useState<SlotRequest['slots']>([]);
+  const syncPendingSlots = (request: SlotRequest | null) =>
+    setPendingSlots(request?.status === 'pending' ? request.slots : []);
+  useEffect(() => {
+    let active = true;
+    void api.getSlotRequest(String(event.id)).then((res) => {
+      if (active && res.ok) syncPendingSlots(res.data?.request ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [event.id]);
   const [isSavingWalkin, setIsSavingWalkin] = useState(false);
   const [walkinForm, setWalkinForm] = useState({
     name: '',
@@ -1138,6 +1151,37 @@ export default function BookingDayManagement({
                   </div>
                 );
               })}
+              {selectedDate >= todayStr && pendingSlots
+                .filter((p) => !eventSlots.includes(p.time))
+                .map((p) => (
+                  <div
+                    key={`pending-${p.time}`}
+                    className={`rounded-2xl p-4 border border-dashed ${
+                      theme === 'dark' ? 'bg-zinc-950 border-amber-500/40' : 'bg-amber-50/60 border-amber-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                          <Clock className="w-4 h-4" />
+                        </div>
+                        <span className="font-black text-sm sm:text-base">{p.time}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-700 border border-amber-500/30">
+                        {lang === 'lo' ? 'ລໍຖ້າອະນຸມັດ' : 'Waiting approval'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between mb-1.5">
+                      <span className="text-xs text-gray-400 font-semibold">{currentLang.slotCapacity}</span>
+                      <span className="text-xs text-gray-500 font-bold">{p.capacity} spots</span>
+                    </div>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400 font-medium pt-2 border-t border-amber-200/60 dark:border-zinc-850">
+                      {lang === 'lo'
+                        ? 'ຈະເປີດໃຫ້ລູກຄ້າຈອງ ເມື່ອແອັດມິນອະນຸມັດ.'
+                        : 'Opens for booking when an admin approves it.'}
+                    </p>
+                  </div>
+                ))}
             </div>
           </div>
 
@@ -1493,6 +1537,7 @@ export default function BookingDayManagement({
                 defaultCapacity={Number(event.bookingCapacity) || 10}
                 lang={lang === 'lo' ? 'lo' : 'en'}
                 theme={theme}
+                onChange={syncPendingSlots}
               />
             </motion.div>
           </div>
