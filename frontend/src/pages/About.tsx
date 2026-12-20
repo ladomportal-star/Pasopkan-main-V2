@@ -17,6 +17,7 @@ const translations = {
     ctaExplore: 'Explore events',
     ctaCreate: 'Create an event',
     madeIn: 'Made in Laos, for Laos',
+    heroImageAlt: 'Hot air balloon over the mountains of Vang Vieng, Laos',
 
     missionTitle: 'Why we built Pasopkan',
     missionText: 'Too many good events in Laos are still sold through chat messages, bank transfer slips and paper lists at the door. We want buying a ticket to take a minute, and hosting an event to feel professional, whether it is a small class or a big festival.',
@@ -67,6 +68,7 @@ const translations = {
     ctaExplore: 'ຄົ້ນຫາກິດຈະກຳ',
     ctaCreate: 'ສ້າງກິດຈະກຳ',
     madeIn: 'ສ້າງໃນລາວ ເພື່ອຄົນລາວ',
+    heroImageAlt: 'ບານລົມລອຍຢູ່ເໜືອພູຜາ ວັງວຽງ, ລາວ',
 
     missionTitle: 'ເປັນຫຍັງພວກເຮົາສ້າງ Pasopkan',
     missionText: 'ກິດຈະກຳດີໆຫຼາຍງານໃນລາວ ຍັງຂາຍປີ້ຜ່ານແຊັດ, ສະລິບໂອນເງິນ ແລະ ລາຍຊື່ໃສ່ເຈ້ຍຢູ່ໜ້າປະຕູ. ພວກເຮົາຢາກໃຫ້ການຊື້ປີ້ໃຊ້ເວລາພຽງໜຶ່ງນາທີ ແລະ ການຈັດງານເປັນມືອາຊີບ ບໍ່ວ່າຈະເປັນຫ້ອງຮຽນນ້ອຍໆ ຫຼື ເທດສະການໃຫຍ່.',
@@ -186,8 +188,8 @@ export default function About() {
             >
               <div className="aspect-[4/3] overflow-hidden rounded-[2rem] border border-gray-100 bg-white p-2 shadow-xl">
                 <img
-                  src="https://images.unsplash.com/photo-1540575467063-178a50c2df87?q=80&w=1200&auto=format&fit=crop"
-                  alt=""
+                  src="https://images.unsplash.com/photo-1540611025311-01df3cef54b5?q=80&w=1200&auto=format&fit=crop"
+                  alt={t.heroImageAlt}
                   referrerPolicy="no-referrer"
                   className="h-full w-full rounded-[1.5rem] object-cover"
                 />
