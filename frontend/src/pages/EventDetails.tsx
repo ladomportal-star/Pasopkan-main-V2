@@ -280,6 +280,7 @@ function InlineCalendar({
   eventDate,
   availableDates,
   bookingAvailableDays,
+  bookingEndDate,
   lang,
 }: {
   selectedDate: string;
@@ -288,6 +289,7 @@ function InlineCalendar({
   eventDate?: string;
   availableDates?: { date: string; startTime?: string; endTime?: string }[];
   bookingAvailableDays?: string[];
+  bookingEndDate?: string;
   lang: "en" | "lo";
 }) {
   const today = new Date();
@@ -446,7 +448,8 @@ function InlineCalendar({
           let isToday = dateStr === todayDateStr;
 
           if (dateType === "booking") {
-            const withinRange = dateStr >= todayDateStr;
+            const withinRange =
+              dateStr >= todayDateStr && (!bookingEndDate || dateStr <= bookingEndDate);
             const matchesDay =
               !bookingAvailableDays ||
               bookingAvailableDays.length === 0 ||
@@ -2132,6 +2135,7 @@ export default function EventDetails({
                     eventDate={event.date}
                     availableDates={event.availableDates}
                     bookingAvailableDays={event.bookingAvailableDays}
+                    bookingEndDate={event.endDate}
                     lang={lang}
                   />
                   {event.dateType === "fixed" && event.time && (
