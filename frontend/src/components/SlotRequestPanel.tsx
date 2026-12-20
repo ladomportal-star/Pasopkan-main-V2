@@ -1,45 +1,48 @@
 import { useEffect, useState } from 'react';
-import { Clock, Plus, Send, Trash2, X } from 'lucide-react';
+import { Clock, Send, Trash2 } from 'lucide-react';
 import { api, type SlotRequest } from '../lib/api';
 
 const text = {
   en: {
-    title: 'Add new time slots',
-    desc: 'Your event stays on sale with its current slots. New slots open for booking after an admin approves them.',
+    title: 'Add a time slot',
+    desc: 'Your event stays on sale with its current slots. A new slot opens for booking after an admin approves it.',
     time: 'Time',
     capacity: 'Places',
-    add: 'Add',
-    send: 'Send for approval',
+    send: 'Add time slot',
     sending: 'Sending...',
-    pending: 'Waiting for admin approval',
+    waiting: 'Waiting for admin approval',
     approved: 'Approved and open for booking',
     rejected: 'Not approved',
     reason: 'Reason',
-    withdraw: 'Withdraw request',
-    exists: 'This slot already exists',
-    sent: 'Sent. An admin will review your new slots.',
+    remove: 'Remove',
+    exists: 'This time slot already exists',
+    pickTime: 'Choose a time',
     failed: 'Could not send the request',
   },
   lo: {
-    title: 'ເພີ່ມຮອບເວລາໃໝ່',
+    title: 'ເພີ່ມຮອບເວລາ',
     desc: 'ກິດຈະກຳຍັງເປີດຂາຍຕາມຮອບເດີມ. ຮອບໃໝ່ຈະເປີດໃຫ້ຈອງ ຫຼັງຈາກແອັດມິນອະນຸມັດ.',
     time: 'ເວລາ',
     capacity: 'ຈຳນວນບ່ອນ',
-    add: 'ເພີ່ມ',
-    send: 'ສົ່ງໃຫ້ແອັດມິນອະນຸມັດ',
+    send: 'ເພີ່ມຮອບເວລາ',
     sending: 'ກຳລັງສົ່ງ...',
-    pending: 'ລໍຖ້າແອັດມິນອະນຸມັດ',
+    waiting: 'ລໍຖ້າແອັດມິນອະນຸມັດ',
     approved: 'ອະນຸມັດແລ້ວ ເປີດໃຫ້ຈອງແລ້ວ',
     rejected: 'ບໍ່ຜ່ານການອະນຸມັດ',
     reason: 'ເຫດຜົນ',
-    withdraw: 'ຖອນຄຳຂໍ',
+    remove: 'ລຶບ',
     exists: 'ມີຮອບເວລານີ້ແລ້ວ',
-    sent: 'ສົ່ງແລ້ວ. ແອັດມິນຈະກວດຮອບເວລາໃໝ່ຂອງທ່ານ.',
+    pickTime: 'ກະລຸນາເລືອກເວລາ',
     failed: 'ສົ່ງຄຳຂໍບໍ່ສຳເລັດ',
   },
 };
 
-/** Organizer asks to add time slots to a live booking event; an admin approves them. */
+type Slot = { time: string; capacity: number };
+
+/**
+ * Organizer adds a time slot to a live booking event in one step: it is sent for admin approval
+ * straight away. Slots already waiting stay in the same request.
+ */
 export default function SlotRequestPanel({
   eventId,
   currentSlots,
@@ -47,6 +50,7 @@ export default function SlotRequestPanel({
   lang,
   theme,
   onChange,
+  onSent,
 }: {
   eventId: string;
   currentSlots: string[];
@@ -55,6 +59,8 @@ export default function SlotRequestPanel({
   theme: 'dark' | 'light';
   /** Called whenever the saved request changes, so other cards can show it. */
   onChange?: (request: SlotRequest | null) => void;
+  /** Called after a slot was sent, e.g. to close the popup. */
+  onSent?: () => void;
 }) {
   const t = text[lang];
   const [request, setRequestState] = useState<SlotRequest | null>(null);
@@ -62,11 +68,10 @@ export default function SlotRequestPanel({
     setRequestState(next);
     onChange?.(next);
   };
-  const [draft, setDraft] = useState<Array<{ time: string; capacity: number }>>([]);
   const [time, setTime] = useState('');
   const [capacity, setCapacity] = useState(String(defaultCapacity || 10));
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -76,56 +81,49 @@ export default function SlotRequestPanel({
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
-  const addDraft = () => {
-    if (!time) return;
-    if (currentSlots.includes(time) || draft.some((slot) => slot.time === time)) {
-      setMessage({ text: t.exists, error: true });
-      return;
-    }
-    setMessage(null);
-    const places = Math.max(1, Number(capacity) || 1);
-    setDraft((prev) => [...prev, { time, capacity: places }].sort((a, b) => a.time.localeCompare(b.time)));
-    setTime('');
-  };
+  const waiting: Slot[] = request?.status === 'pending' ? request.slots : [];
 
-  const send = async () => {
-    if (!draft.length || busy) return;
+  const save = async (slots: Slot[]) => {
     setBusy(true);
-    const res = await api.requestNewSlots(eventId, draft);
-    if (res.ok && res.data?.request) {
-      setRequest(res.data.request);
-      setDraft([]);
-      setMessage({ text: t.sent, error: false });
-    } else {
-      setMessage({ text: res.error || t.failed, error: true });
-    }
+    setError(null);
+    const res = slots.length
+      ? await api.requestNewSlots(eventId, slots)
+      : await api.cancelSlotRequest(eventId);
     setBusy(false);
+    if (!res.ok) {
+      setError(res.error || t.failed);
+      return false;
+    }
+    setRequest(slots.length ? (res.data as { request: SlotRequest }).request : null);
+    return true;
   };
 
-  const withdraw = async () => {
+  const add = async () => {
     if (busy) return;
-    setBusy(true);
-    const res = await api.cancelSlotRequest(eventId);
-    if (res.ok) setRequest(null);
-    setBusy(false);
+    if (!time) return setError(t.pickTime);
+    if (currentSlots.includes(time) || waiting.some((slot) => slot.time === time)) return setError(t.exists);
+    const places = Math.max(1, Number(capacity) || 1);
+    if (await save([...waiting, { time, capacity: places }])) {
+      setTime('');
+      onSent?.();
+    }
+  };
+
+  const remove = (slotTime: string) => {
+    if (!busy) void save(waiting.filter((slot) => slot.time !== slotTime));
   };
 
   const dark = theme === 'dark';
   const box = dark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-gray-100 text-adv-slate';
   const input = dark ? 'bg-zinc-950 border-zinc-700 text-white' : 'bg-gray-50 border-gray-200 text-adv-slate';
-  const statusTone =
-    request?.status === 'approved'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-      : request?.status === 'rejected'
-        ? 'bg-red-50 text-red-700 border-red-200'
-        : 'bg-amber-50 text-amber-800 border-amber-200';
 
   return (
     <div className={`rounded-3xl p-5 sm:p-6 shadow-sm border ${box}`}>
-      <div className="flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-adv-red/10 text-adv-red flex items-center justify-center shrink-0">
+      <div className="flex items-start gap-3 pr-8">
+        <div className="w-9 h-9 rounded-xl bg-orange-500/10 text-adv-orange flex items-center justify-center shrink-0">
           <Clock className="w-4 h-4" />
         </div>
         <div className="min-w-0">
@@ -134,99 +132,79 @@ export default function SlotRequestPanel({
         </div>
       </div>
 
-      {request && (
-        <div className={`mt-4 rounded-2xl border p-3 text-xs ${statusTone}`}>
-          <p className="font-black">
-            {request.status === 'approved' ? t.approved : request.status === 'rejected' ? t.rejected : t.pending}
-          </p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <label className="flex flex-col gap-1 text-[11px] font-bold">
+          {t.time}
+          <input
+            type="time"
+            value={time}
+            onChange={(e) => {
+              setTime(e.target.value);
+              setError(null);
+            }}
+            className={`h-11 rounded-xl border px-3 text-sm font-mono ${input}`}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-[11px] font-bold">
+          {t.capacity}
+          <input
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={capacity}
+            onChange={(e) => setCapacity(e.target.value)}
+            className={`h-11 rounded-xl border px-3 text-sm ${input}`}
+          />
+        </label>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => void add()}
+        disabled={busy}
+        className="mt-3 w-full h-11 rounded-xl bg-adv-orange hover:bg-orange-600 text-white text-sm font-black inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+      >
+        <Send className="w-4 h-4" /> {busy ? t.sending : t.send}
+      </button>
+
+      {error && <p className="mt-2 text-xs font-bold text-red-600">{error}</p>}
+
+      {waiting.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          <p className="font-black mb-2">{t.waiting}</p>
+          <div className="flex flex-wrap gap-2">
+            {waiting.map((slot) => (
+              <span
+                key={slot.time}
+                className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-bold"
+              >
+                <span className="font-mono">{slot.time}</span>
+                <span className="opacity-60">({slot.capacity})</span>
+                <button type="button" aria-label={t.remove} disabled={busy} onClick={() => remove(slot.time)}>
+                  <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {request && request.status !== 'pending' && (
+        <div
+          className={`mt-4 rounded-2xl border p-3 text-xs ${
+            request.status === 'approved'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-red-50 text-red-700 border-red-200'
+          }`}
+        >
+          <p className="font-black">{request.status === 'approved' ? t.approved : t.rejected}</p>
           <p className="mt-1 font-mono font-bold">
             {request.slots.map((slot) => `${slot.time} (${slot.capacity})`).join(' · ')}
           </p>
           {request.status === 'rejected' && request.rejectionReason && (
             <p className="mt-1">{t.reason}: {request.rejectionReason}</p>
           )}
-          {request.status === 'pending' && (
-            <button
-              type="button"
-              onClick={() => void withdraw()}
-              disabled={busy}
-              className="mt-2 inline-flex items-center gap-1 font-bold underline disabled:opacity-50"
-            >
-              <X className="w-3.5 h-3.5" /> {t.withdraw}
-            </button>
-          )}
         </div>
-      )}
-
-      {request?.status !== 'pending' && (
-        <>
-          <div className="mt-4 flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-[11px] font-bold">
-              {t.time}
-              <input
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className={`h-10 rounded-xl border px-3 text-sm font-mono ${input}`}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] font-bold">
-              {t.capacity}
-              <input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={capacity}
-                onChange={(e) => setCapacity(e.target.value)}
-                className={`h-10 w-24 rounded-xl border px-3 text-sm ${input}`}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={addDraft}
-              disabled={!time}
-              className="h-10 px-4 rounded-xl bg-adv-slate text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-40"
-            >
-              <Plus className="w-3.5 h-3.5" /> {t.add}
-            </button>
-          </div>
-
-          {draft.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {draft.map((slot) => (
-                <span
-                  key={slot.time}
-                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${input}`}
-                >
-                  <span className="font-mono">{slot.time}</span>
-                  <span className="opacity-60">({slot.capacity})</span>
-                  <button
-                    type="button"
-                    aria-label="Remove"
-                    onClick={() => setDraft((prev) => prev.filter((item) => item.time !== slot.time))}
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void send()}
-            disabled={!draft.length || busy}
-            className="mt-4 h-10 px-5 rounded-xl bg-adv-red text-white text-xs font-black inline-flex items-center gap-2 disabled:opacity-40"
-          >
-            <Send className="w-3.5 h-3.5" /> {busy ? t.sending : t.send}
-          </button>
-        </>
-      )}
-
-      {message && (
-        <p className={`mt-3 text-xs font-bold ${message.error ? 'text-red-600' : 'text-emerald-600'}`}>
-          {message.text}
-        </p>
       )}
     </div>
   );
