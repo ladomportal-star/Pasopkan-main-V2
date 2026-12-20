@@ -403,10 +403,12 @@ model NotificationPreference {
   eventStatusEnabled Boolean @default(true)
   refundsEnabled Boolean @default(true)
   payoutsEnabled Boolean @default(true)
-  /// WhatsApp alerts for organizers: "off", "instant" (every paid order) or "daily" (morning summary).
+  /// WhatsApp alerts for organizers: "off", "instant" (every paid order) or "daily" (16:00 summary).
   whatsappMode String @default("off")
   /// E.164 number, e.g. +8562055501234. Only set by the user, with consent (whatsappOptInAt).
   whatsappPhone String?
+  /// Up to 4 more E.164 numbers that get the same alerts (5 numbers in all, whatsappPhone first).
+  whatsappExtraPhones String[] @default([])
   /// Template language: "lo" or "en".
   whatsappLanguage String @default("lo")
   whatsappOptInAt DateTime? @db.Timestamptz(3)

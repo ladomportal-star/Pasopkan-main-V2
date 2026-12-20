@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, Check, CircleX, Layers3, LoaderCircle,
-  Bell, MessageCircle, Save, Settings, ShieldCheck, SlidersHorizontal, Wallet,
+  Bell, MessageCircle, Plus, Save, Settings, ShieldCheck, SlidersHorizontal, Wallet, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -33,8 +33,9 @@ const copy = {
     waInstant: 'Every paid order', waInstantDesc: 'Standard events: one message for each order, right after payment.',
     waDaily: 'Daily summary', waDailyDesc: 'Standard events: one message every day at 16:00 with the orders, tickets and total of the last 24 hours. Nothing on days without sales.',
     waBooking: 'Booking events always alert you right away, with the booked date and time, so you can prepare.',
-    waPhone: 'WhatsApp number', waPhoneHint: 'Lao mobile (020 5555 1234) or international with + (e.g. +66 81 234 5678).',
-    waLanguage: 'Message language', waConsent: 'By turning this on, you agree to receive these WhatsApp messages from Pasopkan. You can turn them off here at any time.',
+    waPhone: 'WhatsApp numbers', waPhoneHint: 'Up to 5 numbers, e.g. you and your team. Lao mobile (020 5555 1234) or international with + (e.g. +66 81 234 5678).',
+    waAddPhone: 'Add number', waRemovePhone: 'Remove number',
+    waLanguage: 'Message language', waConsent: 'By turning this on, you agree to receive these WhatsApp messages from Pasopkan, and you confirm that everyone whose number you add agrees too. Each number gets its own messages. You can turn them off or remove a number here at any time.',
     waPhoneRequired: 'Enter your WhatsApp number to turn on alerts.',
     waRecommended: 'Recommended',
   },
@@ -55,11 +56,24 @@ const copy = {
     waInstant: 'ທຸກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ', waInstantDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມຕໍ່ໜຶ່ງຄຳສັ່ງຊື້ ທັນທີຫຼັງຊຳລະເງິນ.',
     waDaily: 'ສະຫຼຸບປະຈຳວັນ', waDailyDesc: 'ກິດຈະກຳທົ່ວໄປ: ໜຶ່ງຂໍ້ຄວາມທຸກມື້ ເວລາ 16:00 ສະຫຼຸບຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ຍອດລວມຂອງ 24 ຊົ່ວໂມງທີ່ຜ່ານມາ. ບໍ່ສົ່ງໃນມື້ທີ່ບໍ່ມີຍອດຂາຍ.',
     waBooking: 'ກິດຈະກຳແບບຈອງ ຈະແຈ້ງເຕືອນທັນທີທຸກຄັ້ງທີ່ມີຜູ້ຈອງ ພ້ອມວັນ ແລະ ເວລາທີ່ຈອງ ເພື່ອໃຫ້ທ່ານກຽມພ້ອມ.',
-    waPhone: 'ເບີ WhatsApp', waPhoneHint: 'ເບີມືຖືລາວ (020 5555 1234) ຫຼື ເບີຕ່າງປະເທດທີ່ມີ + (ເຊັ່ນ +66 81 234 5678).',
-    waLanguage: 'ພາສາຂອງຂໍ້ຄວາມ', waConsent: 'ເມື່ອເປີດໃຊ້ ທ່ານຍິນຍອມຮັບຂໍ້ຄວາມ WhatsApp ເຫຼົ່ານີ້ຈາກ Pasopkan. ທ່ານສາມາດປິດໄດ້ທຸກເວລາຢູ່ໜ້ານີ້.',
+    waPhone: 'ເບີ WhatsApp', waPhoneHint: 'ໄດ້ສູງສຸດ 5 ເບີ ເຊັ່ນ ເບີຂອງທ່ານ ແລະ ທີມງານ. ເບີມືຖືລາວ (020 5555 1234) ຫຼື ເບີຕ່າງປະເທດທີ່ມີ + (ເຊັ່ນ +66 81 234 5678).',
+    waAddPhone: 'ເພີ່ມເບີ', waRemovePhone: 'ລຶບເບີ',
+    waLanguage: 'ພາສາຂອງຂໍ້ຄວາມ', waConsent: 'ເມື່ອເປີດໃຊ້ ທ່ານຍິນຍອມຮັບຂໍ້ຄວາມ WhatsApp ເຫຼົ່ານີ້ຈາກ Pasopkan ແລະ ຢືນຢັນວ່າເຈົ້າຂອງທຸກເບີທີ່ທ່ານເພີ່ມກໍ່ຍິນຍອມເຊັ່ນກັນ. ແຕ່ລະເບີຈະໄດ້ຮັບຂໍ້ຄວາມແຍກກັນ. ທ່ານສາມາດປິດ ຫຼື ລຶບເບີໄດ້ທຸກເວລາຢູ່ໜ້ານີ້.',
     waPhoneRequired: 'ກະລຸນາໃສ່ເບີ WhatsApp ເພື່ອເປີດການແຈ້ງເຕືອນ.',
     waRecommended: 'ແນະນຳ',
   },
+};
+
+const MAX_WHATSAPP_PHONES = 5;
+
+/** The numbers to show, main number first; older servers only send whatsappPhone. */
+const phonesOf = (preferences: NotificationPreferences) =>
+  preferences.whatsappPhones ?? (preferences.whatsappPhone ? [preferences.whatsappPhone] : []);
+
+/** Server data plus a phone list the form can edit (always at least one, possibly blank, row). */
+const forForm = (preferences: NotificationPreferences): NotificationPreferences => {
+  const phones = phonesOf(preferences);
+  return { ...preferences, whatsappPhones: phones.length ? phones : [''] };
 };
 
 export default function NotificationSettings() {
@@ -89,9 +103,9 @@ export default function NotificationSettings() {
       // for standard events, which still alerts right away for every booking. Nothing is sent
       // until they enter a number and save.
       const neverSetUp = loaded.whatsappAvailable && (loaded.whatsappMode ?? 'off') === 'off'
-        && !loaded.whatsappPhone && !loaded.whatsappOptInAt;
+        && phonesOf(loaded).length === 0 && !loaded.whatsappOptInAt;
       setWhatsappSuggested(Boolean(neverSetUp));
-      setPreferences(neverSetUp ? { ...loaded, whatsappMode: 'daily' } : loaded);
+      setPreferences(forForm(neverSetUp ? { ...loaded, whatsappMode: 'daily' } : loaded));
     }
     setLoading(false);
   }, [token]);
@@ -112,24 +126,25 @@ export default function NotificationSettings() {
     setFeedback(null);
     const values = Object.fromEntries(preferenceKeys.map((key) => [key, preferences[key]])) as unknown as NotificationPreferences;
     if (preferences.whatsappAvailable) {
-      const phone = preferences.whatsappPhone?.trim() || null;
+      const phones = (preferences.whatsappPhones ?? []).map((phone) => phone.trim()).filter(Boolean);
       // An untouched suggestion with no number simply stays off, so saving other settings works.
-      const mode = whatsappSuggested && !phone ? 'off' : preferences.whatsappMode ?? 'off';
-      if (mode !== 'off' && !phone) {
+      const mode = whatsappSuggested && phones.length === 0 ? 'off' : preferences.whatsappMode ?? 'off';
+      if (mode !== 'off' && phones.length === 0) {
         setFeedback({ message: t.waPhoneRequired, error: true });
         setSaving(false);
         return;
       }
       values.whatsappMode = mode;
-      values.whatsappPhone = phone;
+      values.whatsappPhones = phones;
+      values.whatsappPhone = phones[0] ?? null;
       values.whatsappLanguage = preferences.whatsappLanguage ?? 'lo';
     }
     const result = await api.saveNotificationPreferences(values, { token });
     if (result.ok && result.data?.preferences) {
       const saved = result.data.preferences;
-      const stillSuggested = whatsappSuggested && (saved.whatsappMode ?? 'off') === 'off' && !saved.whatsappPhone;
+      const stillSuggested = whatsappSuggested && (saved.whatsappMode ?? 'off') === 'off' && phonesOf(saved).length === 0;
       setWhatsappSuggested(stillSuggested);
-      setPreferences(stillSuggested ? { ...saved, whatsappMode: 'daily' } : saved);
+      setPreferences(forForm(stillSuggested ? { ...saved, whatsappMode: 'daily' } : saved));
       setFeedback({ message: t.saved, error: false });
     } else {
       setFeedback({ message: result.error || t.saveError, error: true });
@@ -143,6 +158,8 @@ export default function NotificationSettings() {
     { value: 'off', title: t.waOff, description: t.waOffDesc, recommended: false },
   ] as const;
   const whatsappMode = preferences?.whatsappMode ?? 'off';
+  const formPhones = preferences?.whatsappPhones?.length ? preferences.whatsappPhones : [''];
+  const setPhones = (phones: string[]) => setWhatsApp({ whatsappPhones: phones.length ? phones : [''] });
   const setWhatsApp = (patch: Partial<NotificationPreferences>) => {
     if (patch.whatsappMode) setWhatsappSuggested(false);
     setPreferences((current) => current ? { ...current, ...patch } : current);
@@ -259,19 +276,46 @@ export default function NotificationSettings() {
                 )}
                 {whatsappMode !== 'off' && (
                   <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
-                    <label className="block">
+                    <div>
                       <span className="text-[11px] font-bold text-slate-700">{t.waPhone}</span>
-                      <input
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel"
-                        value={preferences.whatsappPhone ?? ''}
-                        onChange={(event) => setWhatsApp({ whatsappPhone: event.target.value })}
-                        placeholder="020 5555 1234"
-                        className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#ff5a00] focus:ring-2 focus:ring-orange-100"
-                      />
+                      <div className="mt-1 space-y-2">
+                        {formPhones.map((phone, index) => (
+                          <div key={index} className="flex items-center gap-2">
+                            <input
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete={index === 0 ? 'tel' : 'off'}
+                              aria-label={`${t.waPhone} ${index + 1}`}
+                              value={phone}
+                              onChange={(event) => setPhones(formPhones.map((value, i) => (i === index ? event.target.value : value)))}
+                              placeholder="020 5555 1234"
+                              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#ff5a00] focus:ring-2 focus:ring-orange-100"
+                            />
+                            {formPhones.length > 1 && (
+                              <button
+                                type="button"
+                                aria-label={`${t.waRemovePhone} ${index + 1}`}
+                                title={t.waRemovePhone}
+                                onClick={() => setPhones(formPhones.filter((_, i) => i !== index))}
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      {formPhones.length < MAX_WHATSAPP_PHONES && (
+                        <button
+                          type="button"
+                          onClick={() => setPhones([...formPhones, ''])}
+                          className="mt-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[#ff5a00] hover:bg-orange-50"
+                        >
+                          <Plus className="h-3.5 w-3.5" />{t.waAddPhone}
+                        </button>
+                      )}
                       <span className="mt-1 block text-[10px] leading-relaxed text-slate-500">{t.waPhoneHint}</span>
-                    </label>
+                    </div>
                     <div>
                       <span className="text-[11px] font-bold text-slate-700">{t.waLanguage}</span>
                       <div className="mt-1 flex rounded-xl border border-gray-200 p-0.5">

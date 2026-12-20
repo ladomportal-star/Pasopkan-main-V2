@@ -52,6 +52,26 @@ export function normalizeWhatsAppPhone(input: string): string | null {
   return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
 }
 
+/** Most numbers one organizer can send alerts to: the main number plus 4 more. */
+export const MAX_WHATSAPP_PHONES = 5;
+
+/** Every number an organizer's alerts go to, main number first, without repeats. */
+export function whatsappRecipients(pref: {
+  whatsappPhone: string | null;
+  whatsappExtraPhones?: string[] | null;
+}): string[] {
+  if (!pref.whatsappPhone) return [];
+  const all = [pref.whatsappPhone, ...(pref.whatsappExtraPhones ?? [])];
+  return [...new Set(all)].slice(0, MAX_WHATSAPP_PHONES);
+}
+
+/**
+ * The main number keeps the plain key (one alert per order or day, as before); each extra number
+ * gets its own key so it is sent once too.
+ */
+const recipientKey = (base: string, phone: string, index: number) =>
+  index === 0 ? base : `${base}:${phone}`;
+
 /** Meta rejects template parameters with line breaks, tabs or long runs of spaces. */
 const cleanParam = (value: string) => value.replace(/\s+/g, " ").trim().slice(0, 200) || "-";
 
@@ -133,7 +153,7 @@ export function formatBookingWhen(date?: string | null, time?: string | null) {
  *  - Booking events: alert at once whenever WhatsApp alerts are on, because the organizer has
  *    a booked slot to prepare for.
  *  - Standard events: alert at once only for "every paid order"; "daily summary" waits for the
- *    morning summary instead.
+ *    16:00 daily summary instead.
  */
 export async function queueOrderWhatsApp(
   tx: Prisma.TransactionClient,
@@ -155,6 +175,7 @@ export async function queueOrderWhatsApp(
     select: {
       whatsappMode: true,
       whatsappPhone: true,
+      whatsappExtraPhones: true,
       whatsappLanguage: true,
       whatsappOptInAt: true,
     },
@@ -175,17 +196,15 @@ export async function queueOrderWhatsApp(
       ]
     : [String(input.tickets), input.eventTitle, input.orderNumber, total];
   await tx.whatsAppMessage.createMany({
-    data: [
-      {
-        userId: input.organizerUserId,
-        kind: input.isBooking ? "booking" : "order",
-        dedupeKey: `order:${input.orderId}`,
-        toPhone: pref.whatsappPhone,
-        template: input.isBooking ? env.whatsapp.bookingTemplate : env.whatsapp.orderTemplate,
-        language,
-        params: params.map(cleanParam),
-      },
-    ],
+    data: whatsappRecipients(pref).map((phone, index) => ({
+      userId: input.organizerUserId,
+      kind: input.isBooking ? "booking" : "order",
+      dedupeKey: recipientKey(`order:${input.orderId}`, phone, index),
+      toPhone: phone,
+      template: input.isBooking ? env.whatsapp.bookingTemplate : env.whatsapp.orderTemplate,
+      language,
+      params: params.map(cleanParam),
+    })),
     skipDuplicates: true,
   });
 }
@@ -226,7 +245,12 @@ export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<num
       whatsappOptInAt: { not: null },
       ...notYetToday,
     },
-    select: { userId: true, whatsappPhone: true, whatsappLanguage: true },
+    select: {
+      userId: true,
+      whatsappPhone: true,
+      whatsappExtraPhones: true,
+      whatsappLanguage: true,
+    },
   });
 
   let queued = 0;
@@ -256,23 +280,22 @@ export async function queueDailyWhatsAppSummaries(now = new Date()): Promise<num
     const language = pref.whatsappLanguage === "en" ? "en" : "lo";
     const tickets = orders.reduce((sum, order) => sum + order._count.items, 0);
     const total = orders.reduce((sum, order) => sum + order.totalKip, 0);
+    const params = [
+      dateLabel,
+      String(orders.length),
+      String(tickets),
+      formatKip(total, language),
+    ].map(cleanParam);
     const result = await db.whatsAppMessage.createMany({
-      data: [
-        {
-          userId: pref.userId,
-          kind: "daily_summary",
-          dedupeKey: `daily:${pref.userId}:${today}`,
-          toPhone: pref.whatsappPhone,
-          template: env.whatsapp.dailyTemplate,
-          language,
-          params: [
-            dateLabel,
-            String(orders.length),
-            String(tickets),
-            formatKip(total, language),
-          ].map(cleanParam),
-        },
-      ],
+      data: whatsappRecipients(pref).map((phone, index) => ({
+        userId: pref.userId,
+        kind: "daily_summary",
+        dedupeKey: recipientKey(`daily:${pref.userId}:${today}`, phone, index),
+        toPhone: phone,
+        template: env.whatsapp.dailyTemplate,
+        language,
+        params,
+      })),
       skipDuplicates: true,
     });
     queued += result.count;

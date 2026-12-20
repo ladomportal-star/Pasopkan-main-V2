@@ -96,6 +96,8 @@ export interface NotificationPreferences {
   /** Organizer WhatsApp sales alerts: off, every paid order, or a daily summary at 16:00 (Laos time). */
   whatsappMode?: 'off' | 'instant' | 'daily';
   whatsappPhone?: string | null;
+  /** Every number that gets the alerts, main number first (up to 5). */
+  whatsappPhones?: string[];
   whatsappLanguage?: 'lo' | 'en';
   whatsappOptInAt?: string | null;
   /** True for organizers once the server has WhatsApp set up. Read-only. */
