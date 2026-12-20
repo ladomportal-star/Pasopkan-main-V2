@@ -396,4 +396,7 @@ export const ADMIN_EN: Record<string, string> = {
   "ບັນທຶກບໍ່ສຳເລັດ": "Could not save",
   "ຮອບປັດຈຸບັນ": "Current slots",
   "ຂໍເພີ່ມ": "Asks to add",
+  "ຂໍລຶບ": "Asks to remove",
+  "ຄຳຂໍປ່ຽນຮອບເວລາ": "Time slot change requests",
+  "ກິດຈະກຳຍັງເປີດຂາຍຢູ່. ການປ່ຽນຮອບເວລາຈະມີຜົນເມື່ອທ່ານອະນຸມັດ.": "The event stays on sale. Slot changes take effect when you approve them.",
 };

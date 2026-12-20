@@ -114,7 +114,7 @@ router.post(
   validate({ params: organizerAttendeesParams, body: slotRequestBody }),
   async (req, res) => {
     const body = slotRequestBody.parse(req.body);
-    res.status(201).json(await requestNewSlots(req.params.eventId, req.user!.uid, body.slots));
+    res.status(201).json(await requestNewSlots(req.params.eventId, req.user!.uid, body.slots, body.removeSlots));
   },
 );
 

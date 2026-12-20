@@ -3,7 +3,7 @@ import {
   Calendar, CalendarDays, Clock, Users, CheckCircle2, XCircle,
   Search, Plus, Download, ChevronLeft, ChevronRight, PauseCircle, PlayCircle,
   Phone, Mail, FileText, Sparkles, Filter,
-  UserCheck, RotateCcw, Check, Lock, Unlock, Info, Loader2
+  UserCheck, RotateCcw, Check, Lock, Unlock, Info, Loader2, Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { LaoEvent } from '../data/events';
@@ -65,7 +65,7 @@ interface DayOverride {
 const t = {
   en: {
     dailyBookingTitle: 'Daily Booking Operations',
-    dailyBookingSubtitle: 'Schedule & slot management for multi-day booking experience',
+    dailyBookingSubtitle: 'Schedule & slot management for multi-day booking',
     dayByDayView: 'Day-by-Day View',
     masterDirectory: 'All Bookings Directory',
     selectDay: 'Select Operating Day',
@@ -291,10 +291,31 @@ export default function BookingDayManagement({
   // Modals state
   const [showWalkinModal, setShowWalkinModal] = useState(false);
   const [showSlotRequest, setShowSlotRequest] = useState(false);
-  // Slots the organizer asked to add; shown on the day's slot card until an admin decides.
-  const [pendingSlots, setPendingSlots] = useState<SlotRequest['slots']>([]);
-  const syncPendingSlots = (request: SlotRequest | null) =>
-    setPendingSlots(request?.status === 'pending' ? request.slots : []);
+  // Slot changes the organizer asked for; shown on the day's slot card until an admin decides.
+  const [slotRequest, setSlotRequest] = useState<SlotRequest | null>(null);
+  const syncPendingSlots = (request: SlotRequest | null) => setSlotRequest(request);
+  const pendingSlots = slotRequest?.status === 'pending' ? slotRequest.slots : [];
+  const pendingRemovals = slotRequest?.status === 'pending' ? slotRequest.removeSlots ?? [] : [];
+  const [removingSlot, setRemovingSlot] = useState<string | null>(null);
+  const requestSlotRemoval = async (slot: string) => {
+    const ok = window.confirm(
+      lang === 'lo'
+        ? `ລຶບຮອບ ${slot}? ຮອບນີ້ຈະຖືກລຶບ ຫຼັງແອັດມິນອະນຸມັດ (ຕັ້ງແຕ່ມື້ນີ້ເປັນຕົ້ນໄປ).`
+        : `Remove the ${slot} slot? It is removed from today on, after an admin approves.`,
+    );
+    if (!ok) return;
+    setRemovingSlot(slot);
+    const res = await api.requestNewSlots(String(event.id), pendingSlots, [...pendingRemovals, slot]);
+    setRemovingSlot(null);
+    if (res.ok && res.data?.request) {
+      setSlotRequest(res.data.request);
+      setToastMessage(
+        lang === 'lo' ? `ສົ່ງຄຳຂໍລຶບຮອບ ${slot} ແລ້ວ. ລໍຖ້າແອັດມິນອະນຸມັດ.` : `Removal of ${slot} sent. Waiting for admin approval.`,
+      );
+    } else {
+      setToastMessage(res.error || (lang === 'lo' ? 'ສົ່ງຄຳຂໍບໍ່ສຳເລັດ' : 'Could not send the request'));
+    }
+  };
   useEffect(() => {
     let active = true;
     void api.getSlotRequest(String(event.id)).then((res) => {
@@ -1077,7 +1098,11 @@ export default function BookingDayManagement({
                         <span className="font-black text-sm sm:text-base">{s.slot}</span>
                       </div>
 
-                      {s.isPaused ? (
+                      {pendingRemovals.includes(s.slot) ? (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-600 border border-rose-500/30">
+                          {lang === 'lo' ? 'ລໍຖ້າອະນຸມັດລຶບ' : 'Removal pending'}
+                        </span>
+                      ) : s.isPaused ? (
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-gray-200 text-gray-700 dark:bg-zinc-800 dark:text-gray-300">
                           {currentLang.slotPausedBadge}
                         </span>
@@ -1147,6 +1172,19 @@ export default function BookingDayManagement({
                       >
                         {s.isPaused ? <PlayCircle className="w-4 h-4" /> : <PauseCircle className="w-4 h-4" />}
                       </button>
+
+                      {!pendingRemovals.includes(s.slot) && (
+                        <button
+                          type="button"
+                          onClick={() => void requestSlotRemoval(s.slot)}
+                          disabled={removingSlot !== null}
+                          className="p-1.5 rounded-xl border border-gray-200 dark:border-zinc-800 hover:bg-rose-500/10 hover:text-rose-500 transition-all cursor-pointer disabled:opacity-40"
+                          title={lang === 'lo' ? 'ລຶບຮອບເວລານີ້' : 'Remove this time slot'}
+                          aria-label={lang === 'lo' ? 'ລຶບຮອບເວລານີ້' : 'Remove this time slot'}
+                        >
+                          {removingSlot === s.slot ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

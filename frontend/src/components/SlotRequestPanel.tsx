@@ -15,6 +15,8 @@ const text = {
     rejected: 'Not approved',
     reason: 'Reason',
     remove: 'Remove',
+    removing: 'To be removed after admin approval',
+    undo: 'Keep',
     exists: 'This time slot already exists',
     pickTime: 'Choose a time',
     failed: 'Could not send the request',
@@ -31,6 +33,8 @@ const text = {
     rejected: 'ບໍ່ຜ່ານການອະນຸມັດ',
     reason: 'ເຫດຜົນ',
     remove: 'ລຶບ',
+    removing: 'ຈະລຶບ ຫຼັງແອັດມິນອະນຸມັດ',
+    undo: 'ຍົກເລີກ',
     exists: 'ມີຮອບເວລານີ້ແລ້ວ',
     pickTime: 'ກະລຸນາເລືອກເວລາ',
     failed: 'ສົ່ງຄຳຂໍບໍ່ສຳເລັດ',
@@ -85,19 +89,21 @@ export default function SlotRequestPanel({
   }, [eventId]);
 
   const waiting: Slot[] = request?.status === 'pending' ? request.slots : [];
+  const removing: string[] = request?.status === 'pending' ? request.removeSlots ?? [] : [];
 
-  const save = async (slots: Slot[]) => {
+  const save = async (slots: Slot[], removeSlots: string[] = removing) => {
     setBusy(true);
     setError(null);
-    const res = slots.length
-      ? await api.requestNewSlots(eventId, slots)
-      : await api.cancelSlotRequest(eventId);
+    const empty = !slots.length && !removeSlots.length;
+    const res = empty
+      ? await api.cancelSlotRequest(eventId)
+      : await api.requestNewSlots(eventId, slots, removeSlots);
     setBusy(false);
     if (!res.ok) {
       setError(res.error || t.failed);
       return false;
     }
-    setRequest(slots.length ? (res.data as { request: SlotRequest }).request : null);
+    setRequest(empty ? null : (res.data as { request: SlotRequest }).request);
     return true;
   };
 
@@ -182,6 +188,30 @@ export default function SlotRequestPanel({
                 <span className="opacity-60">({slot.capacity})</span>
                 <button type="button" aria-label={t.remove} disabled={busy} onClick={() => remove(slot.time)}>
                   <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {removing.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+          <p className="font-black mb-2">{t.removing}</p>
+          <div className="flex flex-wrap gap-2">
+            {removing.map((slotTime) => (
+              <span
+                key={slotTime}
+                className="inline-flex items-center gap-2 rounded-xl border border-rose-300 bg-white px-3 py-1.5 font-bold"
+              >
+                <span className="font-mono line-through">{slotTime}</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="underline"
+                  onClick={() => void save(waiting, removing.filter((time) => time !== slotTime))}
+                >
+                  {t.undo}
                 </button>
               </span>
             ))}

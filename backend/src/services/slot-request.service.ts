@@ -10,6 +10,8 @@ import { alertAdmins, clip } from "./admin-alert.service.ts";
  */
 export interface SlotRequest {
   slots: Array<{ time: string; capacity: number }>;
+  /** Existing slots to take off sale from today on. */
+  removeSlots?: string[];
   status: "pending" | "approved" | "rejected";
   requestedAt: string;
   reviewedAt?: string;
@@ -45,6 +47,31 @@ async function ownedBookingEvent(eventId: string, uid: string) {
   return { actor, event };
 }
 
+/** Slots that still have upcoming paid or held bookings; those must be moved first. */
+async function bookedSlots(
+  client: Prisma.TransactionClient | typeof db,
+  eventId: string,
+  times: string[],
+): Promise<string[]> {
+  if (!times.length) return [];
+  const today = laosToday();
+  const orders = await client.order.findMany({
+    where: {
+      eventId,
+      selectedTime: { in: times },
+      OR: [{ status: "confirmed" }, { status: "pending", expiresAt: { gt: new Date() } }],
+    },
+    select: { selectedDate: true, selectedTime: true },
+  });
+  return [
+    ...new Set(
+      orders
+        .filter((o) => (o.selectedDate ?? "").slice(0, 10) >= today)
+        .map((o) => o.selectedTime!),
+    ),
+  ].sort();
+}
+
 const slotsOf = (dates: Array<{ timeSlots: Prisma.JsonValue }>) =>
   new Set(dates.flatMap((d) => (Array.isArray(d.timeSlots) ? (d.timeSlots as string[]) : [])));
 
@@ -59,6 +86,7 @@ export async function requestNewSlots(
   eventId: string,
   uid: string,
   slots: Array<{ time: string; capacity: number }>,
+  removeSlots: string[] = [],
 ) {
   const { actor, event } = await ownedBookingEvent(eventId, uid);
   if (event.dateType !== "booking")
@@ -68,12 +96,35 @@ export async function requestNewSlots(
   const existing = slotsOf(event.dates);
   const unique = new Map(slots.map((slot) => [slot.time, slot]));
   const fresh = [...unique.values()].filter((slot) => !existing.has(slot.time));
-  if (!fresh.length) throw new HttpError(400, "These time slots already exist");
+  const removing = [...new Set(removeSlots)].filter((time) => existing.has(time)).sort();
+  if (!fresh.length && !removing.length)
+    throw new HttpError(400, slots.length ? "These time slots already exist" : "Nothing to change");
+  if (removing.length && existing.size - removing.length < 1)
+    throw new HttpError(409, "Keep at least one time slot");
+  const booked = await bookedSlots(db, eventId, removing);
+  if (booked.length)
+    throw new HttpError(
+      409,
+      `${booked.join(", ")} still has upcoming bookings. Move them to another time first.`,
+    );
   const request: SlotRequest = {
     slots: fresh.sort((a, b) => a.time.localeCompare(b.time)),
+    ...(removing.length ? { removeSlots: removing } : {}),
     status: "pending",
     requestedAt: new Date().toISOString(),
   };
+  const summary = [
+    request.slots.length ? `add ${request.slots.map((s) => s.time).join(", ")}` : "",
+    removing.length ? `remove ${removing.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+  const summaryLo = [
+    request.slots.length ? `ເພີ່ມ ${request.slots.map((s) => s.time).join(", ")}` : "",
+    removing.length ? `ລຶບ ${removing.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
   await db.$transaction(async (tx) => {
     await tx.siteSetting.upsert({
       where: { id: keyFor(eventId) },
@@ -86,7 +137,7 @@ export async function requestNewSlots(
         action: "booking.slot_request",
         entityType: "Event",
         entityId: eventId,
-        metadata: { slots: request.slots.map((s) => s.time) },
+        metadata: { slots: request.slots.map((s) => s.time), removeSlots: removing },
       },
     });
     const admins = await activeAdminUids(tx);
@@ -96,10 +147,10 @@ export async function requestNewSlots(
           adminUid,
           {
             type: "noted",
-            title: "New time slots to review",
-            titleLo: "ມີຄຳຂໍເພີ່ມຮອບເວລາ ລໍຖ້າກວດສອບ",
-            message: `“${event.title}” asks to add: ${request.slots.map((s) => s.time).join(", ")}.`,
-            messageLo: `“${event.title}” ຂໍເພີ່ມຮອບ: ${request.slots.map((s) => s.time).join(", ")}.`,
+            title: "Time slot changes to review",
+            titleLo: "ມີຄຳຂໍປ່ຽນຮອບເວລາ ລໍຖ້າກວດສອບ",
+            message: `“${event.title}” asks to ${summary}.`,
+            messageLo: `“${event.title}” ຂໍ${summaryLo}.`,
             data: { eventId, status: "pending_review" },
           },
           tx,
@@ -107,7 +158,7 @@ export async function requestNewSlots(
       ),
     );
   });
-  void alertAdmins(`New time slots to review: "${clip(event.title)}".`);
+  void alertAdmins(`Time slot changes to review: "${clip(event.title)}".`);
   return { request };
 }
 
@@ -190,9 +241,18 @@ export async function reviewSlotRequest(
       });
       if (!days.length) throw new HttpError(409, "The event has no booking days left");
       const added = request.slots.map((s) => s.time);
+      const removed = request.removeSlots ?? [];
+      const booked = await bookedSlots(tx, eventId, removed);
+      if (booked.length)
+        throw new HttpError(
+          409,
+          `${booked.join(", ")} has upcoming bookings now; ask the organizer to move them first`,
+        );
       for (const day of days) {
         const current = Array.isArray(day.timeSlots) ? (day.timeSlots as string[]) : [];
-        const next = [...new Set([...current, ...added])].sort();
+        const next = [...new Set([...current, ...added])]
+          .filter((time) => !removed.includes(time))
+          .sort();
         await tx.eventDate.update({ where: { id: day.id }, data: { timeSlots: next } });
       }
       const caps = event.privateDetails?.bookingSlotCapacities;
@@ -222,10 +282,13 @@ export async function reviewSlotRequest(
         action: decision.approve ? "booking.slot_request_approved" : "booking.slot_request_rejected",
         entityType: "Event",
         entityId: eventId,
-        metadata: { slots: request.slots.map((s) => s.time) },
+        metadata: { slots: request.slots.map((s) => s.time), removeSlots: request.removeSlots ?? [] },
       },
     });
-    const times = request.slots.map((s) => s.time).join(", ");
+    const times = [
+      ...request.slots.map((s) => `+${s.time}`),
+      ...(request.removeSlots ?? []).map((t) => `-${t}`),
+    ].join(", ");
     const ownerUid = event.organizer.user.authId;
     if (ownerUid)
       await createNotification(
@@ -233,14 +296,14 @@ export async function reviewSlotRequest(
         {
           type: decision.approve ? "verified" : "system",
           topic: "eventStatus",
-          title: decision.approve ? "New time slots approved" : "New time slots not approved",
-          titleLo: decision.approve ? "ຮອບເວລາໃໝ່ຜ່ານການອະນຸມັດ" : "ຮອບເວລາໃໝ່ບໍ່ຜ່ານການອະນຸມັດ",
+          title: decision.approve ? "Time slot changes approved" : "Time slot changes not approved",
+          titleLo: decision.approve ? "ການປ່ຽນຮອບເວລາຜ່ານການອະນຸມັດ" : "ການປ່ຽນຮອບເວລາບໍ່ຜ່ານການອະນຸມັດ",
           message: decision.approve
-            ? `${times} are now open for booking on “${event.title}”.`
-            : `${times} for “${event.title}” were not approved. Reason: ${decision.reason}`,
+            ? `Time slots changed on “${event.title}” (${times}).`
+            : `Time slot changes (${times}) for “${event.title}” were not approved. Reason: ${decision.reason}`,
           messageLo: decision.approve
-            ? `ຮອບ ${times} ຂອງ “${event.title}” ເປີດໃຫ້ຈອງແລ້ວ.`
-            : `ຮອບ ${times} ຂອງ “${event.title}” ບໍ່ຜ່ານການອະນຸມັດ. ເຫດຜົນ: ${decision.reason}`,
+            ? `ປ່ຽນຮອບເວລາຂອງ “${event.title}” ແລ້ວ (${times}).`
+            : `ການປ່ຽນຮອບ (${times}) ຂອງ “${event.title}” ບໍ່ຜ່ານການອະນຸມັດ. ເຫດຜົນ: ${decision.reason}`,
           data: { eventId, status: decision.approve ? "approved" : "rejected" },
         },
         tx,

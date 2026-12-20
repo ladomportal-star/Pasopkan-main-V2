@@ -29,6 +29,8 @@ export function apiUrl(path: string): string {
 /** New time slots an organizer asked to add to a live booking event. */
 export interface SlotRequest {
   slots: Array<{ time: string; capacity: number }>;
+  /** Existing slots to take off sale from today on. */
+  removeSlots?: string[];
   status: "pending" | "approved" | "rejected";
   requestedAt: string;
   reviewedAt?: string;
@@ -476,12 +478,13 @@ export const api = {
   requestNewSlots: (
     eventId: string,
     slots: Array<{ time: string; capacity: number }>,
+    removeSlots: string[] = [],
     opts?: RequestOptions,
   ) =>
     request<{ request: SlotRequest }>(
       "POST",
       `/organizer/events/${encodeURIComponent(eventId)}/slot-request`,
-      { slots },
+      { slots, removeSlots },
       opts,
     ),
 
