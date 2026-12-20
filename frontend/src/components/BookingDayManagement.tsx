@@ -290,6 +290,7 @@ export default function BookingDayManagement({
 
   // Modals state
   const [showWalkinModal, setShowWalkinModal] = useState(false);
+  const [showSlotRequest, setShowSlotRequest] = useState(false);
   const [isSavingWalkin, setIsSavingWalkin] = useState(false);
   const [walkinForm, setWalkinForm] = useState({
     name: '',
@@ -721,6 +722,15 @@ export default function BookingDayManagement({
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSlotRequest(true)}
+              className="px-4 py-2.5 rounded-2xl bg-adv-slate hover:bg-black text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              <Clock className="w-4 h-4" />
+              <span>{lang === 'lo' ? 'ເພີ່ມຮອບເວລາ' : 'Add time slot'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowWalkinModal(true)}
@@ -729,17 +739,10 @@ export default function BookingDayManagement({
               <Plus className="w-4 h-4" />
               <span>{currentLang.addWalkin}</span>
             </button>
+            </div>
           </div>
         </div>
       </div>
-
-      <SlotRequestPanel
-        eventId={String(event.id)}
-        currentSlots={eventSlots}
-        defaultCapacity={Number(event.bookingCapacity) || 10}
-        lang={lang === 'lo' ? 'lo' : 'en'}
-        theme={theme}
-      />
 
       {viewMode === 'daily' ? (
         <>
@@ -1461,6 +1464,40 @@ export default function BookingDayManagement({
           )}
         </div>
       )}
+
+      {/* Add time slot: organizer request, approved by an admin */}
+      <AnimatePresence>
+        {showSlotRequest && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => setShowSlotRequest(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                aria-label={lang === 'lo' ? 'ປິດ' : 'Close'}
+                onClick={() => setShowSlotRequest(false)}
+                className="absolute top-4 right-4 z-10 p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+              <SlotRequestPanel
+                eventId={String(event.id)}
+                currentSlots={eventSlots}
+                defaultCapacity={Number(event.bookingCapacity) || 10}
+                lang={lang === 'lo' ? 'lo' : 'en'}
+                theme={theme}
+              />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* 6. Walk-in Modal */}
       <AnimatePresence>
