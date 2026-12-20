@@ -158,9 +158,9 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
       <div className="p-3 sm:p-4 flex flex-col flex-1 min-w-0">
         {/* Badges under image: Location on line 1, Date/Time on line 2 */}
         <div className="flex flex-col gap-1.5 mb-2.5 min-h-[46px] sm:min-h-[50px] justify-start">
-          <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
-            <MapPin className="w-3 h-3 text-adv-orange shrink-0" />
-            <span className="truncate">{formatLocationDisplay(event, lang as "lo" | "en") || event.venue || event.location}</span>
+          <div className="flex items-start gap-1 text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200/60 w-fit max-w-full">
+            <MapPin className="w-3 h-3 mt-0.5 text-adv-orange shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-snug">{formatLocationDisplay(event, lang as "lo" | "en") || event.venue || event.location}</span>
           </div>
 
           {dateBadge ? (
