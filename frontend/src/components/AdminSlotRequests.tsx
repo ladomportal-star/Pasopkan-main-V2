@@ -49,8 +49,8 @@ export default function AdminSlotRequests({ onChange }: { onChange?: (count: num
     <Card>
       <CardHeader
         icon={<Clock className="h-4 w-4" />}
-        title={tr("ຄຳຂໍເພີ່ມຮອບເວລາ")}
-        description={tr("ກິດຈະກຳຍັງເປີດຂາຍຢູ່. ຮອບໃໝ່ຈະເປີດໃຫ້ຈອງເມື່ອທ່ານອະນຸມັດ.")}
+        title={tr("ຄຳຂໍປ່ຽນຮອບເວລາ")}
+        description={tr("ກິດຈະກຳຍັງເປີດຂາຍຢູ່. ການປ່ຽນຮອບເວລາຈະມີຜົນເມື່ອທ່ານອະນຸມັດ.")}
       />
       {error && (
         <div className="mt-3">
@@ -70,12 +70,20 @@ export default function AdminSlotRequests({ onChange }: { onChange?: (count: num
             <p className="mt-2 text-xs text-slate-600">
               {tr("ຮອບປັດຈຸບັນ")}: <span className="font-mono">{item.currentSlots.join(", ") || "-"}</span>
             </p>
-            <p className="mt-1 text-xs text-slate-900">
-              {tr("ຂໍເພີ່ມ")}:{" "}
-              <span className="font-mono font-bold">
-                {item.slots.map((slot) => `${slot.time} (${slot.capacity})`).join(", ")}
-              </span>
-            </p>
+            {item.slots.length > 0 && (
+              <p className="mt-1 text-xs text-slate-900">
+                {tr("ຂໍເພີ່ມ")}:{" "}
+                <span className="font-mono font-bold">
+                  {item.slots.map((slot) => `${slot.time} (${slot.capacity})`).join(", ")}
+                </span>
+              </p>
+            )}
+            {(item.removeSlots?.length ?? 0) > 0 && (
+              <p className="mt-1 text-xs text-rose-700">
+                {tr("ຂໍລຶບ")}:{" "}
+                <span className="font-mono font-bold line-through">{item.removeSlots!.join(", ")}</span>
+              </p>
+            )}
             {rejecting === item.eventId ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input

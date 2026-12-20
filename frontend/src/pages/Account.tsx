@@ -1944,9 +1944,7 @@ export default function Account() {
                           {selectedEvent.dateType === "booking" && (
                             <span className="px-2.5 py-0.5 rounded-full bg-orange-500/10 text-adv-orange border border-orange-500/20 text-[10px] font-black uppercase tracking-wider shrink-0 flex items-center gap-1">
                               <CalendarDays className="w-3 h-3" />
-                              {lang === "lo"
-                                ? "ກິດຈະກຳແບບຈອງລາຍວັນ"
-                                : "Booking Experience"}
+                              {lang === "lo" ? "ການຈອງ" : "Booking"}
                             </span>
                           )}
                           {selectedEvent.status === "pending" && (
@@ -1967,7 +1965,7 @@ export default function Account() {
                           <span className="flex items-start gap-1.5 sm:gap-2">
                             <CalendarIcon className="w-4 h-4 mt-0.5 sm:mt-0 sm:w-5 sm:h-5 text-adv-orange shrink-0" />
                             {(() => {
-                              // Booking experience
+                              // Booking event
                               if (selectedEvent.dateType === "booking") {
                                 const start = formatEventDateDDMMYYYY(
                                   selectedEvent.bookingStartDate || selectedEvent.date || selectedEvent.startDate
@@ -1989,7 +1987,7 @@ export default function Account() {
                                 }
                                 return lang === "lo"
                                   ? "ກິດຈະກຳແບບຈອງລາຍວັນ"
-                                  : "Booking Experience";
+                                  : "Booking";
                               }
 
                               // Flexible dates

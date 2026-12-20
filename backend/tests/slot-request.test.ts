@@ -149,4 +149,60 @@ describe("adding time slots to a live booking event", () => {
       ).status,
     ).toBe(409);
   });
+
+  it("removes a slot only after approval and only when it has no upcoming bookings", async () => {
+    const owner = await as("slots-remove-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00", "13:00", "17:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    const tierId = event.tiers[0].id;
+    const url = `/api/organizer/events/${event.id}/slot-request`;
+
+    // 13:00 has a booking, so it cannot be removed yet.
+    expect((await book("slots-remove-buyer-1", event.id, tierId, "13:00")).status).toBe(200);
+    const blocked = await request(app).post(url).set(owner).send({ removeSlots: ["13:00"] });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toMatch(/13:00/);
+
+    const asked = await request(app).post(url).set(owner).send({ removeSlots: ["17:00"] });
+    expect(asked.status).toBe(201);
+    expect(asked.body.request).toMatchObject({ status: "pending", slots: [], removeSlots: ["17:00"] });
+    // Still bookable until an admin approves.
+    expect((await book("slots-remove-buyer-2", event.id, tierId, "17:00")).status).toBe(200);
+
+    // That booking now blocks the approval.
+    const reviewer = await admin("slots-remove-admin");
+    const review = () =>
+      request(app)
+        .post(`/api/admin/slot-requests/${event.id}/review`)
+        .set(reviewer)
+        .send({ approve: true });
+    expect((await review()).status).toBe(409);
+
+    // A slot without bookings is removed on approval.
+    await db.siteSetting.delete({ where: { id: `booking_slot_request:${event.id}` } });
+    expect(
+      (await request(app).post(url).set(owner).send({ removeSlots: ["09:00"] })).status,
+    ).toBe(201);
+    expect((await review()).status).toBe(200);
+    expect((await book("slots-remove-buyer-3", event.id, tierId, "09:00")).status).toBe(422);
+    const day = await db.eventDate.findFirstOrThrow({ where: { eventId: event.id } });
+    expect(day.timeSlots).toEqual(["13:00", "17:00"]);
+  });
+
+  it("keeps at least one time slot", async () => {
+    const owner = await as("slots-last-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    const res = await request(app)
+      .post(`/api/organizer/events/${event.id}/slot-request`)
+      .set(owner)
+      .send({ removeSlots: ["09:00"] });
+    expect(res.status).toBe(409);
+  });
 });

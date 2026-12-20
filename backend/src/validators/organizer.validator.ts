@@ -56,8 +56,12 @@ export const slotRequestBody = z.object({
         capacity: z.coerce.number().int().min(1).max(100000),
       }),
     )
-    .min(1)
-    .max(24),
+    .max(24)
+    .default([]),
+  removeSlots: z
+    .array(z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:30"))
+    .max(24)
+    .default([]),
 });
 
 export const slotReviewBody = z.object({
