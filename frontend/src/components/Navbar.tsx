@@ -14,7 +14,6 @@ import {
   Bell,
   ChevronRight,
   AlertCircle,
-  CheckCheck,
   ArrowRight,
   RotateCcw,
   Clock,
@@ -46,7 +45,6 @@ const translations = {
     toggleTheme: "Appearance",
     notifications: "Notifications",
     noNotifications: "No new notifications",
-    markAsRead: "Mark all as read",
     notificationDetails: "Notification Details",
     close: "Close",
     backToNotifications: "All notifications",
@@ -68,7 +66,6 @@ const translations = {
     toggleTheme: "ໂໝດສະແດງຜົນ",
     notifications: "ການແຈ້ງເຕືອນ",
     noNotifications: "ບໍ່ມີການແແຈ້ງເຕືອນໃໝ່",
-    markAsRead: "ໝາຍວ່າອ່ານແລ້ວທັງໝົດ",
     notificationDetails: "ລາຍລະອຽດການແຈ້ງເຕືອນ",
     close: "ປິດ",
     backToNotifications: "ການແຈ້ງເຕືອນທັງໝົດ",
@@ -87,6 +84,10 @@ export default function Navbar() {
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
   const { notifications, unreadCount, loading, markRead, markAllRead, refresh, error } =
     useNotifications();
+  // Unread items at the moment the bell was opened. Opening the bell marks
+  // everything read (so the badge clears), but these stay highlighted as
+  // "new" until the panel closes.
+  const [justSeenIds, setJustSeenIds] = useState<Set<string>>(() => new Set());
   const notificationRef = useRef<HTMLDivElement>(null);
   const detailCloseRef = useRef<HTMLButtonElement>(null);
 
@@ -136,8 +137,21 @@ export default function Navbar() {
     if (selectedNotif) detailCloseRef.current?.focus();
   }, [selectedNotif]);
 
-  const markAllAsRead = () => {
-    void markAllRead();
+  useEffect(() => {
+    if (!isNotificationsOpen) setJustSeenIds(new Set());
+  }, [isNotificationsOpen]);
+
+  const isNew = (n: AppNotification) => n.isUnread || justSeenIds.has(n.id);
+  const newCount = notifications.filter(isNew).length;
+
+  const openNotifications = async () => {
+    setIsNotificationsOpen(true);
+    const unreadIds = notifications.filter((n) => n.isUnread).map((n) => n.id);
+    if (unreadIds.length > 0) {
+      setJustSeenIds(new Set(unreadIds));
+      await markAllRead();
+    }
+    void refresh();
   };
 
   const handleNotifClick = (notif: AppNotification) => {
@@ -236,9 +250,8 @@ export default function Navbar() {
                       navigate('/login');
                       return;
                     }
-                    const willOpen = !isNotificationsOpen;
-                    setIsNotificationsOpen(willOpen);
-                    if (willOpen) void refresh();
+                    if (isNotificationsOpen) setIsNotificationsOpen(false);
+                    else void openNotifications();
                   }}
                   className={`flex h-10 w-10 items-center justify-center transition-all relative rounded-full cursor-pointer ${
                     isNotificationsOpen
@@ -274,22 +287,12 @@ export default function Navbar() {
                           <h3 className="font-bold text-base text-adv-slate truncate">
                             {t.notifications}
                           </h3>
-                          {hasUnread && (
+                          {newCount > 0 && (
                             <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-adv-orange">
-                              {lang === "lo" ? `${unreadCount} ໃໝ່` : `${unreadCount} new`}
+                              {lang === "lo" ? `${newCount} ໃໝ່` : `${newCount} new`}
                             </span>
                           )}
                         </div>
-                        {hasUnread && (
-                          <button
-                            type="button"
-                            onClick={markAllAsRead}
-                            className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-gray-500 hover:text-adv-orange hover:bg-orange-50 transition-colors cursor-pointer"
-                          >
-                            <CheckCheck className="w-3.5 h-3.5" />
-                            {t.markAsRead}
-                          </button>
-                        )}
                       </div>
 
                       {/* List */}
@@ -344,24 +347,24 @@ export default function Navbar() {
                                     data-notif-row
                                     onClick={() => handleNotifClick(notif)}
                                     className={`group relative w-full text-left flex items-start gap-3 rounded-xl p-2.5 pr-7 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adv-orange/40 ${
-                                      notif.isUnread ? "bg-orange-50/50 hover:bg-orange-50" : "hover:bg-gray-50"
+                                      isNew(notif) ? "bg-orange-50/50 hover:bg-orange-50" : "hover:bg-gray-50"
                                     }`}
                                   >
                                     <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${style.tile}`}>
                                       <NotifIcon className="w-[18px] h-[18px]" />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                      <p className={`text-sm leading-snug truncate ${notif.isUnread ? "font-bold text-adv-slate" : "font-semibold text-gray-600"}`}>
+                                      <p className={`text-sm leading-snug truncate ${isNew(notif) ? "font-bold text-adv-slate" : "font-semibold text-gray-600"}`}>
                                         {lang === "lo" && notif.titleLo ? notif.titleLo : notif.title}
                                       </p>
-                                      <p className={`text-xs line-clamp-2 mt-0.5 leading-relaxed ${notif.isUnread ? "text-gray-600" : "text-gray-500"}`}>
+                                      <p className={`text-xs line-clamp-2 mt-0.5 leading-relaxed ${isNew(notif) ? "text-gray-600" : "text-gray-500"}`}>
                                         {lang === "lo" && notif.messageLo ? notif.messageLo : notif.message}
                                       </p>
                                       <p className="mt-1.5 text-[11px] font-medium text-gray-400">
                                         {timeAgo(notif.createdAt, lang)}
                                       </p>
                                     </div>
-                                    {notif.isUnread ? (
+                                    {isNew(notif) ? (
                                       <span className="absolute right-3 top-4 w-2 h-2 rounded-full bg-adv-orange" aria-label={lang === "lo" ? "ຍັງບໍ່ໄດ້ອ່ານ" : "Unread"} />
                                     ) : (
                                       <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" />
