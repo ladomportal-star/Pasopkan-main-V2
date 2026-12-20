@@ -1,5 +1,6 @@
 import { db } from "../config/database.ts";
 import type { Prisma } from "../lib/prisma.ts";
+import { Prisma as PrismaNS } from "../generated/prisma/client.ts";
 import { assertMediaReferences } from "./media.service.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { consumeSubmissionOtp, validateSubmissionOtp } from "./event-submission-otp.service.ts";
@@ -128,6 +129,8 @@ function columns(body: Partial<CreateEventBody>) {
     ...(description !== undefined ? { description: sanitizeRichText(description) } : {}),
     ...(startDate !== undefined ? { startDate: startDate ? new Date(startDate) : null } : {}),
     ...(endDate !== undefined ? { endDate: endDate ? new Date(endDate) : null } : {}),
+    // A JSON column is cleared with DbNull, not a plain null.
+    ...(rest.buyerFields === null ? { buyerFields: PrismaNS.DbNull } : {}),
   };
 }
 async function children(

@@ -5,6 +5,7 @@ import { pool } from "./config/database.ts";
 import { releaseExpiredOrders } from "./services/ticket.service.ts";
 import { printStartupBanner } from "./utils/startupBanner.ts";
 import { paymentService } from "./services/payment.service.ts";
+import { extendBookingWindows } from "./services/booking-window.service.ts";
 import { processWhatsAppOutbox, queueDailyWhatsAppSummaries } from "./services/whatsapp.service.ts";
 
 checkEnv((msg) => logger.warn("[env]", msg));
@@ -80,6 +81,15 @@ const whatsappDaily = setInterval(
   10 * 60 * 1000,
 );
 whatsappDaily.unref();
+
+// Booking events have no end date: keep their bookable days rolling forward.
+const rollBookingWindows = () =>
+  extendBookingWindows().catch((err) =>
+    logger.error("[booking] extending booking dates failed:", err.message),
+  );
+void rollBookingWindows();
+const bookingWindow = setInterval(rollBookingWindows, 6 * 60 * 60 * 1000);
+bookingWindow.unref();
 
 // Listen-time errors (e.g. port already taken) - clear message, clean exit
 server.on("error", (err: NodeJS.ErrnoException) => {

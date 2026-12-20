@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.ts";
+import { db } from "../src/config/database.ts";
+import { as } from "./helpers/auth.ts";
+import { createEvent } from "./helpers/seed.ts";
+import {
+  BOOKING_WINDOW_DAYS,
+  extendBookingWindows,
+} from "../src/services/booking-window.service.ts";
+
+const app = createApp();
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+describe("booking events have no end date", () => {
+  it("keeps adding the event's weekdays so it can always be booked months ahead", async () => {
+    const owner = await as("window-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [
+        { date: "2099-10-01", timeSlots: ["09:00"] },
+        { date: "2099-10-02", timeSlots: ["10:00", "14:00"] },
+      ],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    const draft = await createEvent(app, owner, {
+      status: "draft",
+      dateType: "booking",
+      dates: [{ date: "2099-10-01", timeSlots: ["09:00"] }],
+    });
+
+    const now = new Date("2099-10-01T05:00:00Z");
+    expect(await extendBookingWindows(now)).toBeGreaterThan(40);
+
+    const rows = await db.eventDate.findMany({
+      where: { eventId: event.id },
+      orderBy: { date: "asc" },
+    });
+    const last = new Date(
+      Date.parse("2099-10-01T00:00:00Z") + (BOOKING_WINDOW_DAYS - 1) * 86_400_000,
+    );
+    // Only the event's own weekdays, each with that weekday's slots, up to the window's end.
+    const weekdays = new Set([
+      new Date("2099-10-01").getUTCDay(),
+      new Date("2099-10-02").getUTCDay(),
+    ]);
+    expect(rows.every((r) => weekdays.has(r.date.getUTCDay()))).toBe(true);
+    expect(day(rows[rows.length - 1].date) <= day(last)).toBe(true);
+    expect(day(rows[rows.length - 1].date) > day(new Date(last.getTime() - 7 * 86_400_000))).toBe(
+      true,
+    );
+    const sameAsSecond = rows.filter(
+      (r) => r.date.getUTCDay() === new Date("2099-10-02").getUTCDay(),
+    );
+    expect(sameAsSecond.every((r) => JSON.stringify(r.timeSlots) === '["10:00","14:00"]')).toBe(
+      true,
+    );
+    const saved = await db.event.findUniqueOrThrow({ where: { id: event.id } });
+    expect(day(saved.endDate!)).toBe(day(rows[rows.length - 1].date));
+
+    // Running again the same day adds nothing; a week later it adds the next week's days.
+    expect(await extendBookingWindows(now)).toBe(0);
+    expect(await extendBookingWindows(new Date(now.getTime() + 7 * 86_400_000))).toBe(2);
+    // Drafts are not extended.
+    expect(await db.eventDate.count({ where: { eventId: draft.id } })).toBe(1);
+  });
+});

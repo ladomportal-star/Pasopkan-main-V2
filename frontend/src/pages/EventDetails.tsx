@@ -548,7 +548,8 @@ function eventJsonLd(
     name: event.title,
     ...(description ? { description: description.slice(0, 500) } : {}),
     ...(at(event.date, event.time) ? { startDate: at(event.date, event.time) } : {}),
-    ...(at(event.endDate || event.date, event.endTime)
+    // Booking events stay open until they are stopped, so they have no end date.
+    ...(event.dateType !== "booking" && at(event.endDate || event.date, event.endTime)
       ? { endDate: at(event.endDate || event.date, event.endTime) }
       : {}),
     eventStatus: statusMap[String(event.status)] ?? "https://schema.org/EventScheduled",
@@ -819,6 +820,7 @@ export default function EventDetails({
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
   const isPast = useMemo(() => {
     if (!event) return false;
+    if (event.dateType === "booking") return false;
     const checkDate = event.endDate || event.date;
     return checkDate ? checkDate < todayStr : false;
   }, [event, todayStr]);
@@ -1334,7 +1336,11 @@ export default function EventDetails({
     .filter(Boolean)
     .sort();
   const eventDateText =
-    event.dateType === "flexible" && bookableDates.length > 0
+    event.dateType === "booking"
+      ? lang === "lo"
+        ? "ເປີດໃຫ້ຈອງທຸກອາທິດ"
+        : "Open for booking every week"
+      : event.dateType === "flexible" && bookableDates.length > 0
       ? formatEventDateRange(bookableDates[0], bookableDates[bookableDates.length - 1], lang)
       : formatEventDateRange(event.date, event.endDate, lang);
   const eventTimeText =

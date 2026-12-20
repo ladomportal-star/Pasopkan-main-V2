@@ -20,7 +20,10 @@ export function validateAttendees(
   requireEveryTicket: boolean,
   quantity: number,
   submitted: AttendeeInput[] = [],
+  buyerFields?: unknown,
 ): AttendeeInput[] {
+  // Events saved before organizers could choose (null) still ask for email.
+  const askEmail = !Array.isArray(buyerFields) || buyerFields.includes("email");
   const questions = registrationQuestions(questionsValue);
   if (requireEveryTicket && submitted.length !== quantity)
     throw new HttpError(422, "Provide guest information for every ticket");
@@ -31,9 +34,9 @@ export function validateAttendees(
       (!entry?.firstName?.trim() ||
         !entry.lastName?.trim() ||
         !entry.phone?.trim() ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email ?? ""))
+        (askEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email ?? "")))
     )
-      throw new HttpError(422, "Complete guest name, phone and email");
+      throw new HttpError(422, askEmail ? "Complete guest name, phone and email" : "Complete guest name and phone");
     for (const question of questions) {
       const answer = entry?.customAnswers?.[question.id];
       const missing =

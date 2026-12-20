@@ -1970,14 +1970,11 @@ export default function Account() {
                                 const start = formatEventDateDDMMYYYY(
                                   selectedEvent.bookingStartDate || selectedEvent.date || selectedEvent.startDate
                                 );
-                                const end = formatEventDateDDMMYYYY(
-                                  selectedEvent.bookingEndDate || selectedEvent.endDate
-                                );
-                                if (start && end && start !== end) {
-                                  return `${start} - ${end} • Daily Sessions`;
-                                }
+                                // No end date: booking stays open until it is stopped.
                                 if (start) {
-                                  return `${start} • Daily Sessions`;
+                                  return lang === "lo"
+                                    ? `ເປີດໃຫ້ຈອງແຕ່ ${start} • ບໍ່ມີວັນສິ້ນສຸດ`
+                                    : `Open from ${start} • No end date`;
                                 }
                                 if (
                                   Array.isArray(selectedEvent.bookingAvailableDays) &&

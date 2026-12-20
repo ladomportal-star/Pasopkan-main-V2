@@ -17,7 +17,7 @@ import {
   Clock,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { LaoEvent, TicketTier, SeatingZone, Coupon } from "../data/events";
+import { LaoEvent, TicketTier, SeatingZone, Coupon, askedBuyerFields } from "../data/events";
 import { useLanguage } from "../context/LanguageContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
@@ -402,15 +402,16 @@ export default function Checkout() {
     setTicketOwners(newOwners);
   };
 
+  // Name and phone are always asked; email, gender and birth date only if the organizer chose them.
+  const asked = askedBuyerFields(event);
   const isDetailsValid = ticketOwners.every(
     (owner) =>
       owner.firstName.trim() !== "" &&
       owner.lastName.trim() !== "" &&
       owner.phone.trim() !== "" &&
-      owner.email.trim() !== "" &&
-      owner.email.includes("@") &&
-      owner.gender !== "" &&
-      owner.dob !== "" &&
+      (!asked.has("email") || (owner.email.trim() !== "" && owner.email.includes("@"))) &&
+      (!asked.has("gender") || owner.gender !== "") &&
+      (!asked.has("dob") || owner.dob !== "") &&
       (event?.attendeeQuestions?.every((q) => {
         if (!q.required) return true;
         const answer = owner.customAnswers[q.id];
@@ -1250,7 +1251,9 @@ export default function Checkout() {
                           </div>{" "}
                         </div>
 
+                        {(asked.has("gender") || asked.has("dob")) && (
                         <div className="grid grid-cols-2 gap-2.5">
+                          {asked.has("gender") && (
                           <div>
                             <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.gender}
@@ -1280,6 +1283,8 @@ export default function Checkout() {
                               </option>
                             </select>
                           </div>
+                          )}
+                          {asked.has("dob") && (
                           <div>
                             <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.dob}
@@ -1301,7 +1306,9 @@ export default function Checkout() {
                               />
                             </div>
                           </div>
+                          )}
                         </div>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div>
                             <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
@@ -1333,6 +1340,7 @@ export default function Checkout() {
                               className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-adv-slate focus:outline-none focus:ring-2 focus:ring-adv-orange transition-all"
                             />
                           </div>
+                          {asked.has("email") && (
                           <div>
                             <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1 pl-0.5">
                               {t.email}
@@ -1351,6 +1359,7 @@ export default function Checkout() {
                               className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-adv-slate focus:outline-none focus:ring-2 focus:ring-adv-orange transition-all"
                             />
                           </div>
+                          )}
                         </div>
 
                         {event?.attendeeQuestions &&

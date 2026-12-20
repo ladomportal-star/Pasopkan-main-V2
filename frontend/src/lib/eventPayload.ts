@@ -124,6 +124,7 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
     showRemainingTickets: e.showRemainingTickets !== false,
     enableCountdown: !!e.enableCountdown,
     requireEveryTicketInfo: !!e.requireEveryTicketInfo,
+    buyerFields: Array.isArray(e.buyerFields) ? e.buyerFields : null,
     maxTicketsPerOrder: optionalLimit(e.maxTickets),
 
     privateDetails: {
@@ -342,6 +343,7 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
     showRemainingTickets: e.showRemainingTickets !== false,
     enableCountdown: !!e.enableCountdown,
     requireEveryTicketInfo: !!e.requireEveryTicketInfo,
+    buyerFields: Array.isArray(e.buyerFields) ? e.buyerFields : null,
     maxTickets: e.maxTicketsPerOrder == null ? "unlimited" : String(e.maxTicketsPerOrder),
 
     organizer: eventOrganizerName || e.organizer?.name,

@@ -1,3 +1,4 @@
+import { BUYER_FIELDS, askedBuyerFields, type BuyerField } from "../data/events";
 import React, { useState, useEffect, useRef } from "react";
 import {
   useNavigate,
@@ -1463,6 +1464,7 @@ export default function CreateEvent() {
   const [allowReviews, setAllowReviews] = useState(true);
   const [maxTickets, setMaxTickets] = useState("4");
   const [requireEveryTicketInfo, setRequireEveryTicketInfo] = useState(true);
+  const [buyerFields, setBuyerFields] = useState<BuyerField[]>([...BUYER_FIELDS]);
   const [cancellationPolicy, setCancellationPolicy] = useState("");
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
 
@@ -1574,6 +1576,7 @@ export default function CreateEvent() {
     setAllowRefunds(event.allowRefunds !== false);
     setAllowReviews(event.allowReviews !== false);
     setRequireEveryTicketInfo(event.requireEveryTicketInfo !== false);
+    setBuyerFields([...askedBuyerFields(event)]);
     setMaxTickets(event.maxTickets || "4");
     setEventPrivacy(event.eventPrivacy || "public");
     setAttendeeMessage(event.attendeeMessage || "");
@@ -2704,6 +2707,7 @@ export default function CreateEvent() {
     allowRefunds,
     allowReviews,
     requireEveryTicketInfo,
+    buyerFields,
     maxTickets,
     eventPrivacy,
     attendeeMessage,
@@ -2995,6 +2999,7 @@ export default function CreateEvent() {
     setAllowRefunds(false);
     setAllowReviews(true);
     setRequireEveryTicketInfo(true);
+    setBuyerFields([...BUYER_FIELDS]);
     setMaxTickets("4");
     setEditorContent("");
     if (editorRef.current) editorRef.current.innerHTML = "";
@@ -5350,42 +5355,61 @@ export default function CreateEvent() {
                         <h4 className="text-sm font-bold text-adv-slate mb-3 flex items-center gap-2">
                           <ShieldCheck className="w-4 h-4 text-green-500" />
                           {lang === "lo"
-                            ? "ຄຳຖາມເລີ່ມຕົ້ນ (ລວມຢູ່ແລ້ວ)"
-                            : "Default Questions (Already Included)"}
+                            ? "ຄຳຖາມເລີ່ມຕົ້ນ"
+                            : "Default Questions"}
                         </h4>
                         <p className="text-xs text-gray-500 mb-4">
                           {lang === "lo"
-                            ? "ຂໍ້ມູນເຫຼົ່ານີ້ຈະຖືກເກັບກຳຈາກຜູ້ຊື້ປີ້ທຸກຄົນໂດຍອັດຕະໂນມັດ ທ່ານບໍ່ຈຳເປັນຕ້ອງເພີ່ມຄຳຖາມເຫຼົ່ານີ້ອີກ:"
-                            : "This information will be collected automatically from all ticket buyers. You do not need to add these questions:"}
+                            ? "ແຕະເພື່ອເລືອກຂໍ້ມູນທີ່ຕ້ອງການເກັບຈາກຜູ້ຊື້ປີ້. ຊື່ ແລະ ເບີໂທ ຕ້ອງມີສະເໝີ."
+                            : "Tap to choose what to ask ticket buyers. Name and phone are always asked."}
                         </p>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                          {[
-                            "First Name",
-                            "Last Name",
-                            "Phone Number",
-                            "Email",
-                            "Gender",
-                            "Date of Birth",
-                          ].map((field, i) => (
-                            <div
-                              key={i}
-                              className="px-3 py-2 bg-white rounded-lg border border-gray-100 text-sm font-medium text-gray-600 flex items-center gap-2"
-                            >
-                              <CheckCircle2 className="w-4 h-4 text-adv-orange/70 shrink-0" />
-                              <span className="truncate">
-                                {lang === "lo"
-                                  ? [
-                                      "ຊື່",
-                                      "ນາມສະກຸນ",
-                                      "ເບີໂທລະສັບ",
-                                      "ອີເມວ",
-                                      "ເພດ",
-                                      "ວັນເດືອນປີເກີດ",
-                                    ][i]
-                                  : field}
-                              </span>
-                            </div>
-                          ))}
+                          {(
+                            [
+                              ["firstName", "First Name", "ຊື່"],
+                              ["lastName", "Last Name", "ນາມສະກຸນ"],
+                              ["phone", "Phone Number", "ເບີໂທລະສັບ"],
+                              ["email", "Email", "ອີເມວ"],
+                              ["gender", "Gender", "ເພດ"],
+                              ["dob", "Date of Birth", "ວັນເດືອນປີເກີດ"],
+                            ] as const
+                          ).map(([key, en, lo]) => {
+                            // Name and phone are always asked: tickets and check-in need them.
+                            const locked = !BUYER_FIELDS.includes(key as BuyerField);
+                            const on = locked || buyerFields.includes(key as BuyerField);
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                disabled={locked}
+                                aria-pressed={on}
+                                onClick={() =>
+                                  setBuyerFields((current) =>
+                                    current.includes(key as BuyerField)
+                                      ? current.filter((f) => f !== key)
+                                      : [...current, key as BuyerField],
+                                  )
+                                }
+                                className={`px-3 py-2 rounded-lg border text-sm font-medium flex items-center gap-2 text-left transition-colors ${
+                                  on
+                                    ? "bg-white border-adv-orange/40 text-gray-700"
+                                    : "bg-gray-100 border-gray-200 text-gray-400"
+                                } ${locked ? "cursor-default" : "hover:border-adv-orange"}`}
+                              >
+                                {on ? (
+                                  <CheckCircle2 className="w-4 h-4 text-adv-orange shrink-0" />
+                                ) : (
+                                  <span className="w-4 h-4 rounded-full border-2 border-gray-300 shrink-0" />
+                                )}
+                                <span className="truncate">{lang === "lo" ? lo : en}</span>
+                                {locked && (
+                                  <span className="ml-auto text-[10px] font-bold text-gray-400 shrink-0">
+                                    {lang === "lo" ? "ຈຳເປັນ" : "Required"}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
