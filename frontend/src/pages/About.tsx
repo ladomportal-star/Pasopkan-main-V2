@@ -16,7 +16,7 @@ const translations = {
     heroText: 'Pasopkan brings workshops, tours, festivals and bookings in Laos together in one place. Attendees find an event, pay with the bank app they already use and get a QR ticket on their phone. Organizers create an event in minutes and see every sale as it happens.',
     ctaExplore: 'Explore events',
     ctaCreate: 'Create an event',
-    madeIn: 'Made in Laos, for Laos',
+    madeIn: 'Vang Vieng, Laos',
     heroImageAlt: 'Hot air balloon over the mountains of Vang Vieng, Laos',
 
     missionTitle: 'Why we built Pasopkan',
@@ -67,7 +67,7 @@ const translations = {
     heroText: 'Pasopkan ລວມເວີກຊັອບ, ທ່ອງທ່ຽວ, ເທດສະການ ແລະ ການຈອງຕ່າງໆໃນລາວໄວ້ໃນບ່ອນດຽວ. ຜູ້ເຂົ້າຮ່ວມຊອກຫາກິດຈະກຳ, ຊຳລະເງິນຜ່ານແອັບທະນາຄານທີ່ໃຊ້ຢູ່ແລ້ວ ແລະ ໄດ້ຮັບປີ້ QR ໃນມືຖືທັນທີ. ຜູ້ຈັດງານສ້າງກິດຈະກຳໄດ້ພາຍໃນບໍ່ເທົ່າໃດນາທີ ແລະ ເຫັນທຸກຍອດຂາຍທັນທີ.',
     ctaExplore: 'ຄົ້ນຫາກິດຈະກຳ',
     ctaCreate: 'ສ້າງກິດຈະກຳ',
-    madeIn: 'ສ້າງໃນລາວ ເພື່ອຄົນລາວ',
+    madeIn: 'ວັງວຽງ, ລາວ',
     heroImageAlt: 'ບານລົມລອຍຢູ່ເໜືອພູຜາ ວັງວຽງ, ລາວ',
 
     missionTitle: 'ເປັນຫຍັງພວກເຮົາສ້າງ Pasopkan',
