@@ -236,6 +236,11 @@ describe("server enforcement of organizer settings", () => {
       status: "pending",
       couponCode: "HALF",
     });
+    // Retrying checkout replaces the unpaid order, so the coupon can be used again then...
+    const retry = await order("coupon-buyer", event, { couponCode: "HALF" });
+    expect(retry.status).toBe(200);
+    // ...but once an order with the coupon is paid, the per-user limit applies.
+    await db.order.update({ where: { id: retry.body.order.id }, data: { status: "confirmed" } });
     expect((await order("coupon-buyer", event, { couponCode: "HALF" })).status).toBe(422);
   });
 

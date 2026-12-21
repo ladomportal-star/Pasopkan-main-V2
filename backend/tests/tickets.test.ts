@@ -99,6 +99,28 @@ describe("tickets", () => {
     expect(row.quantitySold).toBe(2);
   });
 
+  it("lets a buyer retry checkout without being blocked by their own unpaid order", async () => {
+    const event = await createEvent(app, await as("org"), {
+      tiers: [{ name: "Last seat", priceKip: 50000, quantityTotal: 1 }],
+    });
+    const tier = event.tiers[0].id;
+    const first = await buy("retry1", { eventId: event.id, tierId: tier, quantity: 1 });
+    expect(first.status).toBe(200);
+    // Someone else still cannot take the seat the first buyer is paying for.
+    expect((await buy("retry2", { eventId: event.id, tierId: tier, quantity: 1 })).status).toBe(409);
+    // The same buyer starting checkout again replaces their unpaid order.
+    const again = await buy("retry1", { eventId: event.id, tierId: tier, quantity: 1 });
+    expect(again.status).toBe(200);
+    const old = await db.order.findUniqueOrThrow({
+      where: { id: first.body.order.id },
+      include: { items: true },
+    });
+    expect(old.status).toBe("cancelled");
+    expect(old.items.every((i) => i.status === "void")).toBe(true);
+    const row = await db.ticketTier.findUniqueOrThrow({ where: { id: tier } });
+    expect(row.quantitySold).toBe(1);
+  });
+
   it("respects the per-order limit", async () => {
     const event = await createEvent(app, await as("org"), {
       tiers: [{ name: "Limited", priceKip: 1000, perOrderLimit: 2 }],

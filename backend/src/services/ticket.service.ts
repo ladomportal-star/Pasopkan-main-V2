@@ -253,6 +253,22 @@ export async function createOrder(input: CreateOrderInput) {
     if (!tier) throw new HttpError(404, "Ticket type not found");
     const qty = input.quantity;
     if (!Number.isSafeInteger(qty) || qty < 1) throw new HttpError(400, "Invalid quantity");
+    // First come, first served — but a buyer retrying checkout must not be blocked by their
+    // own unpaid order for the same ticket. Release it (as if it had expired) before counting.
+    // A payment that still arrives for it is refunded by settlePaidPayment.
+    const abandoned = await tx.$queryRaw<Array<{ id: string }>>`
+      UPDATE "Order" o SET status = 'cancelled', "updatedAt" = now()
+      WHERE o."userId" = ${user.id}::uuid AND o."eventId" = ${event.id}::uuid
+        AND o.status = 'pending'
+        AND EXISTS (SELECT 1 FROM "OrderItem" i WHERE i."orderId" = o.id AND i."tierId" = ${tier.id}::uuid)
+      RETURNING o.id`;
+    for (const { id } of abandoned) {
+      await releaseOrderStock(tx, id);
+      await tx.orderItem.updateMany({ where: { orderId: id }, data: { status: "void" } });
+      await tx.auditLog.create({
+        data: { action: "order.replaced", entityType: "Order", entityId: id },
+      });
+    }
     let selectedDate = input.selectedDate;
     if (event.dateType === "booking") {
       const date = input.selectedDate?.slice(0, 10);
