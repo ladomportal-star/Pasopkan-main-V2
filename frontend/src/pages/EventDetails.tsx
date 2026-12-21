@@ -2337,25 +2337,6 @@ export default function EventDetails({
                           })}
                         </div>
 
-                        {event.dateType === "booking" &&
-                          selectedSlotCapacity !== null && (
-                            <div className="p-2.5 bg-amber-50/80 border border-amber-200/80 rounded-xl flex items-center justify-between text-xs text-amber-900 font-semibold shadow-2xs">
-                              <div className="flex items-center gap-1.5">
-                                <Users className="w-3.5 h-3.5 text-adv-orange" />
-                                <span>
-                                  {lang === "en"
-                                    ? `Daily slot limit for ${selectedTimeSlot || "selected slot"}:`
-                                    : `ຄວາມຈຸຕໍ່ວັນສຳລັບຮອບ ${selectedTimeSlot || ""}:`}
-                                </span>
-                              </div>
-                              <span className="font-extrabold text-amber-950 bg-white px-2 py-0.5 rounded-md border border-amber-200 shadow-2xs">
-                                {selectedSlotCapacity}{" "}
-                                {lang === "en"
-                                  ? "people max / day"
-                                  : "ຄົນສູງສຸດ / ວັນ"}
-                              </span>
-                            </div>
-                          )}
                       </div>
                     );
                   })()}
