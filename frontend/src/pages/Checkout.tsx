@@ -344,6 +344,17 @@ export default function Checkout() {
     return () => window.clearInterval(timer);
   }, [paymentExpiresAt]);
 
+  // PhaJay's QR has no expiry of its own, so stop showing it once the order hold ends.
+  // A payment made after that is cancelled and refunded by the backend.
+  const isPaymentExpired = paymentSecondsLeft === 0;
+  const clearPendingPayment = () => {
+    setPaymentReference(null);
+    setHostedCheckoutUrl(null);
+    setBankDeepLink(null);
+    setPaymentQrPayload(null);
+    setPaymentExpiresAt(null);
+  };
+
   const ownersCount =
     event?.requireEveryTicketInfo === false ? 1 : totalQuantity;
   const [ticketOwners, setTicketOwners] = useState(
@@ -745,7 +756,9 @@ export default function Checkout() {
   const handleInitiateCheckout = async (bankId = selectedBank) => {
     if (isProcessing) return;
     if (total > 0 && !bankId) return;
-    if (paymentReference) {
+    const hasActivePayment = Boolean(paymentReference) && !isPaymentExpired;
+    if (paymentReference && isPaymentExpired) clearPendingPayment();
+    if (hasActivePayment) {
       const targetLink = bankDeepLink || hostedCheckoutUrl;
       if (bankId === selectedBank && targetLink) {
         if (isDesktopViewport) {
@@ -1040,11 +1053,33 @@ export default function Checkout() {
               </span>
             </div>
 
+            {isPaymentExpired ? (
+              <div className="mx-auto mt-6 flex max-w-md flex-col items-center rounded-[24px] border border-rose-100 bg-white px-6 py-8 text-center">
+                <Clock className="h-10 w-10 text-rose-500" />
+                <p className="mt-3 text-lg font-black text-adv-slate">
+                  {lang === "lo" ? "QR ໝົດອາຍຸແລ້ວ" : "QR code expired"}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  {lang === "lo"
+                    ? "ໝົດເວລາຊຳລະ 15 ນາທີແລ້ວ. ກະລຸນາຢ່າສະແກນ QR ເກົ່າ, ໃຫ້ສ້າງ QR ໃໝ່ເພື່ອຊຳລະ."
+                    : "The 15-minute payment time has ended. Please don't scan the old QR; get a new one to pay."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleInitiateCheckout(selectedBank)}
+                  disabled={isProcessing}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-adv-orange px-5 py-4 text-base font-black text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isProcessing && <Loader2 className="h-5 w-5 animate-spin" />}
+                  {lang === "lo" ? "ສ້າງ QR ໃໝ່" : "Get a new QR code"}
+                </button>
+              </div>
+            ) : (
+            <>
             {paymentUrl && (
               <button
                 type="button"
                 onClick={() => window.open(paymentUrl, "_blank", "noopener,noreferrer")}
-                disabled={paymentSecondsLeft === 0}
                 className="mt-3 flex min-h-16 w-full items-center justify-center gap-3 rounded-2xl bg-adv-orange px-5 py-4 text-center text-base font-black text-white shadow-[0_10px_20px_rgba(255,94,0,0.2)] transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xl"
               >
                 <Zap className="h-6 w-6 shrink-0 fill-current" />
@@ -1077,6 +1112,8 @@ export default function Checkout() {
                 <Download className="h-4 w-4" />
                 {lang === "lo" ? "ດາວໂຫຼດຮູບ QR ເພື່ອສະແກນໃນແອັບ" : "Download QR code"}
               </button>
+            )}
+            </>
             )}
 
           </div>
@@ -1651,13 +1688,20 @@ export default function Checkout() {
                               {lang === "lo" ? "ເລກອ້າງອີງ: " : "Reference: "}{paymentReference}
                             </p>
                           </div>
-                          {paymentQrPayload && (
+                          {paymentQrPayload && !isPaymentExpired && (
                             <div className="rounded-xl border border-gray-200 bg-white p-3">
                               <QRCodeSVG value={paymentQrPayload} size={176} level="M" includeMargin />
                             </div>
                           )}
                         </div>
-                        {!paymentQrPayload && (
+                        {isPaymentExpired && (
+                          <p className="mt-3 text-sm font-semibold text-rose-600">
+                            {lang === "lo"
+                              ? "QR ໝົດອາຍຸແລ້ວ. ກົດປຸ່ມດ້ານລຸ່ມເພື່ອສ້າງ QR ໃໝ່."
+                              : "This QR code has expired. Use the button below to get a new one."}
+                          </p>
+                        )}
+                        {!paymentQrPayload && !isPaymentExpired && (
                           <p className="mt-3 text-sm text-gray-600">
                             {lang === "lo" ? "ກຳລັງລໍຖ້າຂໍ້ມູນ QR ຈາກຜູ້ໃຫ້ບໍລິການ..." : "Waiting for the provider's QR payment details..."}
                           </p>
@@ -1668,7 +1712,9 @@ export default function Checkout() {
                             onClick={() => void handleInitiateCheckout(selectedBank)}
                             className="mt-4 w-full rounded-xl bg-adv-orange px-4 py-3 font-bold text-white shadow-sm transition-colors hover:bg-orange-600"
                           >
-                            {lang === "lo" ? "ເປີດໜ້າຊຳລະ" : "Open payment page"}
+                            {isPaymentExpired
+                              ? lang === "lo" ? "ສ້າງ QR ໃໝ່" : "Get a new QR code"
+                              : lang === "lo" ? "ເປີດໜ້າຊຳລະ" : "Open payment page"}
                           </button>
                         )}
                         <p className="mt-3 text-center text-xs text-gray-500">
