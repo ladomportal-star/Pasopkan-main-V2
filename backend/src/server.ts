@@ -6,6 +6,7 @@ import { releaseExpiredOrders } from "./services/ticket.service.ts";
 import { printStartupBanner } from "./utils/startupBanner.ts";
 import { paymentService } from "./services/payment.service.ts";
 import { extendBookingWindows } from "./services/booking-window.service.ts";
+import { backfillEventSlugs } from "./services/event-slug.service.ts";
 import { processWhatsAppOutbox, queueDailyWhatsAppSummaries } from "./services/whatsapp.service.ts";
 
 checkEnv((msg) => logger.warn("[env]", msg));
@@ -90,6 +91,11 @@ const rollBookingWindows = () =>
 void rollBookingWindows();
 const bookingWindow = setInterval(rollBookingWindows, 6 * 60 * 60 * 1000);
 bookingWindow.unref();
+
+// Events made before name-based web addresses get a slug once.
+void backfillEventSlugs().catch((err) =>
+  logger.error("[slug] backfilling event slugs failed:", err.message),
+);
 
 // Listen-time errors (e.g. port already taken) - clear message, clean exit
 server.on("error", (err: NodeJS.ErrnoException) => {

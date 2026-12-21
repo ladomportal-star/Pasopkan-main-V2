@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Gauge, Layers, Clock, Flame } from 'lucide-react';
-import { LaoEvent, getEventStatus } from '../data/events';
+import { LaoEvent, eventPath, getEventStatus } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { formatEventDateRange } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
@@ -106,7 +106,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       viewport={{ once: true }}
       className={`group relative flex flex-col commerce-card overflow-hidden cursor-pointer snap-start rounded-2xl sm:rounded-[2rem] ${className || 'shrink-0 w-[200px] sm:w-[240px] md:w-[280px]'}`}
-      onClick={() => navigate(`/event/${event.id}`, { state: { from: location.pathname + location.search, event } })}
+      onClick={() => navigate(eventPath(event), { state: { from: location.pathname + location.search, event } })}
     >
       {/* Visual Header */}
       <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">

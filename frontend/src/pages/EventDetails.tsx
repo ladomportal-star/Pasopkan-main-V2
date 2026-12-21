@@ -54,10 +54,10 @@ import {
   ExternalLink,
   Video,
 } from "lucide-react";
-import { LaoEvent, TicketTier, Coupon } from "../data/events";
+import { LaoEvent, TicketTier, Coupon, eventPath } from "../data/events";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
-import { fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
+import { BOOKING_WINDOW_DAYS, fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
 import { formatEventDateRange } from "../lib/dateFormat";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
@@ -298,6 +298,12 @@ function InlineCalendar({
   const todayYear = today.getFullYear();
   const todayMonth = today.getMonth();
   const todayDateStr = formatDateString(todayYear, todayMonth, today.getDate());
+  const lastBookable = new Date(todayYear, todayMonth, today.getDate() + BOOKING_WINDOW_DAYS - 1);
+  const lastBookableDateStr = formatDateString(
+    lastBookable.getFullYear(),
+    lastBookable.getMonth(),
+    lastBookable.getDate(),
+  );
 
   // Determine initial year and month to display
   const firstTargetDate =
@@ -450,8 +456,11 @@ function InlineCalendar({
           let isToday = dateStr === todayDateStr;
 
           if (dateType === "booking") {
+            // Buyers can book from today up to BOOKING_WINDOW_DAYS ahead.
             const withinRange =
-              dateStr >= todayDateStr && (!bookingEndDate || dateStr <= bookingEndDate);
+              dateStr >= todayDateStr &&
+              dateStr <= lastBookableDateStr &&
+              (!bookingEndDate || dateStr <= bookingEndDate);
             const matchesDay =
               !bookingAvailableDays ||
               bookingAvailableDays.length === 0 ||
@@ -989,12 +998,21 @@ export default function EventDetails({
       applyEvent(previewEventData);
     } else if (id) {
       const stateEvent = location.state?.event as LaoEvent | undefined;
-      if (stateEvent && String(stateEvent.id) === String(id)) {
+      if (stateEvent && (String(stateEvent.id) === String(id) || stateEvent.slug === id)) {
         applyEvent(stateEvent);
       }
       api.getEvent(id).then(async (res) => {
         if (res.data?.event) {
-          applyEvent(fromBackendEvent(res.data.event));
+          const loaded = fromBackendEvent(res.data.event);
+          applyEvent(loaded);
+          // An old link by id shows the event name in the address bar instead.
+          if (!cancelled && loaded.slug && loaded.slug !== id) {
+            window.history.replaceState(
+              window.history.state,
+              "",
+              eventPath(loaded) + window.location.search + window.location.hash,
+            );
+          }
           return;
         }
         const catalog = await listAllPublicEvents();
@@ -1251,7 +1269,7 @@ export default function EventDetails({
 
     if (!isAuthenticated) {
       try {
-        sessionStorage.setItem(LOGIN_RETURN_KEY, `/event/${event.id}`);
+        sessionStorage.setItem(LOGIN_RETURN_KEY, eventPath(event));
       } catch {}
       navigate("/login", {
         state: {
@@ -2145,6 +2163,13 @@ export default function EventDetails({
                         ? "Select Event Date"
                         : "ເລືອກວັນທີຈັດງານ"}
                   </label>
+                  {event.dateType === "booking" && (
+                    <p className="text-xs text-gray-500">
+                      {lang === "en"
+                        ? `Book from today up to ${BOOKING_WINDOW_DAYS} days ahead`
+                        : `ຈອງໄດ້ແຕ່ມື້ນີ້ ຫາ ${BOOKING_WINDOW_DAYS} ມື້ຂ້າງໜ້າ`}
+                    </p>
+                  )}
                   <InlineCalendar
                     selectedDate={selectedVisitDate}
                     onDateChange={(date) => setSelectedVisitDate(date)}

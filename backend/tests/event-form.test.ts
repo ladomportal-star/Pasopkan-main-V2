@@ -5,6 +5,8 @@ import { db } from "../src/config/database.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
 import { fromBackendEvent, toEventPayload } from "../../frontend/src/lib/eventPayload.ts";
+import { soon } from "./helpers/dates.ts";
+const D1 = soon(1);
 
 const app = createApp();
 const question = {
@@ -266,7 +268,7 @@ describe("server enforcement of organizer settings", () => {
   it("limits booking session capacity across ticket types", async () => {
     const event = await createEvent(app, await as("booking-host"), {
       dateType: "booking",
-      dates: [{ date: "2099-12-01", timeSlots: ["09:00"] }],
+      dates: [{ date: D1, timeSlots: ["09:00"] }],
       privateDetails: { bookingSlotCapacities: { "09:00": 1 } },
       tiers: [
         { name: "Free A", priceKip: 0, quantityTotal: 10 },
@@ -274,14 +276,13 @@ describe("server enforcement of organizer settings", () => {
       ],
     });
     expect(
-      (await order("booking-buyer", event, { selectedDate: "2099-12-01", selectedTime: "10:00" }))
-        .status,
+      (await order("booking-buyer", event, { selectedDate: D1, selectedTime: "10:00" })).status,
     ).toBe(422);
     const results = await Promise.all([
-      order("booking-race-1", event, { selectedDate: "2099-12-01", selectedTime: "09:00" }),
+      order("booking-race-1", event, { selectedDate: D1, selectedTime: "09:00" }),
       order("booking-race-2", event, {
         tierId: event.tiers[1].id,
-        selectedDate: "2099-12-01",
+        selectedDate: D1,
         selectedTime: "09:00",
       }),
     ]);

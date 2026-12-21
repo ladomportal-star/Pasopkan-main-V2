@@ -81,7 +81,10 @@ describe("sitemap", () => {
     expect(res.headers["content-type"]).toMatch(/application\/xml/);
     expect(res.text).toContain("<loc>https://pasopkan.la/</loc>");
     expect(res.text).toContain("<loc>https://pasopkan.la/category/festival</loc>");
-    expect(res.text).toContain(`<loc>https://pasopkan.la/event/${live.id}</loc>`);
-    expect(res.text).not.toContain(draft.id);
+    const slugOf = async (id: string) =>
+      (await db.event.findUniqueOrThrow({ where: { id } })).slug!;
+    // Event links use the event name, not the id.
+    expect(res.text).toContain(`<loc>https://pasopkan.la/event/${await slugOf(live.id)}</loc>`);
+    expect(res.text).not.toContain(`/event/${await slugOf(draft.id)}<`);
   });
 });

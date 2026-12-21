@@ -21,7 +21,12 @@ describe("organizer terms acceptance", () => {
       (await request(app).post("/api/events").set(headers).send({ title: "Before terms" })).status,
     ).toBe(400);
     expect(
-      (await request(app).post("/api/organizer/terms-acceptance").set(headers).send({ accepted: false })).status,
+      (
+        await request(app)
+          .post("/api/organizer/terms-acceptance")
+          .set(headers)
+          .send({ accepted: false })
+      ).status,
     ).toBe(400);
 
     const first = await request(app)
@@ -59,11 +64,16 @@ describe("organizer terms acceptance", () => {
   it("does not allow an unapproved account to record organizer acceptance", async () => {
     const headers = await as("not-organizer-terms");
     await db.user.create({ data: { authId: "not-organizer-terms" } });
+    expect((await request(app).get("/api/organizer/terms-acceptance").set(headers)).status).toBe(
+      403,
+    );
     expect(
-      (await request(app).get("/api/organizer/terms-acceptance").set(headers)).status,
-    ).toBe(403);
-    expect(
-      (await request(app).post("/api/organizer/terms-acceptance").set(headers).send({ accepted: true })).status,
+      (
+        await request(app)
+          .post("/api/organizer/terms-acceptance")
+          .set(headers)
+          .send({ accepted: true })
+      ).status,
     ).toBe(403);
   });
 });

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { eventPath } from "../data/events";
 import {
   Activity,
   AlertTriangle,
@@ -1185,7 +1186,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
 
                           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
                             <Link
-                              to={`/event/${event.id}`}
+                              to={eventPath(event)}
                               target="_blank"
                               rel="noreferrer"
                               className={buttonClass("ghost", "sm")}
@@ -1355,7 +1356,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                       </div>
                                       <div className="min-w-0">
                                         <Link
-                                          to={`/event/${event.id}`}
+                                          to={eventPath(event)}
                                           target="_blank"
                                           rel="noreferrer"
                                           className="block max-w-[340px] truncate font-medium text-slate-900 hover:text-orange-600"
@@ -1386,7 +1387,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                   <td className={table.td}>
                                     <div className="flex justify-end gap-1">
                                       <Link
-                                        to={`/event/${event.id}`}
+                                        to={eventPath(event)}
                                         target="_blank"
                                         rel="noreferrer"
                                         aria-label={tr("ເບິ່ງໜ້າກິດຈະກຳ")}
@@ -1441,7 +1442,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-start justify-between gap-2">
-                                  <Link to={`/event/${event.id}`} className="line-clamp-2 font-medium text-slate-900">
+                                  <Link to={eventPath(event)} className="line-clamp-2 font-medium text-slate-900">
                                     {event.title}
                                   </Link>
                                   <div className="-mr-1 flex shrink-0">

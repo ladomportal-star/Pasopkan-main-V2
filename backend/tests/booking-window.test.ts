@@ -1,3 +1,5 @@
+import request from "supertest";
+import { soon } from "./helpers/dates.ts";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { db } from "../src/config/database.ts";
@@ -29,7 +31,7 @@ describe("booking events have no end date", () => {
     });
 
     const now = new Date("2099-10-01T05:00:00Z");
-    expect(await extendBookingWindows(now)).toBeGreaterThan(40);
+    expect(await extendBookingWindows(now)).toBeGreaterThan(4);
 
     const rows = await db.eventDate.findMany({
       where: { eventId: event.id },
@@ -62,5 +64,32 @@ describe("booking events have no end date", () => {
     expect(await extendBookingWindows(new Date(now.getTime() + 7 * 86_400_000))).toBe(2);
     // Drafts are not extended.
     expect(await db.eventDate.count({ where: { eventId: draft.id } })).toBe(1);
+  });
+
+  it("lets buyers book only from today up to 30 days ahead", async () => {
+    const owner = await as("limit-host");
+    const days = [soon(-1), soon(0), soon(29), soon(30)];
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: days.map((date) => ({ date, timeSlots: ["09:00"] })),
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    const book = async (buyer: string, selectedDate: string) =>
+      (
+        await request(app)
+          .post("/api/tickets")
+          .set(await as(buyer))
+          .send({
+            eventId: event.id,
+            tierId: event.tiers[0].id,
+            quantity: 1,
+            selectedDate,
+            selectedTime: "09:00",
+          })
+      ).status;
+    expect(await book("limit-1", soon(-1))).toBe(422);
+    expect(await book("limit-2", soon(0))).toBe(200);
+    expect(await book("limit-3", soon(29))).toBe(200);
+    expect(await book("limit-4", soon(30))).toBe(422);
   });
 });

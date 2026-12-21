@@ -1,3 +1,4 @@
+import { BOOKING_WINDOW_DAYS, laosToday, lastBookableDay } from "./booking-window.service.ts";
 import { randomInt } from "node:crypto";
 import { db } from "../config/database.ts";
 import { env } from "../config/env.ts";
@@ -257,6 +258,12 @@ export async function createOrder(input: CreateOrderInput) {
       const date = input.selectedDate?.slice(0, 10);
       if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !input.selectedTime)
         throw new HttpError(422, "Select a valid booking date and time");
+      // Booking opens from today up to BOOKING_WINDOW_DAYS ahead.
+      if (date < laosToday(new Date()) || date > lastBookableDay())
+        throw new HttpError(
+          422,
+          `Bookings are open from today up to ${BOOKING_WINDOW_DAYS} days ahead`,
+        );
       const bookingDate = await tx.eventDate.findFirst({
         where: {
           eventId: event.id,

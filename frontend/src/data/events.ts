@@ -803,3 +803,7 @@ export function getEventStatus(event: LaoEvent): 'sold_out' | 'selling_fast' | '
   
   return undefined;
 }
+
+/** The event page address: the event name when it has one, else its id. */
+export const eventPath = (event: { id: string | number; slug?: string | null }) =>
+  `/event/${encodeURIComponent(String(event.slug || event.id))}`;

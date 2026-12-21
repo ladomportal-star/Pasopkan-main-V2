@@ -42,7 +42,7 @@ const boundary = (value: unknown, end = false): string | null => {
 };
 // Booking events open on weekdays ("Mon", "Tue", ...). The API sells by calendar
 // date, so each chosen weekday becomes a real date for the next BOOKING_WINDOW_DAYS.
-export const BOOKING_WINDOW_DAYS = 180;
+export const BOOKING_WINDOW_DAYS = 30;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const isIsoDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const weekdayOf = (v: unknown) => {

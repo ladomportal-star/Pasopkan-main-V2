@@ -41,9 +41,11 @@ describe("map link resolver only fetches Google", () => {
   });
 
   it("stops when Google redirects off Google", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(null, { status: 302, headers: { location: "http://127.0.0.1/secret" } }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(null, { status: 302, headers: { location: "http://127.0.0.1/secret" } }),
+      );
     const res = await request(app)
       .get("/api/resolve-map-url")
       .query({ url: "https://maps.app.goo.gl/abc123" });
