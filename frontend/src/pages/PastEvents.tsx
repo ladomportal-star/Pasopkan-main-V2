@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Calendar as CalendarIcon, MapPin, Inbox, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { LaoEvent } from '../data/events';
+import { LaoEvent, eventPath } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -146,7 +146,7 @@ export default function PastEvents() {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 rounded-2xl hover:bg-gray-50/50 transition-all group border border-transparent hover:border-gray-100 bg-white">
                     <Link
-                      to={`/event/${event.id}`}
+                      to={eventPath(event)}
                       className="flex items-center gap-4 flex-1 min-w-0"
                     >
                       <img 
@@ -180,7 +180,7 @@ export default function PastEvents() {
                     {/* Action Button: View Event */}
                     <div className="flex items-center gap-2 self-end sm:self-auto shrink-0 pl-20 sm:pl-0">
                       <button
-                        onClick={() => navigate(`/event/${event.id}`)}
+                        onClick={() => navigate(eventPath(event))}
                         className="h-9 px-3.5 sm:px-4 rounded-xl text-xs font-black bg-slate-800 text-black hover:bg-slate-900 transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-95 shrink-0"
                       >
                         <span>{t.viewEvent}</span>

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Search, X, Calendar, MapPin } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { LaoEvent } from '../data/events';
+import { LaoEvent, eventPath } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
@@ -92,7 +92,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
 
   const handleSelect = (id: string) => {
     const matched = searchEvents.find((evt) => String(evt.id) === String(id));
-    navigate(`/event/${id}`, { state: { from: location.pathname + location.search, event: matched } });
+    navigate(matched ? eventPath(matched) : `/event/${id}`, { state: { from: location.pathname + location.search, event: matched } });
     onClose();
   };
 

@@ -27,6 +27,7 @@ import OtpInput from "../components/OtpInput";
 import SEO from "../components/SEO";
 import { LOGIN_RETURN_KEY, safeLoginReturn } from "../lib/authAccess";
 import { showErrorAlert } from "../lib/alerts";
+import { eventPath } from "../data/events";
 import {
   getTermsSettings,
   getPrivacySettings,
@@ -166,7 +167,7 @@ export default function Login({
       try {
         const oauthReturn =
           /^\/checkout(?:[?#]|$)/.test(destination) && location.state?.returnState?.event?.id
-            ? `/event/${location.state.returnState.event.id}`
+            ? eventPath(location.state.returnState.event)
             : destination;
         sessionStorage.setItem(LOGIN_RETURN_KEY, oauthReturn);
       } catch {}

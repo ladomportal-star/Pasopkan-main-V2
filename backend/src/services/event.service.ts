@@ -10,6 +10,7 @@ import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { publicBookingClosures, readBookingOverrides } from "./booking-overrides.service.ts";
 import { sanitizeRichText } from "../utils/html.ts";
+import { uniqueEventSlug } from "./event-slug.service.ts";
 const publicInclude = {
   tiers: { orderBy: { sortOrder: "asc" } },
   dates: { orderBy: { date: "asc" } },
@@ -116,6 +117,7 @@ function columns(body: Partial<CreateEventBody>) {
     dates: _d,
     coupons: _c,
     legacyId: _l,
+    slug: _slug,
     termsAccepted: _terms,
     submissionOtp: _otp,
     startDate,
@@ -249,7 +251,12 @@ export async function createEvent(body: CreateEventBody, uid: string) {
         update: {},
       }));
     const event = await tx.event.create({
-      data: { ...columns(body), title: body.title, organizerId: organizer.id },
+      data: {
+        ...columns(body),
+        title: body.title,
+        slug: await uniqueEventSlug(tx, body.title),
+        organizerId: organizer.id,
+      },
     });
     await children(tx, event.id, body);
     await savePrivateDetails(tx, event.id, body.privateDetails);
@@ -390,6 +397,13 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
     if (patch.status === "published" || patch.status === "pending_review")
       Object.assign(data, { rejectionReason: null });
     if (organizerLiveEdit) data.status = "pending_review";
+    // The web address follows the title until the event first goes on sale; after that
+    // it stays put so shared links keep working.
+    const neverLive = ["draft", "pending_review", "rejected"].includes(event.status);
+    if (!event.slug || (neverLive && patch.title !== undefined && patch.title !== event.title))
+      Object.assign(data, {
+        slug: await uniqueEventSlug(tx, patch.title ?? event.title, event.id),
+      });
     // Operational edits to a live event may only touch the organizer's public
     // links; payout account and buyer-facing details stay as reviewed.
     const operationalLiveEdit =

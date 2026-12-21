@@ -54,7 +54,7 @@ import {
   ExternalLink,
   Video,
 } from "lucide-react";
-import { LaoEvent, TicketTier, Coupon } from "../data/events";
+import { LaoEvent, TicketTier, Coupon, eventPath } from "../data/events";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
 import { BOOKING_WINDOW_DAYS, fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
@@ -998,12 +998,21 @@ export default function EventDetails({
       applyEvent(previewEventData);
     } else if (id) {
       const stateEvent = location.state?.event as LaoEvent | undefined;
-      if (stateEvent && String(stateEvent.id) === String(id)) {
+      if (stateEvent && (String(stateEvent.id) === String(id) || stateEvent.slug === id)) {
         applyEvent(stateEvent);
       }
       api.getEvent(id).then(async (res) => {
         if (res.data?.event) {
-          applyEvent(fromBackendEvent(res.data.event));
+          const loaded = fromBackendEvent(res.data.event);
+          applyEvent(loaded);
+          // An old link by id shows the event name in the address bar instead.
+          if (!cancelled && loaded.slug && loaded.slug !== id) {
+            window.history.replaceState(
+              window.history.state,
+              "",
+              eventPath(loaded) + window.location.search + window.location.hash,
+            );
+          }
           return;
         }
         const catalog = await listAllPublicEvents();
@@ -1260,7 +1269,7 @@ export default function EventDetails({
 
     if (!isAuthenticated) {
       try {
-        sessionStorage.setItem(LOGIN_RETURN_KEY, `/event/${event.id}`);
+        sessionStorage.setItem(LOGIN_RETURN_KEY, eventPath(event));
       } catch {}
       navigate("/login", {
         state: {
