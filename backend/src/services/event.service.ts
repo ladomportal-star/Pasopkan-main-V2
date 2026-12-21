@@ -133,6 +133,45 @@ function columns(body: Partial<CreateEventBody>) {
     ...(rest.buyerFields === null ? { buyerFields: PrismaNS.DbNull } : {}),
   };
 }
+/**
+ * Edit the ticket tiers of an event that already has orders. Tiers are matched by position;
+ * names, descriptions, quantities and limits may change and new tiers may be added, but a
+ * sold tier keeps its price, is not removed, and cannot drop below what it has sold.
+ */
+async function updateSoldTiers(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  tiers: NonNullable<UpdateEventBody["tiers"]>,
+) {
+  const existing = await tx.ticketTier.findMany({
+    where: { eventId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  if (tiers.length < existing.length)
+    throw new HttpError(409, "Ticket types cannot be removed after orders exist");
+  for (const [i, current] of existing.entries()) {
+    const next = tiers[i];
+    if (next.priceKip !== current.priceKip)
+      throw new HttpError(409, `The price of "${current.name}" cannot change after orders exist`);
+    if (next.quantityTotal != null && next.quantityTotal < current.quantitySold)
+      throw new HttpError(
+        409,
+        `"${current.name}" has already sold ${current.quantitySold}; its quantity cannot be lower`,
+      );
+    await tx.ticketTier.update({
+      where: { id: current.id },
+      data: {
+        name: next.name,
+        description: next.description ?? null,
+        quantityTotal: next.quantityTotal ?? null,
+        perOrderLimit: next.perOrderLimit ?? null,
+        sortOrder: next.sortOrder,
+      },
+    });
+  }
+  const added = tiers.slice(existing.length);
+  if (added.length) await tx.ticketTier.createMany({ data: added.map((t) => ({ ...t, eventId })) });
+}
 async function children(
   tx: Prisma.TransactionClient,
   eventId: string,
@@ -342,8 +381,11 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
       throw new HttpError(403, "Only admins may set review reasons");
     if (patch.status === "cancelled")
       throw new HttpError(409, "Use the audited cancellation workflow");
-    if (patch.tiers !== undefined && (await tx.order.count({ where: { eventId: event.id } })))
-      throw new HttpError(409, "Ticket tiers cannot be replaced after orders exist");
+    // Once tickets are sold, orders point at their tiers: edit those tiers in place
+    // instead of replacing them.
+    const tiersInPlace =
+      patch.tiers !== undefined && (await tx.order.count({ where: { eventId: event.id } })) > 0;
+    if (tiersInPlace) await updateSoldTiers(tx, event.id, patch.tiers!);
     const data = columns(patch);
     if (patch.status === "published" || patch.status === "pending_review")
       Object.assign(data, { rejectionReason: null });
@@ -357,10 +399,11 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
         ? { organizerSocialLinks: patch.privateDetails.organizerSocialLinks }
         : patch.privateDetails;
     await tx.event.update({ where: { id: event.id }, data });
-    if (patch.tiers !== undefined) await tx.ticketTier.deleteMany({ where: { eventId: event.id } });
+    if (patch.tiers !== undefined && !tiersInPlace)
+      await tx.ticketTier.deleteMany({ where: { eventId: event.id } });
     if (patch.dates !== undefined) await tx.eventDate.deleteMany({ where: { eventId: event.id } });
     if (patch.coupons !== undefined) await tx.coupon.deleteMany({ where: { eventId: event.id } });
-    await children(tx, event.id, patch);
+    await children(tx, event.id, tiersInPlace ? { ...patch, tiers: undefined } : patch);
     await savePrivateDetails(tx, event.id, privateDetails);
     if (operationalLiveEdit)
       await tx.auditLog.create({
