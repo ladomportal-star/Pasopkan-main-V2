@@ -525,7 +525,8 @@ export default function Account() {
     const rows = await listAllMyEvents({ token });
     if (eventOwnerRef.current !== ownerId) return;
     setEventsLoadError(false);
-    const mine = rows.map((e) => {
+    // Rejected submissions are not managed here; the rejection notification explains why.
+    const mine = rows.filter((e) => e.status !== "rejected").map((e) => {
       const mapped = fromBackendEvent(e);
       const registered = (mapped.ticketTiers || []).reduce(
         (sum: number, tier: any) => sum + (Number(tier.sold) || 0),
