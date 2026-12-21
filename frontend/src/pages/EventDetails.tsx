@@ -2198,7 +2198,9 @@ export default function EventDetails({
                       </span>
                     </div>
                   )}
-                  {event.dateType === "booking" && (
+                  {/* Shown only when there is something to say, never as an empty box. */}
+                  {event.dateType === "booking" &&
+                    (event.bookingCapacity || event.bookingApprovalMode) && (
                     <div className="p-3 bg-amber-50/60 border border-amber-200/60 rounded-xl text-xs space-y-2">
                       {event.bookingCapacity && (
                         <div className="flex items-center justify-between text-amber-800 text-xs">
