@@ -572,8 +572,10 @@ export default function Checkout() {
         return false;
       }
 
+      // Email is checked only when the organizer asks for it (or the buyer typed one).
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (email.includes(" ") || !emailRegex.test(email)) {
+      const checkEmail = asked.has("email") || email !== "";
+      if (checkEmail && (email.includes(" ") || !emailRegex.test(email))) {
         void showErrorAlert(
           lang === "lo"
             ? `ກະລຸນາປ້ອນອີເມວໃຫ້ຖືກຕ້ອງ ສຳລັບຜູ້ເຂົ້າຮ່ວມທີ ${i + 1} (ຫ້າມຍະຫວ່າງ).`
