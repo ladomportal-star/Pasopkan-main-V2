@@ -7570,7 +7570,7 @@ export default function CreateEvent() {
                   </p>
                 ) : (
                   <OrganizerEventAnalytics
-                    events={localEvents}
+                    events={localEvents.filter((event) => event.status !== "rejected")}
                     lang={lang as "en" | "lo"}
                     currency={currency}
                     onSelectEventForModal={(event) => setSelectedEvent(event)}
