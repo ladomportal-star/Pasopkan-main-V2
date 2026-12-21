@@ -35,10 +35,17 @@ afterEach(() => {
 describe("admin SMS alerts", () => {
   it("reads up to five valid Lao mobiles from ADMIN_ALERT_PHONES", () => {
     expect(adminAlertPhones("")).toEqual([]);
-    expect(adminAlertPhones("020 5555 1234, +8562055551234; 2099998888 12345 +66812345678")).toEqual(
-      ["+8562055551234", "+8562099998888"],
-    );
-    const many = ["2011111111", "2022222222", "2033333333", "2044444444", "2055555555", "2066666666"];
+    expect(
+      adminAlertPhones("020 5555 1234, +8562055551234; 2099998888 12345 +66812345678"),
+    ).toEqual(["+8562055551234", "+8562099998888"]);
+    const many = [
+      "2011111111",
+      "2022222222",
+      "2033333333",
+      "2044444444",
+      "2055555555",
+      "2066666666",
+    ];
     expect(adminAlertPhones(many.join(","))).toHaveLength(5);
   });
 

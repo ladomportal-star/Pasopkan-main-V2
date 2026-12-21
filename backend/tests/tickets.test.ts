@@ -165,7 +165,10 @@ describe("tickets", () => {
       });
     };
     const refund = async (who: string, orderId: string) =>
-      request(app).post(`/api/tickets/${orderId}/refund`).set(await as(who)).send({});
+      request(app)
+        .post(`/api/tickets/${orderId}/refund`)
+        .set(await as(who))
+        .send({});
 
     await setStart(72);
     const early = await buy("early-buyer", { eventId: event.id, tierId: tier, quantity: 1 });

@@ -15,6 +15,8 @@ import {
 } from "../src/services/whatsapp.service.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
+import { soon } from "./helpers/dates.ts";
+const BOOK_DAY = soon(1);
 
 const app = createApp();
 
@@ -61,16 +63,16 @@ async function hostWithEvent(host: string) {
     tiers: [{ name: "General", priceKip: 100000, quantityTotal: 10 }],
   });
 }
-/** An organizer's booking event, bookable on 20 Dec 2026 at 14:00. */
+/** An organizer's booking event, bookable tomorrow at 14:00. */
 async function hostWithBookingEvent(host: string) {
   const event = await hostWithEvent(host);
   await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
   await db.eventDate.create({
-    data: { eventId: event.id, date: new Date("2026-12-20T00:00:00Z"), timeSlots: ["14:00"] },
+    data: { eventId: event.id, date: new Date(`${BOOK_DAY}T00:00:00Z`), timeSlots: ["14:00"] },
   });
   return event;
 }
-const bookedSlot = { selectedDate: "2026-12-20", selectedTime: "14:00" };
+const bookedSlot = { selectedDate: BOOK_DAY, selectedTime: "14:00" };
 
 async function paidOrder(
   eventId: string,
@@ -310,7 +312,13 @@ describe("WhatsApp alert for booking events", () => {
         to: "+8562055551240",
         template: env.whatsapp.bookingTemplate,
         language: "en",
-        params: ["2", "That Luang Concert", "20/12/2026 14:00", order.orderNumber, "200,000 LAK"],
+        params: [
+          "2",
+          "That Luang Concert",
+          `${BOOK_DAY.slice(8, 10)}/${BOOK_DAY.slice(5, 7)}/${BOOK_DAY.slice(0, 4)} 14:00`,
+          order.orderNumber,
+          "200,000 LAK",
+        ],
       },
     ]);
     expect(
@@ -408,7 +416,14 @@ describe("WhatsApp alerts to several numbers", () => {
     await hostWithEvent("wa-multi");
     const tooMany = await savePrefs("wa-multi", {
       whatsappMode: "daily",
-      whatsappPhones: ["02055551231", "02055551232", "02055551233", "02055551234", "02055551235", "02055551236"],
+      whatsappPhones: [
+        "02055551231",
+        "02055551232",
+        "02055551233",
+        "02055551234",
+        "02055551235",
+        "02055551236",
+      ],
     });
     expect(tooMany.status).toBe(400);
     const invalid = await savePrefs("wa-multi", {
@@ -477,13 +492,19 @@ describe("WhatsApp alerts to several numbers", () => {
     });
     expect(bookingAlerts.map((m) => m.toPhone)).toEqual(phones);
     expect(bookingAlerts.map((m) => m.dedupeKey).sort()).toEqual(
-      [`order:${booked.id}`, `order:${booked.id}:${phones[1]}`, `order:${booked.id}:${phones[2]}`].sort(),
+      [
+        `order:${booked.id}`,
+        `order:${booked.id}:${phones[1]}`,
+        `order:${booked.id}:${phones[2]}`,
+      ].sort(),
     );
     expect(new Set(bookingAlerts.map((m) => JSON.stringify(m.params))).size).toBe(1);
 
     // Standard events wait for the summary; it goes to every number too.
     const sale = await paidOrder(event.id, event.tiers[0].id, "wa-fan-b2");
-    expect(await db.whatsAppMessage.count({ where: { dedupeKey: { startsWith: `order:${sale.id}` } } })).toBe(0);
+    expect(
+      await db.whatsAppMessage.count({ where: { dedupeKey: { startsWith: `order:${sale.id}` } } }),
+    ).toBe(0);
     await db.order.update({
       where: { id: sale.id },
       data: { paidAt: new Date("2026-12-15T03:00:00Z") },

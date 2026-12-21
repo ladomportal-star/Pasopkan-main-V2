@@ -1,12 +1,13 @@
 import { db } from "../config/database.ts";
 import type { Prisma } from "../lib/prisma.ts";
 
-/** How far ahead a live booking event can be booked. The window rolls forward every day. */
-export const BOOKING_WINDOW_DAYS = 180;
+/** Buyers can book a booking event from today up to this many days ahead (today included). */
+export const BOOKING_WINDOW_DAYS = 30;
 const DAY_MS = 86_400_000;
 const LIVE = ["published", "sold_out"] as const;
 
-const laosToday = (now: Date) => new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+export const laosToday = (now: Date) =>
+  new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
@@ -63,4 +64,10 @@ export async function extendBookingWindows(now = new Date()): Promise<number> {
     added += rows.length;
   }
   return added;
+}
+
+/** The last day buyers may book right now (Vientiane date, YYYY-MM-DD). */
+export function lastBookableDay(now = new Date()): string {
+  const today = laosToday(now);
+  return dayOf(new Date(Date.parse(`${today}T00:00:00Z`) + (BOOKING_WINDOW_DAYS - 1) * DAY_MS));
 }

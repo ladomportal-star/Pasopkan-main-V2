@@ -3,6 +3,10 @@ import request from "supertest";
 import { createApp } from "../src/app.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
+import { soon } from "./helpers/dates.ts";
+const D2 = soon(2);
+const D3 = soon(3);
+const D4 = soon(4);
 
 const app = createApp();
 
@@ -18,8 +22,8 @@ describe("organizer booking day settings", () => {
     const event = await createEvent(app, owner, {
       dateType: "booking",
       dates: [
-        { date: "2099-12-01", timeSlots: ["09:00", "13:00"] },
-        { date: "2099-12-02", timeSlots: ["09:00", "13:00"] },
+        { date: D2, timeSlots: ["09:00", "13:00"] },
+        { date: D3, timeSlots: ["09:00", "13:00"] },
       ],
       tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
     });
@@ -30,28 +34,28 @@ describe("organizer booking day settings", () => {
       .set(owner)
       .send({
         overrides: {
-          "2099-12-01": { isClosed: true, notes: "Staff holiday" },
-          "2099-12-02": { slotOverrides: { "09:00": { isPaused: true } } },
+          [D2]: { isClosed: true, notes: "Staff holiday" },
+          [D3]: { slotOverrides: { "09:00": { isPaused: true } } },
         },
       });
     expect(saved.status).toBe(200);
 
-    const closedDay = await order("overrides-buyer-1", event.id, tierId, "2099-12-01", "13:00");
+    const closedDay = await order("overrides-buyer-1", event.id, tierId, D2, "13:00");
     expect(closedDay.status).toBe(422);
     expect(closedDay.body.error).toMatch(/closed/i);
 
-    const pausedSlot = await order("overrides-buyer-2", event.id, tierId, "2099-12-02", "09:00");
+    const pausedSlot = await order("overrides-buyer-2", event.id, tierId, D3, "09:00");
     expect(pausedSlot.status).toBe(422);
     expect(pausedSlot.body.error).toMatch(/paused/i);
 
-    const openSlot = await order("overrides-buyer-3", event.id, tierId, "2099-12-02", "13:00");
+    const openSlot = await order("overrides-buyer-3", event.id, tierId, D3, "13:00");
     expect(openSlot.status).toBe(200);
 
     const page = await request(app).get(`/api/events/${event.id}`);
     expect(page.status).toBe(200);
     expect(page.body.event.bookingClosures).toEqual({
-      "2099-12-01": { closed: true, pausedSlots: [] },
-      "2099-12-02": { closed: false, pausedSlots: ["09:00"] },
+      [D2]: { closed: true, pausedSlots: [] },
+      [D3]: { closed: false, pausedSlots: ["09:00"] },
     });
     // Organizer notes are never shown to buyers.
     expect(JSON.stringify(page.body.event)).not.toContain("Staff holiday");
@@ -61,7 +65,7 @@ describe("organizer booking day settings", () => {
     const owner = await as("reopen-host");
     const event = await createEvent(app, owner, {
       dateType: "booking",
-      dates: [{ date: "2099-11-01", timeSlots: ["10:00"] }],
+      dates: [{ date: D4, timeSlots: ["10:00"] }],
       tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
     });
     const put = (overrides: object) =>
@@ -69,13 +73,13 @@ describe("organizer booking day settings", () => {
         .put(`/api/organizer/events/${event.id}/booking-overrides`)
         .set(owner)
         .send({ overrides });
-    await put({ "2099-11-01": { isClosed: true } });
-    expect(
-      (await order("reopen-buyer-1", event.id, event.tiers[0].id, "2099-11-01", "10:00")).status,
-    ).toBe(422);
-    await put({ "2099-11-01": { isClosed: false } });
-    expect(
-      (await order("reopen-buyer-2", event.id, event.tiers[0].id, "2099-11-01", "10:00")).status,
-    ).toBe(200);
+    await put({ [D4]: { isClosed: true } });
+    expect((await order("reopen-buyer-1", event.id, event.tiers[0].id, D4, "10:00")).status).toBe(
+      422,
+    );
+    await put({ [D4]: { isClosed: false } });
+    expect((await order("reopen-buyer-2", event.id, event.tiers[0].id, D4, "10:00")).status).toBe(
+      200,
+    );
   });
 });
