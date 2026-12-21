@@ -55,6 +55,7 @@ import {
   Video,
 } from "lucide-react";
 import { LaoEvent, TicketTier, Coupon, eventPath } from "../data/events";
+import HostCard from "../components/HostCard";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
 import { BOOKING_WINDOW_DAYS, fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
@@ -816,16 +817,6 @@ export default function EventDetails({
     setTouchEndX(null);
   };
   const [shareSuccess, setShareSuccess] = useState(false);
-  const [showOrganizerDetails, setShowOrganizerDetails] = useState<boolean>(
-    () => Boolean(previewEventData),
-  );
-
-  useEffect(() => {
-    if (previewEventData) {
-      setShowOrganizerDetails(true);
-    }
-  }, [previewEventData]);
-
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
   const isPast = useMemo(() => {
     if (!event) return false;
@@ -2002,123 +1993,8 @@ export default function EventDetails({
               </div>
             </div>
 
-            {/* Event Organizer Details Section (Desktop Only - Hidden on Mobile) */}
-            <div className="hidden lg:block bg-white rounded-2xl p-5 shadow-sm border border-gray-200/60">
-              <div
-                onClick={() => setShowOrganizerDetails(!showOrganizerDetails)}
-                className="flex items-center justify-between gap-4 cursor-pointer select-none group/organizer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-                    {event.organizerLogo &&
-                    (event.organizerLogo.startsWith("data:") ||
-                      event.organizerLogo.startsWith("http") ||
-                      event.organizerLogo.startsWith("/")) ? (
-                      <img
-                        src={event.organizerLogo}
-                        alt={event.organizer || "Organizer"}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-tr from-adv-orange to-amber-500 flex items-center justify-center text-white font-black text-sm">
-                        {(event.organizer || "P").charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-gray-400">
-                        {t.organizerTitle}
-                      </span>
-                    </div>
-                    <h3 className="font-bold text-adv-slate text-sm group-hover/organizer:text-adv-orange transition-colors">
-                      {event.organizer ||
-                        (lang === "en"
-                          ? "Pasopkan Partner"
-                          : "ພັນທະມິດ Pasopkan")}
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="p-1.5 bg-gray-50 group-hover/organizer:bg-gray-100 rounded-lg transition-colors text-gray-400 group-hover/organizer:text-gray-600">
-                  {showOrganizerDetails ? (
-                    <ChevronUp className="w-4 h-4 transition-transform duration-300" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 transition-transform duration-300" />
-                  )}
-                </div>
-              </div>
-
-              {showOrganizerDetails && (
-                <div className="mt-4 pt-3.5 border-t border-gray-100 animate-fadeIn space-y-3">
-                  {/* Organizer Description / Bio */}
-                  <div>
-                    <div className="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-adv-orange" />
-                      <span>
-                        {t.aboutOrganizer ||
-                          (lang === "en"
-                            ? "About Organizer / Bio"
-                            : "ກ່ຽວກັບຜູ້ຈັດງານ")}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-600 leading-relaxed font-medium bg-gray-50/80 rounded-xl p-3.5 border border-gray-100 whitespace-pre-line">
-                      {event.organizerInfo ||
-                        event.organizerBio ||
-                        (lang === "en"
-                          ? `${event.organizer || "Pasopkan Partner"} is a verified premium organizer on Pasopkan, committed to curating highly trusted, engaging, and unforgettable cultural, outdoor, or social events across Laos.`
-                          : `${event.organizer || "ພັນທະມິດ Pasopkan"} ແມ່ນຜູ້ຈັດງານລະດັບພຣີມ່ຽມທີ່ໄດ້ຮັບການຢືນຢັນໃນ Pasopkan, ມຸ່ງໝັ້ນທີ່ຈະສ້າງສັນ ແລະ ນຳສະເໜີກິດຈະກຳວັດທະນະທຳ, ການຜະຈົນໄພ ແລະ ງານສັງຄົມ ທີ່ປອດໄພ ແລະ ໜ້າຈົດຈຳທີ່ສຸດໃນລາວ.`)}
-                    </p>
-                  </div>
-
-                  {/* Organizer Contact & Social Links */}
-                  {Boolean(
-                    event.organizerSocialLinks?.facebook ||
-                    event.organizerSocialLinks?.instagram ||
-                    event.organizerSocialLinks?.tiktok ||
-                    event.organizerSocialLinks?.website
-                  ) && (
-                    <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
-                      {event.organizerSocialLinks?.facebook && (
-                        <a
-                          href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-xs font-bold transition-colors"
-                        >
-                          <Facebook className="w-3 h-3" />
-                          <span>Facebook</span>
-                        </a>
-                      )}
-                      {event.organizerSocialLinks?.instagram && (
-                        <a
-                          href={event.organizerSocialLinks.instagram.startsWith("http") ? event.organizerSocialLinks.instagram : `https://instagram.com/${event.organizerSocialLinks.instagram.replace(/^@/, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-xs font-bold transition-colors"
-                        >
-                          <Instagram className="w-3 h-3" />
-                          <span>Instagram</span>
-                        </a>
-                      )}
-                      {event.organizerSocialLinks?.website && (
-                        <a
-                          href={event.organizerSocialLinks.website.startsWith("http") ? event.organizerSocialLinks.website : `https://${event.organizerSocialLinks.website}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-xs font-bold transition-colors"
-                        >
-                          <Globe className="w-3 h-3 text-adv-orange" />
-                          <span>Website</span>
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* About the host (desktop) */}
+            <HostCard event={event} lang={lang} className="hidden lg:block" />
           </div>
 
           {/* Ticket Sidebar */}
@@ -2655,127 +2531,8 @@ export default function EventDetails({
             )}
           </div>
 
-          {/* Mobile Event Organizer (Visible on Mobile Only) */}
-          <div className="col-span-1 block lg:hidden w-full bg-white rounded-2xl p-5 shadow-sm border border-gray-200/60">
-            <div
-              onClick={() => setShowOrganizerDetails(!showOrganizerDetails)}
-              className="flex items-center justify-between gap-4 cursor-pointer select-none"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-                  {event.organizerLogo &&
-                  (event.organizerLogo.startsWith("data:") ||
-                    event.organizerLogo.startsWith("http") ||
-                    event.organizerLogo.startsWith("/")) ? (
-                    <img
-                      src={event.organizerLogo}
-                      alt={event.organizer || "Organizer"}
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-tr from-adv-orange to-amber-500 flex items-center justify-center text-white font-black text-sm">
-                      {(event.organizer || "P").charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-gray-400">
-                      {t.organizerTitle}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-xs font-extrabold text-emerald-600 border border-emerald-100/30">
-                      <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
-                      {lang === "en" ? "VERIFIED" : "ຢືນຢັນແລ້ວ"}
-                    </span>
-                  </div>
-                  <h3 className="font-bold text-adv-slate text-sm">
-                    {event.organizer ||
-                      (lang === "en"
-                        ? "Pasopkan Partner"
-                        : "ພັນທະມິດ Pasopkan")}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="p-1.5 bg-gray-50 rounded-lg transition-colors text-gray-400">
-                {showOrganizerDetails ? (
-                  <ChevronUp className="w-4 h-4 transition-transform duration-300" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 transition-transform duration-300" />
-                )}
-              </div>
-            </div>
-
-            {showOrganizerDetails && (
-              <div className="mt-4 pt-3.5 border-t border-gray-100 animate-fadeIn space-y-3">
-                {/* Organizer Description / Bio */}
-                <div>
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-adv-orange" />
-                    <span>
-                      {t.aboutOrganizer ||
-                        (lang === "en"
-                          ? "About Organizer / Bio"
-                          : "ກ່ຽວກັບຜູ້ຈັດງານ")}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-600 leading-relaxed font-medium bg-gray-50/80 rounded-xl p-3.5 border border-gray-100 whitespace-pre-line">
-                    {event.organizerInfo ||
-                      event.organizerBio ||
-                      (lang === "en"
-                        ? `${event.organizer || "Pasopkan Partner"} is a verified premium organizer on Pasopkan, committed to curating highly trusted, engaging, and unforgettable cultural, outdoor, or social events across Laos.`
-                        : `${event.organizer || "ພັນທະມິດ Pasopkan"} ແມ່ນຜູ້ຈັດງານລະດັບພຣີມ່ຽມທີ່ໄດ້ຮັບການຢືນຢັນໃນ Pasopkan, ມຸ່ງໝັ້ນທີ່ຈະສ້າງສັນ ແລະ ນຳສະເໜີກິດຈະກຳວັດທະນະທຳ, ການຜະຈົນໄພ ແລະ ງານສັງຄົມ ທີ່ປອດໄພ ແລະ ໜ້າຈົດຈຳທີ່ສຸດໃນລາວ.`)}
-                  </p>
-                </div>
-
-                {/* Organizer Contact & Social Links */}
-                {Boolean(
-                  event.organizerSocialLinks?.facebook ||
-                  event.organizerSocialLinks?.instagram ||
-                  event.organizerSocialLinks?.tiktok ||
-                  event.organizerSocialLinks?.website
-                ) && (
-                  <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
-                    {event.organizerSocialLinks?.facebook && (
-                      <a
-                        href={event.organizerSocialLinks.facebook.startsWith("http") ? event.organizerSocialLinks.facebook : `https://${event.organizerSocialLinks.facebook}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/50 text-xs font-bold transition-colors"
-                      >
-                        <Facebook className="w-3 h-3" />
-                        <span>Facebook</span>
-                      </a>
-                    )}
-                    {event.organizerSocialLinks?.instagram && (
-                      <a
-                        href={event.organizerSocialLinks.instagram.startsWith("http") ? event.organizerSocialLinks.instagram : `https://instagram.com/${event.organizerSocialLinks.instagram.replace(/^@/, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200/50 text-xs font-bold transition-colors"
-                      >
-                        <Instagram className="w-3 h-3" />
-                        <span>Instagram</span>
-                      </a>
-                    )}
-                    {event.organizerSocialLinks?.website && (
-                      <a
-                        href={event.organizerSocialLinks.website.startsWith("http") ? event.organizerSocialLinks.website : `https://${event.organizerSocialLinks.website}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200/60 text-xs font-bold transition-colors"
-                      >
-                        <Globe className="w-3 h-3 text-adv-orange" />
-                        <span>Website</span>
-                      </a>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          {/* About the host (mobile) */}
+          <HostCard event={event} lang={lang} className="col-span-1 block lg:hidden w-full" />
         </div>
       </div>
 
