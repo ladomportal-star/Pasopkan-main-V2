@@ -236,6 +236,29 @@ const emptyOverview: Overview = {
 /** Statuses an admin can cancel; drafts and rejected events have no buyers to protect. */
 const CANCELLABLE = ["published", "sold_out", "pending_review"];
 
+/** When an event ends, in Laos time: its end date and time, else its start date, else 23:59. */
+const eventEndsAt = (event: { startDate?: string | null; endDate?: string | null; endTime?: string | null }) => {
+  const day = (event.endDate || event.startDate || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const time = /^\d{2}:\d{2}$/.test(event.endTime ?? "") ? event.endTime : "23:59";
+  const at = new Date(`${day}T${time}:00+07:00`);
+  return Number.isNaN(at.getTime()) ? null : at;
+};
+/** A live event whose end has passed counts as completed on the dashboard. */
+const isFinishedEvent = (event: {
+  status: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  endTime?: string | null;
+}) => {
+  if (event.status === "completed") return true;
+  if (event.status !== "published" && event.status !== "sold_out") return false;
+  const end = eventEndsAt(event);
+  return end !== null && end.getTime() < Date.now();
+};
+const displayEventStatus = (event: Parameters<typeof isFinishedEvent>[0]) =>
+  isFinishedEvent(event) ? "completed" : event.status;
+
 const money = (amount: number, locale: string) =>
   `${new Intl.NumberFormat(locale).format(amount)} LAK`;
 const dateTime = (value: string, locale: string) =>
@@ -673,7 +696,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       (["events", "event-booking", "past"].includes(activeTab) ? periodEvents : events).filter(
         (event) =>
           event.status !== "draft" &&
-          (eventStatus === "all" || event.status === eventStatus) &&
+          (eventStatus === "all" || displayEventStatus(event) === eventStatus) &&
           (activeTab === "event-booking"
             ? event.dateType === "booking"
             : activeTab === "events"
@@ -685,7 +708,11 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
               .some((value) =>
                 String(value).toLowerCase().includes(eventSearch.trim().toLowerCase()),
               )) &&
-          (activeTab === "past" ? event.status === "completed" : true),
+          (activeTab === "past"
+            ? isFinishedEvent(event)
+            : activeTab === "events" || activeTab === "event-booking"
+              ? !isFinishedEvent(event)
+              : true),
       ),
     [activeTab, eventSearch, eventStatus, events, periodEvents],
   );
@@ -710,7 +737,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     );
   }, [periodEvents]);
   const pastSummary = useMemo(() => {
-    const completedEvents = periodEvents.filter((event) => event.status === "completed");
+    const completedEvents = periodEvents.filter(isFinishedEvent);
     const tickets = completedEvents.reduce(
       (total, event) =>
         total + event.tiers.reduce((sum, tier) => sum + (tier.quantitySold ?? 0), 0),
@@ -1371,7 +1398,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                       </div>
                                     </div>
                                   </td>
-                                  <td className={table.td}><StatusBadge status={event.status} /></td>
+                                  <td className={table.td}><StatusBadge status={displayEventStatus(event)} /></td>
                                   <td className={`${table.td} whitespace-nowrap text-slate-600`}>
                                     {event.startDate
                                       ? formatEventDateDDMMYYYY(event.startDate)
@@ -1473,7 +1500,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                   {event.startDate ? formatEventDateDDMMYYYY(event.startDate) : "—"}
                                 </p>
                                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                                  <StatusBadge status={event.status} />
+                                  <StatusBadge status={displayEventStatus(event)} />
                                   <span className="tabular-nums">{sold}  {tr("ປີ້")}</span>
                                   <span className="tabular-nums font-medium text-slate-900">{money(ticketValue, locale)}</span>
                                 </div>
@@ -2313,7 +2340,7 @@ function OrganizerManagement({
                         {event.venueName ? ` · ${event.venueName}` : ""}
                       </p>
                     </div>
-                    <StatusBadge status={event.status} />
+                    <StatusBadge status={displayEventStatus(event)} />
                   </li>
                 ))}
               </ul>
