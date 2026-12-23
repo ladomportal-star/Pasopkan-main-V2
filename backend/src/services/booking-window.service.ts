@@ -85,3 +85,34 @@ export function isBookedNow(day: string, time: string | null | undefined, now = 
   const [start, end] = [range[1].padStart(5, "0"), range[2].padStart(5, "0")];
   return end < start && lao(now.getTime()).slice(11, 16) < end;
 }
+
+/**
+ * The first day of an event with set dates, while check-in is still closed; null once it is open.
+ * Check-in opens at midnight in Laos, or 6 hours before a start in the small hours. Booking events
+ * return null: each ticket has its own day there (isBookedNow).
+ */
+export function checkInOpensOn(
+  event: {
+    dateType: string;
+    startDate: Date | null;
+    startTime: string | null;
+    dates: { date: Date }[];
+  },
+  now = new Date(),
+): string | null {
+  if (event.dateType === "booking") return null;
+  const days = [event.startDate, ...event.dates.map((d) => d.date)].filter((d) => d !== null);
+  if (days.length === 0) return null;
+  const first = dayOf(new Date(Math.min(...days.map((d) => d.getTime()))));
+  const midnight = Date.parse(`${first}T00:00:00+07:00`);
+  const clock = /^\s*(\d{1,2}):(\d{2})(?!.*pm)/i.exec(event.startTime ?? "");
+  const starts = clock ? midnight + (Number(clock[1]) * 60 + Number(clock[2])) * 60_000 : Infinity;
+  return now.getTime() < Math.min(midnight, starts - 6 * 3600_000) ? first : null;
+}
+/** What checkInOpensOn reads. */
+export const eventDaysSelect = {
+  dateType: true,
+  startDate: true,
+  startTime: true,
+  dates: { select: { date: true } },
+} as const;

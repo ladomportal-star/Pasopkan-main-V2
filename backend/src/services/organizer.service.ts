@@ -1,4 +1,9 @@
-import { isBookedNow, laosToday } from "./booking-window.service.ts";
+import {
+  checkInOpensOn,
+  eventDaysSelect,
+  isBookedNow,
+  laosToday,
+} from "./booking-window.service.ts";
 import { checkedInBy, checkedInBySelect } from "./checkin.service.ts";
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
@@ -50,7 +55,7 @@ async function assertEventOwnerOrAdmin(eventId: string, uid: string) {
         id: true,
         title: true,
         status: true,
-        dateType: true,
+        ...eventDaysSelect,
         organizerId: true,
         organizer: { select: { userId: true } },
       },
@@ -67,7 +72,7 @@ export async function listOrganizerAttendees(
   uid: string,
   query: OrganizerAttendeesQuery,
 ) {
-  await assertEventOwnerOrAdmin(eventId, uid);
+  const { event } = await assertEventOwnerOrAdmin(eventId, uid);
 
   const search = query.q?.trim();
   const paidWhere = {
@@ -199,6 +204,7 @@ export async function listOrganizerAttendees(
       notCheckedIn: totalPaid - checkedIn,
       totalIncomeKip: revenueAgg._sum.totalKip ?? 0,
     },
+    checkInOpensOn: checkInOpensOn(event),
     couponRedemptions: couponOrders.map((o) => {
       const fullName = [o.user.firstName, o.user.lastName].filter(Boolean).join(" ").trim();
       return {
@@ -342,7 +348,9 @@ export async function createOrganizerWalkinBooking(
     // A booking for another day cannot be checked in yet.
     const checkInNow =
       body.markCheckedIn &&
-      (event.dateType !== "booking" || isBookedNow(body.selectedDate, body.selectedTime));
+      (event.dateType === "booking"
+        ? isBookedNow(body.selectedDate, body.selectedTime)
+        : !checkInOpensOn(event));
     const now = new Date();
     const orderNumber = `WLK-${now.getTime().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
     const cleanEmail = body.attendeeEmail?.trim() || null;

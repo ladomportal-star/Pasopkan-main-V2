@@ -110,6 +110,7 @@ const translations = {
     cancelledReason: 'Cancelled ticket. Do not let in.',
     wrongDay: 'WRONG DAY',
     wrongDayReason: 'Do not let in. Only the organizer can change the day.',
+    tooEarlyReason: 'Do not let in. Check-in opens on the event day.',
     checkInSuccess: 'Attendee Checked In Successfully!',
     attendeeName: 'Attendee Name',
     contactEmail: 'Contact Email',
@@ -154,6 +155,7 @@ const translations = {
     cancelledReason: 'ປີ້ຖືກຍົກເລີກແລ້ວ. ຫ້າມໃຫ້ເຂົ້າ.',
     wrongDay: 'ຜິດວັນ',
     wrongDayReason: 'ຫ້າມໃຫ້ເຂົ້າ. ມີແຕ່ຜູ້ຈັດງານທີ່ປ່ຽນວັນໄດ້.',
+    tooEarlyReason: 'ຫ້າມໃຫ້ເຂົ້າ. ເຊັກອິນໄດ້ໃນວັນງານ.',
     checkInSuccess: 'ເຊັກອິນຜູ້ເຂົ້າຮ່ວມສຳເລັດແລ້ວ!',
     attendeeName: 'ຊື່ຜູ້ເຂົ້າຮ່ວມ',
     contactEmail: 'ອີເມວຕິດຕໍ່',
@@ -387,6 +389,8 @@ export default function StaffScanner() {
     visitDate?: string;
     visitTime?: string;
     wrongDay?: boolean;
+    /** The event's first day, when it has not come yet. */
+    opensOn?: string;
     /** Checked in by this scan, so it is good news and not a ticket used twice. */
     justCheckedIn?: boolean;
     checkedInAt?: string;
@@ -590,8 +594,8 @@ export default function StaffScanner() {
         return;
       }
 
-      const visitDate = ticket.selectedDate?.slice(0, 10) || '';
-      const wrongDay = Boolean(ticket.wrongDay);
+      const visitDate = ticket.selectedDate?.slice(0, 10) || ticket.opensOn || '';
+      const wrongDay = Boolean(ticket.wrongDay || ticket.opensOn);
       const alreadyChecked = Boolean(ticket.alreadyCheckedIn || existingCheckin);
       const checked = {
         ticketId: ticket.ticketCode,
@@ -612,6 +616,7 @@ export default function StaffScanner() {
         visitDate,
         visitTime: ticket.selectedTime || '',
         wrongDay,
+        opensOn: ticket.opensOn || undefined,
         checkedInAt: ticket.checkedInAt || existingCheckin?.checkedInAt || undefined,
         group: ticket.group,
       };
@@ -645,7 +650,7 @@ export default function StaffScanner() {
         showToast(
           wrongDay
             ? lang === 'lo'
-              ? 'ປີ້ນີ້ຈອງໄວ້ວັນອື່ນ'
+              ? 'ປີ້ນີ້ແມ່ນຂອງວັນອື່ນ'
               : 'This ticket is for another day'
             : t.validTicket,
           wrongDay ? 'warning' : 'success',
@@ -789,7 +794,7 @@ export default function StaffScanner() {
         : scannedTicket.alreadyCheckedIn
           ? { tone: 'care', title: t.stop, reason: t.usedReason }
           : scannedTicket.wrongDay
-            ? { tone: 'stop', title: t.wrongDay, reason: t.wrongDayReason }
+            ? { tone: 'stop', title: t.wrongDay, reason: scannedTicket.opensOn ? t.tooEarlyReason : t.wrongDayReason }
             : { tone: 'go', title: t.letIn, reason: t.letInReason };
 
   /** "5 minutes ago": seconds means a double scan, hours may mean a shared ticket. */
@@ -1350,7 +1355,9 @@ export default function StaffScanner() {
                               : 'border-gray-200 bg-white text-adv-slate'
                           }`}
                         >
-                          {lang === 'lo' ? 'ຈອງໄວ້: ' : 'Booked for: '}
+                          {scannedTicket.opensOn
+                            ? lang === 'lo' ? 'ວັນງານ: ' : 'Event day: '
+                            : lang === 'lo' ? 'ຈອງໄວ້: ' : 'Booked for: '}
                           {[formatEventDateDDMMYYYY(scannedTicket.visitDate), scannedTicket.visitTime]
                             .filter(Boolean)
                             .join(' · ')}

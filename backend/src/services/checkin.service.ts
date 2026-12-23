@@ -1,5 +1,5 @@
 import { db } from "../config/database.ts";
-import { isBookedNow } from "./booking-window.service.ts";
+import { checkInOpensOn, eventDaysSelect, isBookedNow } from "./booking-window.service.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import type { CreateCheckinBody } from "../validators/checkin.validator.ts";
 import type { Prisma } from "../lib/prisma.ts";
@@ -81,7 +81,7 @@ function isWrongDay(order: Parameters<typeof bookedFor>[0]) {
   return selectedDate !== null && !isBookedNow(selectedDate, selectedTime);
 }
 const include = {
-  order: { include: { event: { select: { dateType: true } } } },
+  order: { include: { event: { select: eventDaysSelect } } },
   checkIn: { include: checkedInBySelect },
 } as const;
 type TicketFinder = Pick<Prisma.TransactionClient, "orderItem">;
@@ -163,6 +163,12 @@ export async function scanTicket(body: CreateCheckinBody, who: Scanner) {
         409,
         `This ticket is booked for ${bookedFor(current.order).selectedDate!.split("-").reverse().join("/")}, not today`,
       );
+    const opensOn = checkInOpensOn(current.order.event);
+    if (opensOn)
+      throw new HttpError(
+        409,
+        `Check-in opens on the event day, ${opensOn.split("-").reverse().join("/")}`,
+      );
     const row = await tx.checkIn.create({
       data: { orderItemId: item.id, ...scanner, gate: body.gate, note: body.note },
       include: checkedInBySelect,
@@ -214,6 +220,7 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
     checkedInAt: item.checkIn?.checkedInAt ?? null,
     ...bookedFor(item.order),
     wrongDay: isWrongDay(item.order),
+    opensOn: checkInOpensOn(item.order.event),
     group: {
       position: group.findIndex((ticket) => ticket.ticketCode === item.ticketCode) + 1,
       total: group.length,

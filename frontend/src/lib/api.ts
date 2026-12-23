@@ -409,6 +409,7 @@ export const api = {
         totalIncomeKip: number;
       };
       couponRedemptions: OrganizerCouponRedemption[];
+      checkInOpensOn?: string | null;
       nextCursor: string | null;
     }>(
       "GET",
@@ -741,6 +742,8 @@ export const api = {
         selectedTime?: string | null;
         /** A booking for another day: the server refuses to check it in. */
         wrongDay?: boolean;
+        /** First day of a standard event while check-in is still closed: the server refuses. */
+        opensOn?: string | null;
         group?: { position: number; total: number; checkedIn: number };
         alreadyCheckedIn: boolean;
         checkedInAt: string | null;
@@ -841,10 +844,12 @@ export async function listAllOrganizerAttendees(
     totalIncomeKip: number;
   };
   couponRedemptions: OrganizerCouponRedemption[];
+  checkInOpensOn: string | null;
 }> {
   const attendees: OrganizerAttendeeRow[] = [];
   let stats = { totalPaid: 0, checkedIn: 0, notCheckedIn: 0, totalIncomeKip: 0 };
   let couponRedemptions: OrganizerCouponRedemption[] = [];
+  let checkInOpensOn: string | null = null;
   let cursor: string | undefined;
   let isFirstPage = true;
   do {
@@ -860,9 +865,10 @@ export async function listAllOrganizerAttendees(
     if (isFirstPage) {
       stats = res.data.stats;
       couponRedemptions = res.data.couponRedemptions ?? [];
+      checkInOpensOn = res.data.checkInOpensOn ?? null;
       isFirstPage = false;
     }
     cursor = res.data.nextCursor ?? undefined;
   } while (cursor);
-  return { attendees, stats, couponRedemptions };
+  return { attendees, stats, couponRedemptions, checkInOpensOn };
 }

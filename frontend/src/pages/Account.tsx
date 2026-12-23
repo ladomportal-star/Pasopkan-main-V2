@@ -400,6 +400,8 @@ export default function Account() {
     notCheckedIn: 0,
     totalIncomeKip: 0,
   });
+  // First day of a standard event while check-in is still closed.
+  const [checkInOpensOn, setCheckInOpensOn] = useState<string | null>(null);
   const [couponRedemptions, setCouponRedemptions] = useState<
     OrganizerCouponRedemption[]
   >([]);
@@ -468,6 +470,7 @@ export default function Account() {
     alreadyScanned?: boolean;
     visitDate?: string;
     wrongDay?: boolean;
+    opensOn?: string;
     visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
@@ -569,6 +572,7 @@ export default function Account() {
         setAttendeeRows(res.attendees);
         setAttendeeStats(res.stats);
         setCouponRedemptions(res.couponRedemptions);
+        setCheckInOpensOn(res.checkInOpensOn);
       } catch {
         if (latestAttendeesEventRef.current === evId) setAttendeesLoadError(true);
       } finally {
@@ -641,6 +645,7 @@ export default function Account() {
 
   useEffect(() => {
     setAttendeeRows([]);
+    setCheckInOpensOn(null);
     setAttendeeStats({
       totalPaid: 0,
       checkedIn: 0,
@@ -1104,8 +1109,9 @@ export default function Account() {
         valid: true,
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
-        visitDate: ticket.selectedDate || undefined,
-        wrongDay: ticket.wrongDay,
+        visitDate: ticket.selectedDate || ticket.opensOn || undefined,
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        opensOn: ticket.opensOn || undefined,
         visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
@@ -1116,7 +1122,7 @@ export default function Account() {
         phone: ticket.attendeePhone || undefined,
       });
       const good =
-        !ticket.wrongDay && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
+        !ticket.wrongDay && !ticket.opensOn && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
       if ("vibrate" in navigator) navigator.vibrate(good ? [100, 50, 100] : [300, 100, 300]);
     } catch (error) {
       addToast(
@@ -2697,6 +2703,13 @@ export default function Account() {
                                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                                   <span>{t.checkedIn}</span>
                                                 </div>
+                                              ) : checkInOpensOn ? (
+                                                <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
+                                                  {lang === "lo"
+                                                    ? "ເຊັກອິນໄດ້ວັນທີ "
+                                                    : "Check-in opens "}
+                                                  {formatEventDateDDMMYYYY(checkInOpensOn)}
+                                                </span>
                                               ) : (
                                                 <button
                                                   type="button"
@@ -3880,7 +3893,9 @@ export default function Account() {
                         >
                           <div className="flex justify-between">
                             <span className="opacity-70">
-                              {lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
+                              {scanResult.opensOn
+                                ? lang === "lo" ? "ວັນງານ" : "Event day"
+                                : lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
                             </span>
                             <span className="font-bold">
                               {[
@@ -3893,7 +3908,11 @@ export default function Account() {
                           </div>
                           {scanResult.wrongDay && (
                             <p className="pt-1 text-xs font-bold">
-                              {lang === "lo"
+                              {scanResult.opensOn
+                                ? lang === "lo"
+                                  ? "ເຊັກອິນໄດ້ໃນວັນງານ."
+                                  : "Check-in opens on the event day."
+                                : lang === "lo"
                                 ? "ເຊັກອິນມື້ນີ້ບໍ່ໄດ້. ຖ້າລູກຄ້າຢາກປ່ຽນວັນ, ໃຫ້ປ່ຽນວັນຈອງກ່ອນ."
                                 : "It cannot be checked in today. To let this guest in, change the booking day first."}
                             </p>

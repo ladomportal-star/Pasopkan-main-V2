@@ -1,4 +1,4 @@
-import { isBookedNow } from "../src/services/booking-window.service.ts";
+import { checkInOpensOn, isBookedNow } from "../src/services/booking-window.service.ts";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
@@ -377,6 +377,61 @@ describe("check-ins", () => {
     const limitOf = async (path: string) =>
       Number(/limit=(\d+)/.exec((await request(app).get(path)).headers.ratelimit ?? "")?.[1]);
     expect(await limitOf("/api/checkins/events")).toBe(5 * (await limitOf("/api/health")));
+  });
+
+  it("keeps check-in closed before the first day of a standard event", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    const startsOn = (offset: number) =>
+      db.event.update({
+        where: { id: event.id },
+        data: { dateType: "flexible", startDate: new Date(day(offset)), startTime: "18:00" },
+      });
+    const opensOn = async () => [
+      (await request(app).get(`/api/checkins/lookup/${code}`).set(host)).body.ticket.opensOn,
+      (await request(app).get(`/api/organizer/events/${event.id}/attendees`).set(host)).body
+        .checkInOpensOn,
+    ];
+    await startsOn(2);
+    expect(await opensOn()).toEqual([day(2), day(2)]);
+    const early = await scan({ ticketCode: code, eventId: event.id });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toContain(day(2).split("-").reverse().join("/"));
+    expect(await db.checkIn.count({ where: { orderItem: { ticketCode: code } } })).toBe(0);
+
+    const desk = await request(app)
+      .post(`/api/organizer/events/${event.id}/walkin`)
+      .set(host)
+      .send({ attendeeName: "Desk", quantity: 1, selectedDate: day(2), markCheckedIn: true });
+    expect(desk.status).toBe(201);
+    expect(desk.body.items[0].status).toBe("valid");
+
+    // An earlier extra date opens it; so does the second day of a longer event.
+    const extra = await db.eventDate.create({
+      data: { eventId: event.id, date: new Date(day(0)) },
+    });
+    expect(await opensOn()).toEqual([null, null]);
+    await db.eventDate.delete({ where: { id: extra.id } });
+    await startsOn(-1);
+    expect(await opensOn()).toEqual([null, null]);
+    expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
+  });
+
+  it("opens check-in at midnight, or the evening before a start in the small hours", () => {
+    const opens = (lao: string, startTime: string | null, dateType = "flexible") =>
+      checkInOpensOn(
+        { dateType, startDate: new Date("2026-12-30"), startTime, dates: [] },
+        new Date(`${lao}:00+07:00`),
+      );
+    expect(opens("2026-12-29T23:59", "18:00")).toBe("2026-12-30");
+    expect(opens("2026-12-29T23:59", "5:00 PM")).toBe("2026-12-30");
+    expect(opens("2026-12-30T00:00", "18:00")).toBeNull();
+    expect(opens("2026-12-30T00:00", null)).toBeNull();
+    expect(opens("2026-12-29T18:29", "00:30")).toBe("2026-12-30");
+    expect(opens("2026-12-29T18:30", "00:30")).toBeNull();
+    expect(opens("2026-12-01T10:00", "18:00", "booking")).toBeNull();
   });
 
   it("keeps a session that runs past midnight open until it ends", () => {
