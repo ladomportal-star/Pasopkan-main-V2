@@ -12,7 +12,7 @@ import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 import ETicketModal from '../components/ETicketModal';
-import { showErrorAlert } from '../lib/alerts';
+import { showConfirmAlert, showErrorAlert } from '../lib/alerts';
 
 const translations = {
     en: {
@@ -70,6 +70,12 @@ const translations = {
       refundConfirmTitle: 'Request Refund?',
       refundConfirmDesc: 'Are you sure you want to refund your tickets for {event}? Refunds will be processed 4-5 business days after the event ends.',
       confirmRefund: 'Confirm Refund',
+      cancelFree: 'Cancel ticket',
+      cancelFreeTitle: 'Cancel your free ticket?',
+      cancelFreeDesc: 'Your ticket(s) for {event} will be cancelled and the seat goes to someone else. This cannot be undone.',
+      confirmCancelFree: 'Yes, cancel it',
+      keepTicket: 'Keep ticket',
+      cancelledBadge: 'Cancelled',
       cancel: 'Cancel',
       refundSuccess: 'Refund request submitted successfully!',
       refundInProgress: 'Refund in Progress',
@@ -147,6 +153,12 @@ const translations = {
       refundConfirmTitle: 'ຕ້ອງການຄືນເງິນປີ້?',
       refundConfirmDesc: 'ທ່ານແນ່ໃຈບໍ່ວ່າຕ້ອງການຄືນເງິນປີ້ສຳລັບ {event}? ການຄືນເງິນຈະຖືກປະມວນຜົນພາຍໃນ 4-5 ມື້ລັດຖະການ ຫຼັງຈາກກິດຈະກຳສິ້ນສຸດ.',
       confirmRefund: 'ຢືນຢັນການຄືນເງິນ',
+      cancelFree: 'ຍົກເລີກປີ້',
+      cancelFreeTitle: 'ຍົກເລີກປີ້ຟຣີຂອງທ່ານບໍ?',
+      cancelFreeDesc: 'ປີ້ຂອງທ່ານສຳລັບ {event} ຈະຖືກຍົກເລີກ ແລະ ບ່ອນນັ່ງຈະເປີດໃຫ້ຄົນອື່ນ. ບໍ່ສາມາດກັບຄືນໄດ້.',
+      confirmCancelFree: 'ຢືນຢັນຍົກເລີກ',
+      keepTicket: 'ເກັບປີ້ໄວ້',
+      cancelledBadge: 'ຍົກເລີກແລ້ວ',
       cancel: 'ຍົກເລີກ',
       refundSuccess: 'ສົ່ງຄຳຮ້ອງຂໍຄືນເງິນສຳເລັດແລ້ວ!',
       refundInProgress: 'ກຳລັງດຳເນີນການຄືນເງິນ',
@@ -183,6 +195,8 @@ interface PurchasedTicket {
   scanned?: boolean;
   selectedDate?: string;
   selectedTime?: string;
+  /** Nothing was paid, so it is cancelled on the spot instead of refunded. */
+  isFree: boolean;
 }
 
 export default function Dashboard() {
@@ -195,9 +209,7 @@ export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
   const [showQrTicket, setShowQrTicket] = useState<PurchasedTicket | null>(null);
-  const [refundTicket, setRefundTicket] = useState<PurchasedTicket | null>(null);
-  const [isRefunding, setIsRefunding] = useState(false);
-  const [refundReason, setRefundReason] = useState('');
+  const [refundingId, setRefundingId] = useState<string | null>(null);
 
 
 
@@ -271,6 +283,7 @@ export default function Dashboard() {
             scanned: items.some((it) => it.status === 'checked_in'),
             selectedDate: o.selectedDate,
             selectedTime: o.selectedTime,
+            isFree: Number(o.totalKip) === 0,
           };
         });
 
@@ -380,12 +393,13 @@ export default function Dashboard() {
   const isRefundEligible = (ticket: PurchasedTicket): boolean => {
     if (ticket.status === 'refunded' || ticket.status === 'pending_refund') return false;
     if (ticket.scanned) return false;
-    if (ticket.event && ticket.event.allowRefunds === false) return false;
+    if (!ticket.isFree && ticket.event && ticket.event.allowRefunds === false) return false;
     return true;
   };
 
-  const handleRefundTicket = (ticket: PurchasedTicket) => {
-    if (ticket.event && ticket.event.allowRefunds === false) {
+  const handleRefundTicket = async (ticket: PurchasedTicket) => {
+    if (refundingId) return;
+    if (!ticket.isFree && ticket.event && ticket.event.allowRefunds === false) {
       void showErrorAlert(
         lang === 'lo'
           ? 'ຜູ້ຈັດງານບໍ່ອະນຸຍາດໃຫ້ຄືນເງິນສຳລັບກິດຈະກຳນີ້'
@@ -403,21 +417,21 @@ export default function Dashboard() {
       );
       return;
     }
-    setRefundTicket(ticket);
-    setRefundReason('');
-  };
-
-  const processRefund = async () => {
-    if (!refundTicket) return;
-    setIsRefunding(true);
+    const confirmed = await showConfirmAlert({
+      title: ticket.isFree ? t.cancelFreeTitle : t.refundConfirmTitle,
+      message: (ticket.isFree ? t.cancelFreeDesc : t.refundConfirmDesc).replace('{event}', () => ticket.event.title),
+      confirmText: ticket.isFree ? t.confirmCancelFree : t.confirmRefund,
+      cancelText: t.keepTicket,
+    });
+    if (!confirmed) return;
+    setRefundingId(ticket.id);
     try {
-      const res = await api.requestOrderRefund(
-        refundTicket.id,
-        refundReason.trim() || undefined,
-      );
+      const res = await api.requestOrderRefund(ticket.id);
       if (!res.ok) {
         void showErrorAlert(
-          res.error ||
+          (lang === 'lo' && /48 hours/.test(res.error ?? '')
+            ? 'ຍົກເລີກ ຫຼື ຂໍຄືນເງິນໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນກິດຈະກຳເລີ່ມເທົ່ານັ້ນ.'
+            : res.error) ||
             (lang === 'lo'
               ? 'ບໍ່ສາມາດສົ່ງຄຳຮ້ອງຂໍຄືນເງິນໄດ້'
               : 'Could not submit refund request'),
@@ -429,9 +443,8 @@ export default function Dashboard() {
         ? 'pending_refund'
         : 'refunded';
       setTickets((prev) =>
-        prev.map((t) => (t.id === refundTicket.id ? { ...t, status: nextStatus } : t)),
+        prev.map((t) => (t.id === ticket.id ? { ...t, status: nextStatus } : t)),
       );
-      setRefundTicket(null);
       setActiveTab('past');
     } catch (err) {
       void showErrorAlert(
@@ -439,7 +452,7 @@ export default function Dashboard() {
         lang as 'en' | 'lo',
       );
     } finally {
-      setIsRefunding(false);
+      setRefundingId(null);
     }
   };
 
@@ -580,7 +593,7 @@ export default function Dashboard() {
                             {isTicketRefunded(ticket) && (
                               <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5 stroke-[2.5]" />
-                                <span>{t.refundSuccessBadge}</span>
+                                <span>{ticket.isFree ? t.cancelledBadge : ticket.status === 'pending_refund' ? t.refundInProgress : t.refundSuccessBadge}</span>
                               </span>
                             )}
                             {!isTicketPastStatus && !isTicketRefunded(ticket) && ticket.scanned && (
@@ -643,12 +656,13 @@ export default function Dashboard() {
                                 
                                 <button
                                   type="button"
-                                  onClick={() => handleRefundTicket(ticket)}
-                                  title={t.refund}
+                                  onClick={() => void handleRefundTicket(ticket)}
+                                  disabled={refundingId !== null}
+                                  title={ticket.isFree ? t.cancelFree : t.refund}
                                   className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider border cursor-pointer ${theme === 'dark' ? 'bg-zinc-800/60 text-zinc-400 border-zinc-700/60' : 'bg-gray-50 text-gray-500 border-gray-200'}`}
                                 >
-                                  <RefreshCcw className="w-3 h-3" />
-                                  <span>{t.refund}</span>
+                                  {refundingId === ticket.id ? <Loader2 className="w-3 h-3 animate-spin" /> : ticket.isFree ? <XCircle className="w-3 h-3" /> : <RefreshCcw className="w-3 h-3" />}
+                                  <span>{ticket.isFree ? t.cancelFree : t.refund}</span>
                                 </button>
                               </div>
                             ) : (

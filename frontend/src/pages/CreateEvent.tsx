@@ -268,7 +268,7 @@ const translations = {
       "If disabled, only the buyer's information is required even when purchasing multiple tickets.",
     allowRefunds: "Allow Refunds",
     allowRefundsDesc:
-      "Let attendees request refunds up to 48 hours before the event starts.",
+      "Let attendees request refunds up to 48 hours before the event starts. Free tickets can always be cancelled until then.",
     maxTicketsPerUser: "Max Tickets Per User",
     maxTicketsPerUserDesc:
       "Limit the number of tickets a single user can purchase.",
@@ -552,7 +552,7 @@ const translations = {
       "ຖ້າປິດການນຳໃຊ້, ຈະຕ້ອງການພຽງແຕ່ຂໍ້ມູນຂອງຜູ້ຊື້ເທົ່ານັ້ນ ເຖິງແມ່ນວ່າຈະຊື້ຫຼາຍປີ້ກໍຕາມ.",
     allowRefunds: "ອະນຸຍາດໃຫ້ຄືນເງິນ",
     allowRefundsDesc:
-      "ໃຫ້ຜູ້ເຂົ້າຮ່ວມຮ້ອງຂໍຄືນເງິນໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນ event ເລີ່ມຕົ້ນ.",
+      "ໃຫ້ຜູ້ເຂົ້າຮ່ວມຮ້ອງຂໍຄືນເງິນໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນ event ເລີ່ມຕົ້ນ. ປີ້ຟຣີຍົກເລີກໄດ້ສະເໝີພາຍໃນເວລານີ້.",
     maxTicketsPerUser: "ຈຳນວນປີ້ສູງສຸດຕໍ່ຜູ້ໃຊ້",
     maxTicketsPerUserDesc: "ຈຳກັດຈຳນວນປີ້ທີ່ຜູ້ໃຊ້ໜຶ່ງຄົນສາມາດຊື້ໄດ້.",
     ticketUnit: "ປີ້",

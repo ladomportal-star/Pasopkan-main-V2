@@ -31,3 +31,34 @@ export function showErrorAlert(
     },
   })).then(() => undefined);
 }
+
+/** Asks before doing something that cannot be undone. Resolves to true only on "confirm". */
+export function showConfirmAlert(options: {
+  title: string;
+  message: string;
+  confirmText: string;
+  cancelText: string;
+}): Promise<boolean> {
+  return loadSwal()
+    .then((Swal) =>
+      Swal.fire({
+        icon: "warning",
+        title: options.title,
+        text: options.message,
+        showCancelButton: true,
+        confirmButtonText: options.confirmText,
+        cancelButtonText: options.cancelText,
+        confirmButtonColor: "#f4510b",
+        reverseButtons: true,
+        focusCancel: true,
+        heightAuto: false,
+        customClass: {
+          popup: "pasopkan-alert-popup",
+          title: "pasopkan-alert-title",
+          htmlContainer: "pasopkan-alert-message",
+          confirmButton: "pasopkan-alert-confirm",
+        },
+      }),
+    )
+    .then((result) => result.isConfirmed);
+}
