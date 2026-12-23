@@ -169,6 +169,42 @@ describe("tickets", () => {
     expect(row.quantitySold).toBe(0);
   });
 
+  it("lets a free ticket be cancelled even when the organizer does not allow refunds", async () => {
+    const event = await createEvent(app, await as("org"), {
+      tiers: [
+        { name: "Free seats", priceKip: 0, quantityTotal: 1 },
+        { name: "Paid seats", priceKip: 50000, quantityTotal: 5 },
+      ],
+    });
+    await db.event.update({ where: { id: event.id }, data: { allowRefunds: false } });
+    const free = event.tiers.find((t) => t.name === "Free seats")!.id;
+    const paid = event.tiers.find((t) => t.name === "Paid seats")!.id;
+    const refund = async (orderId: string) =>
+      request(app)
+        .post(`/api/tickets/${orderId}/refund`)
+        .set(await as("free-canceller"))
+        .send({});
+
+    const order = await buy("free-canceller", { eventId: event.id, tierId: free, quantity: 1 });
+    expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(409);
+    const cancelled = await refund(order.body.order.id);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.refund).toBeNull();
+    const again = await refund(order.body.order.id);
+    expect(again.status).toBe(409);
+    expect(JSON.stringify(again.body)).toMatch(/already been cancelled/);
+    expect(JSON.stringify(again.body)).not.toMatch(/refund/i);
+    // The seat is open again for someone else.
+    expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(200);
+
+    // Paid tickets still follow the organizer's choice.
+    const bought = await buy("free-canceller", { eventId: event.id, tierId: paid, quantity: 1 });
+    await db.order.update({ where: { id: bought.body.order.id }, data: { status: "confirmed" } });
+    const refused = await refund(bought.body.order.id);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toMatch(/does not allow refunds/);
+  });
+
   it("closes buyer refund requests 48 hours before the event starts", async () => {
     const event = await createEvent(app, await as("org"), {
       tiers: [{ name: "Free seats", priceKip: 0, quantityTotal: 10 }],

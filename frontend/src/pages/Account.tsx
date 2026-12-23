@@ -1108,8 +1108,8 @@ export default function Account() {
       ) {
         throw new Error(
           lang === "lo"
-            ? "ປີ້ນີ້ໃຊ້ເຂົ້າງານບໍ່ໄດ້ (ຍົກເລີກ ຫຼື ຄືນເງິນແລ້ວ)"
-            : "This ticket is not valid for entry (cancelled or refunded)",
+            ? "ປີ້ນີ້ໃຊ້ເຂົ້າງານບໍ່ໄດ້ (ຖືກຍົກເລີກແລ້ວ)"
+            : "This ticket is not valid for entry (cancelled)",
         );
       }
       setScanResult({

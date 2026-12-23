@@ -435,8 +435,8 @@ export default function StaffScanner() {
         showToast(
           isRefunded
             ? lang === 'lo'
-              ? 'ປີ້ຖືກຄືນເງິນແລ້ວ - ລະຫັດບໍ່ຖືກຕ້ອງ!'
-              : 'Ticket has been refunded - Invalid QR Code!'
+              ? 'ປີ້ຖືກຍົກເລີກແລ້ວ - ລະຫັດບໍ່ຖືກຕ້ອງ!'
+              : 'Ticket has been cancelled - Invalid QR Code!'
             : lang === 'lo'
               ? 'ຍັງບໍ່ໄດ້ຊຳລະເງິນ'
               : 'This ticket has not been paid for',
@@ -943,8 +943,8 @@ export default function StaffScanner() {
                             {!scannedTicket.isValid
                               ? scannedTicket.isRefunded
                                 ? lang === 'lo'
-                                  ? 'ປີ້ຖືກຄືນເງິນແລ້ວ (ບໍ່ຖືກຕ້ອງ)'
-                                  : 'TICKET REFUNDED (INVALID)'
+                                  ? 'ປີ້ຖືກຍົກເລີກແລ້ວ (ບໍ່ຖືກຕ້ອງ)'
+                                  : 'TICKET CANCELLED (INVALID)'
                                 : t.invalidTicket
                               : scannedTicket.alreadyCheckedIn
                                 ? t.alreadyScanned
@@ -976,8 +976,8 @@ export default function StaffScanner() {
                           </div>
                           <div className="text-[11px] font-medium leading-relaxed mt-0.5 opacity-90">
                             {lang === 'lo'
-                              ? 'ປີ້ໃບນີ້ໄດ້ຜ່ານການຂໍຄືນເງິນແລ້ວ ລະຫັດ QR Code ຖືກຍົກເລີກ ແລະ ບໍ່ສາມາດໃຊ້ເຂົ້າງານໄດ້ໂດຍເດັດຂາດ.'
-                              : 'This ticket has been refunded. The QR code is permanently void and check-in is strictly prohibited.'}
+                              ? 'ປີ້ໃບນີ້ຖືກຍົກເລີກແລ້ວ ລະຫັດ QR Code ຖືກຍົກເລີກ ແລະ ບໍ່ສາມາດໃຊ້ເຂົ້າງານໄດ້ໂດຍເດັດຂາດ.'
+                              : 'This ticket has been cancelled. The QR code is permanently void and check-in is strictly prohibited.'}
                           </div>
                         </div>
                       </div>

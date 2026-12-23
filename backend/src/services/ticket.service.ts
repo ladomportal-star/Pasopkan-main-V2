@@ -105,18 +105,32 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
       },
     });
     if (!order) throw new HttpError(404, "Ticket order not found");
+    // Nothing was paid for a free order, so its messages say "cancel", never "refund".
+    const isFree = order.totalKip === 0;
     if (order.status === "cancelled" || order.status === "refunded")
-      throw new HttpError(409, "This ticket order has already been refunded or cancelled");
+      throw new HttpError(
+        409,
+        isFree
+          ? "This ticket has already been cancelled"
+          : "This ticket order has already been refunded or cancelled",
+      );
     if (order.status !== "confirmed")
       throw new HttpError(409, "Only confirmed ticket orders can be refunded");
     if (order.items.some((item) => item.status === "checked_in"))
-      throw new HttpError(409, "Checked-in tickets cannot be refunded");
-    if (order.event.allowRefunds === false)
+      throw new HttpError(409, `Checked-in tickets cannot be ${isFree ? "cancelled" : "refunded"}`);
+    // "Allow refunds" is about returning money. A free ticket can always be given back,
+    // so the seat opens up for someone else.
+    if (!isFree && order.event.allowRefunds === false)
       throw new HttpError(409, "The organizer does not allow refunds for this event");
     if (order.event.status !== "cancelled") {
       const startsAt = orderEventStart(order);
       if (startsAt && Date.now() > startsAt.getTime() - REFUND_CUTOFF_MS)
-        throw new HttpError(409, "Refund requests close 48 hours before the event starts");
+        throw new HttpError(
+          409,
+          isFree
+            ? "Free tickets can be cancelled up to 48 hours before the event starts"
+            : "Refund requests close 48 hours before the event starts",
+        );
     }
 
     const refundReason = reason?.trim() || "Customer requested refund from Ticket Dashboard";

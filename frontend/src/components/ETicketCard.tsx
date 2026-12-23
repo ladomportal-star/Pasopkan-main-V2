@@ -125,7 +125,7 @@ export function ETicketCard({
             <div className="mb-1.5 flex items-center justify-center">
               <span className="inline-flex items-center gap-1.5 px-3 py-0.5 sm:px-4 sm:py-1 bg-red-600 text-white rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider shadow-xs animate-in fade-in zoom-in-95 duration-200">
                 <XCircle className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>{lang === 'lo' ? 'ປີ້ຖືກຄືນເງິນແລ້ວ (ໂມຄະ)' : 'REFUNDED - QR VOIDED'}</span>
+                <span>{lang === 'lo' ? 'ປີ້ຖືກຍົກເລີກແລ້ວ (ໂມຄະ)' : 'CANCELLED - QR VOIDED'}</span>
               </span>
             </div>
           ) : isScanned ? (
@@ -166,8 +166,8 @@ export function ETicketCard({
                 </div>
                 <p className="text-[9.5px] sm:text-[10px] font-medium text-gray-500 mt-1 leading-relaxed max-w-[170px]">
                   {lang === 'lo'
-                    ? 'ປີ້ໃບນີ້ໄດ້ຖືກຂໍຄືນເງິນແລ້ວ ລະຫັດຖືກຍົກເລີກ ແລະ ບໍ່ສາມາດສະແກນເຂົ້າງານໄດ້.'
-                    : 'This ticket was refunded. The QR code has been deactivated.'}
+                    ? 'ປີ້ໃບນີ້ຖືກຍົກເລີກແລ້ວ ລະຫັດຖືກຍົກເລີກ ແລະ ບໍ່ສາມາດສະແກນເຂົ້າງານໄດ້.'
+                    : 'This ticket was cancelled. The QR code has been deactivated.'}
                 </p>
               </div>
             ) : ticketCode ? (
