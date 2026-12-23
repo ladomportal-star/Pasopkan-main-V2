@@ -237,4 +237,56 @@ describe("check-ins", () => {
       403,
     );
   });
+
+  it("accepts a typed code in lower case and returns the real code", async () => {
+    const { code } = await ticketCode("Free");
+    const res = await request(app)
+      .get(`/api/checkins/lookup/${code.toLowerCase()}`)
+      .set(await as("gate-host"));
+    expect(res.status).toBe(200);
+    expect(res.body.ticket.ticketCode).toBe(code);
+  });
+
+  it("shows the booked day for booking events only", async () => {
+    const { event, code } = await ticketCode("Free");
+    const lookup = async () =>
+      (
+        await request(app)
+          .get(`/api/checkins/lookup/${code}`)
+          .set(await as("gate-host"))
+      ).body.ticket;
+    await db.order.updateMany({
+      where: { eventId: event.id },
+      data: { selectedDate: "2026-12-30T00:00:00.000Z", selectedTime: "09:00 - 11:00" },
+    });
+    expect(await lookup()).toMatchObject({ selectedDate: null, selectedTime: null });
+    await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
+    expect(await lookup()).toMatchObject({
+      selectedDate: "2026-12-30",
+      selectedTime: "09:00 - 11:00",
+    });
+  });
+
+  it("names phone-only staff and gives the scanner their gate", async () => {
+    const { event, code } = await ticketCode("Free");
+    const staffAuth = await as("phone-gate-staff");
+    await request(app).post("/api/account/sync").set(staffAuth).send({});
+    const user = await db.user.update({
+      where: { authId: "phone-gate-staff" },
+      data: { email: "", firstName: "Kham", lastName: "Gate" },
+    });
+    await db.eventStaff.create({
+      data: { eventId: event.id, userId: user.id, assignedByUserId: user.id, gateLabel: "Gate 2" },
+    });
+    const events = await request(app).get("/api/checkins/events").set(staffAuth);
+    expect(events.body.events).toEqual([
+      expect.objectContaining({ id: event.id, gateLabel: "Gate 2" }),
+    ]);
+    const res = await request(app)
+      .post("/api/checkins")
+      .set(staffAuth)
+      .send({ ticketCode: code, eventId: event.id });
+    expect(res.status).toBe(201);
+    expect(res.body.checkIn.checkedInBy).toBe("Kham Gate");
+  });
 });

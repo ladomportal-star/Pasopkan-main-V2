@@ -18,18 +18,49 @@ async function staffFor(tx: Prisma.TransactionClient, eventId: string, uid: stri
   }
   return actor;
 }
-const include = { order: true, checkIn: { include: { staff: true } } } as const;
+/** Who checked a ticket in. Phone-only staff have no email, so fall back to their name. */
+export function staffName(
+  staff?: { email: string; firstName: string | null; lastName: string | null } | null,
+) {
+  if (!staff) return null;
+  return staff.email || [staff.firstName, staff.lastName].filter(Boolean).join(" ") || "Staff";
+}
+/** The day a booking ticket is for. Other events also store a date, but it limits nothing. */
+function bookedFor(order: {
+  selectedDate: string | null;
+  selectedTime: string | null;
+  event: { dateType: string };
+}) {
+  const booking = order.event.dateType === "booking";
+  return {
+    selectedDate: booking
+      ? (/^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0] ?? null)
+      : null,
+    selectedTime: booking ? order.selectedTime : null,
+  };
+}
+const include = {
+  order: { include: { event: { select: { dateType: true } } } },
+  checkIn: { include: { staff: true } },
+} as const;
 type TicketFinder = Pick<Prisma.TransactionClient, "orderItem">;
 
 async function findTicketItem(exec: TicketFinder, ticketCode: string) {
   const exact = await exec.orderItem.findUnique({ where: { ticketCode }, include });
   if (exact) return exact;
 
+  // Printed codes are upper case; staff often type them in lower case.
+  const upper = ticketCode.toUpperCase();
+  if (upper !== ticketCode) {
+    const typed = await exec.orderItem.findUnique({ where: { ticketCode: upper }, include });
+    if (typed) return typed;
+  }
+
   // Older tickets included a UUID after this compact prefix. Keep those QR
   // codes valid while allowing staff to enter the shorter printed ID.
   if (!/^PSK-\d{12}-\d+$/i.test(ticketCode)) return null;
   const matches = await exec.orderItem.findMany({
-    where: { ticketCode: { startsWith: `${ticketCode}-` } },
+    where: { ticketCode: { startsWith: `${upper}-` } },
     take: 2,
     include,
   });
@@ -48,7 +79,7 @@ function checkinApi(row: any, item: any) {
     ticketType: item.tierName,
     unitPriceKip: item.unitPriceKip ?? 0,
     customAnswers: item.customAnswers ?? null,
-    checkedInBy: staff?.email ?? staff?.authId,
+    checkedInBy: staffName(staff),
   };
 }
 export async function scanTicket(body: CreateCheckinBody, uid: string) {
@@ -95,7 +126,7 @@ export async function lookupTicket(ticketCode: string, uid: string) {
   if (!item) return null;
   await staffFor(db, item.order.eventId, uid);
   return {
-    ticketCode,
+    ticketCode: item.ticketCode,
     itemStatus: item.status,
     orderStatus: item.order.status,
     eventId: item.order.eventId,
@@ -109,7 +140,8 @@ export async function lookupTicket(ticketCode: string, uid: string) {
     customAnswers: item.customAnswers,
     alreadyCheckedIn: !!item.checkIn,
     checkedInAt: item.checkIn?.checkedInAt ?? null,
-    checkedInBy: item.checkIn?.staff?.email ?? item.checkIn?.staff?.authId ?? null,
+    ...bookedFor(item.order),
+    checkedInBy: staffName(item.checkIn?.staff),
     gate: item.checkIn?.gate ?? null,
   };
 }

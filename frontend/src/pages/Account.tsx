@@ -62,7 +62,8 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
-import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
+import { cameraConstraints } from "../lib/cameraConstraints";
+import { formatEventDateDDMMYYYY, todayInLaos } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -470,6 +471,8 @@ export default function Account() {
     id: string;
     valid: boolean;
     alreadyScanned?: boolean;
+    visitDate?: string;
+    visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
     zone?: string;
@@ -782,21 +785,23 @@ export default function Account() {
     if (!res.ok || !res.data) {
       throw new Error(res.error || "Check-in failed");
     }
+    await refreshEventAttendees(selectedEventId);
     if (res.data.status === "already_checked_in") {
       addToast(t.alreadyScanned.replace("{id}", ticketCode), "warning");
+      return false;
     }
-    await refreshEventAttendees(selectedEventId);
+    return true;
   };
 
   const handleConfirmQuickCheckin = async () => {
     if (!checkinConfirmAttendee || isQuickCheckingIn) return;
     setIsQuickCheckingIn(true);
     try {
-      await handleBackendCheckIn(
+      const isNew = await handleBackendCheckIn(
         checkinConfirmAttendee.ticketId || checkinConfirmAttendee.id,
         "Organizer Desk",
       );
-      addToast(
+      if (isNew) addToast(
         lang === "en"
           ? `Checked in ${checkinConfirmAttendee.attendeeName}`
           : `ເຊັກອິນ ${checkinConfirmAttendee.attendeeName} ສຳເລັດແລ້ວ`,
@@ -1093,14 +1098,39 @@ export default function Account() {
     try {
       const result = await api.lookupTicket(code, { token });
       const ticket = result.data?.ticket;
+      if (!result.ok && result.status !== 404 && result.status !== 403) {
+        // A bad connection says nothing about the ticket.
+        throw new Error(
+          lang === "lo"
+            ? "ກວດສອບປີ້ບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+            : "Could not check this ticket. Check the internet and try again.",
+        );
+      }
       if (!result.ok || !ticket) {
-        throw new Error(result.error || t.invalidTicket);
+        throw new Error(
+          result.status === 403
+            ? lang === "lo"
+              ? "ປີ້ນີ້ເປັນຂອງງານອື່ນ"
+              : "Ticket belongs to another event"
+            : lang === "lo"
+              ? "ບໍ່ພົບປີ້ນີ້"
+              : "Ticket not found",
+        );
       }
       if (ticket.eventId !== selectedEventId) {
         throw new Error(
           lang === "lo"
             ? "ປີ້ນີ້ເປັນຂອງງານອື່ນ"
             : "Ticket belongs to another event",
+        );
+      }
+      if (
+        ticket.orderStatus === "pending" &&
+        ticket.itemStatus !== "void" &&
+        ticket.itemStatus !== "refunded"
+      ) {
+        throw new Error(
+          lang === "lo" ? "ປີ້ນີ້ຍັງບໍ່ໄດ້ຊຳລະເງິນ" : "This ticket is not paid",
         );
       }
       if (
@@ -1119,6 +1149,8 @@ export default function Account() {
         valid: true,
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
+        visitDate: ticket.selectedDate || undefined,
+        visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
         zone: ticket.zoneName || undefined,
@@ -3792,6 +3824,7 @@ export default function Account() {
                           }
                         >
                           <LazyScanner
+                            constraints={cameraConstraints}
                             onScan={(detected) => {
                               const val = detected?.[0]?.rawValue;
                               if (val) void handleScan(val);
@@ -3869,6 +3902,36 @@ export default function Account() {
                           <span className="font-bold text-adv-slate dark:text-white">
                             {scanResult.attendeeName}
                           </span>
+                        </div>
+                      )}
+                      {scanResult.visitDate && (
+                        <div
+                          className={
+                            scanResult.visitDate !== todayInLaos()
+                              ? "rounded-xl border border-amber-400 bg-amber-100 p-3 text-amber-900"
+                              : ""
+                          }
+                        >
+                          <div className="flex justify-between">
+                            <span className="opacity-70">
+                              {lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
+                            </span>
+                            <span className="font-bold">
+                              {[
+                                formatEventDateDDMMYYYY(scanResult.visitDate),
+                                scanResult.visitTime,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          </div>
+                          {scanResult.visitDate !== todayInLaos() && (
+                            <p className="pt-1 text-xs font-bold">
+                              {lang === "lo"
+                                ? "ປີ້ນີ້ບໍ່ແມ່ນສຳລັບມື້ນີ້."
+                                : "This ticket is not for today."}
+                            </p>
+                          )}
                         </div>
                       )}
                       {scanResult.ticketType && (

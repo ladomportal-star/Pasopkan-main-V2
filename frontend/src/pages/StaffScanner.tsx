@@ -32,7 +32,10 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { api, type BackendCheckIn, type ScannerEvent } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
+import { formatEventDateDDMMYYYY, todayInLaos } from '../lib/dateFormat';
 import SEO from '../components/SEO';
+
+import { cameraConstraints } from '../lib/cameraConstraints';
 
 const LazyScanner = React.lazy(
   () =>
@@ -79,6 +82,9 @@ const formatTimeToHHMM = (timeStr?: string | null, timestamp?: number): string =
   return timeStr || '';
 };
 
+type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled';
+
+
 const translations = {
   en: {
     staffPortal: 'Staff Entry & Ticket Verification',
@@ -124,7 +130,7 @@ const translations = {
     scanTitle: 'ສະແກນ QR Code ຂອງປີ້',
     scanDesc: 'ສ່ອງກ້ອງໃສ່ QR Code ຂອງປີ້ ຫຼື ປ້ອນລະຫັດປີ້ດ້ວຍຕົນເອງຢູ່ດ້ານລຸ່ມ.',
     manualTitle: 'ກວດສອບປີ້ດ້ວຍຕົນເອງ',
-    enterCodePlaceholder: 'ປ້ອນລະຫັດປີ້ (ເຊັ່ນ: tk_981245 ຫຼື TK-123)',
+    enterCodePlaceholder: 'ປ້ອນລະຫັດປີ້ (ເຊັ່ນ: PSK-123456789012-1)',
     verifyBtn: 'ກວດສອບລະຫັດ',
     validTicket: 'ປີ້ຖືກຕ້ອງ - ຍັງບໍ່ທັນເຊັກອິນ',
     alreadyScanned: 'ເຊັກອິນແລ້ວ',
@@ -167,11 +173,19 @@ export default function StaffScanner() {
   const { user, token, loading: authLoading } = useAuth();
   const t = translations[lang] as unknown as Record<string, string>;
 
-  const staffLabel = searchParams.get('staffLabel') || searchParams.get('gate') || 'Main Entrance Gate';
 
   const [scannerEvents, setScannerEvents] = useState<ScannerEvent[]>([]);
   const [eventId, setEventId] = useState<string>(searchParams.get('eventId') || '');
   const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState(false);
+  const [eventsAttempt, setEventsAttempt] = useState(0);
+  // The link was for an event this account may not scan.
+  const [linkNotAllowed, setLinkNotAllowed] = useState(false);
+  const staffLabel =
+    scannerEvents.find((ev) => ev.id === eventId)?.gateLabel ||
+    searchParams.get('staffLabel') ||
+    searchParams.get('gate') ||
+    (lang === 'lo' ? 'ປະຕູທາງເຂົ້າ' : 'Entrance');
 
   const emptyEvent = useMemo(
     () =>
@@ -202,11 +216,15 @@ export default function StaffScanner() {
       .listScannerEvents({ token })
       .then((res) => {
         if (!active) return;
+        setEventsError(!res.ok);
+        if (!res.ok) return;
         const allowed = res.data?.events ?? [];
         setScannerEvents(allowed);
         const requested = searchParams.get('eventId');
-        const chosen = allowed.find((ev) => ev.id === requested)?.id || allowed[0]?.id || '';
-        setEventId(chosen);
+        const match = allowed.find((ev) => ev.id === requested);
+        // Never open another event silently: staff would scan at the wrong gate.
+        setLinkNotAllowed(Boolean(requested) && !match);
+        setEventId(match?.id || (requested ? '' : allowed[0]?.id) || '');
       })
       .finally(() => {
         if (active) setEventsLoading(false);
@@ -214,7 +232,7 @@ export default function StaffScanner() {
     return () => {
       active = false;
     };
-  }, [authLoading, user?.id, token]);
+  }, [authLoading, user?.id, token, eventsAttempt]);
 
   useEffect(() => {
     if (!eventId) {
@@ -317,8 +335,35 @@ export default function StaffScanner() {
     checkedInStaff?: string;
     customAnswers?: Record<string, string | string[]>;
     isValid: boolean;
-    isRefunded?: boolean;
+    problem?: TicketProblem;
+    visitDate?: string;
+    visitTime?: string;
+    wrongDay?: boolean;
   } | null>(null);
+  const [cameraError, setCameraError] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const activeEventRef = useRef(eventId);
+  activeEventRef.current = eventId;
+
+  // On a phone the result is below the camera, so bring it into view.
+  useEffect(() => {
+    if (scannedTicket?.ticketId) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [scannedTicket?.ticketId]);
+
+  const problemText: Record<TicketProblem, string> =
+    lang === 'lo'
+      ? {
+          unknown: 'ບໍ່ພົບປີ້ນີ້',
+          otherEvent: 'ປີ້ນີ້ແມ່ນຂອງງານອື່ນ',
+          unpaid: 'ປີ້ນີ້ຍັງບໍ່ໄດ້ຊຳລະເງິນ',
+          cancelled: 'ປີ້ນີ້ຖືກຍົກເລີກແລ້ວ',
+        }
+      : {
+          unknown: 'Ticket not found',
+          otherEvent: 'This ticket is for another event',
+          unpaid: 'This ticket is not paid',
+          cancelled: 'This ticket was cancelled',
+        };
 
   const [toastMessage, setToastMessage] = useState<{
     text: string;
@@ -361,7 +406,20 @@ export default function StaffScanner() {
     setBusy(true);
     try {
       const res = await api.lookupTicket(cleanCode, { token });
+      if (activeEventRef.current !== eventId) return;
+      // A bad connection says nothing about the ticket, so never call it invalid.
+      if (!res.ok && res.status !== 404 && res.status !== 403) {
+        setScannedTicket(null);
+        showToast(
+          lang === 'lo'
+            ? 'ກວດສອບປີ້ບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.'
+            : 'Could not check this ticket. Check the internet and try again.',
+          'warning',
+        );
+        return;
+      }
       if (!res.ok || !res.data?.ticket) {
+        const problem: TicketProblem = res.status === 403 ? 'otherEvent' : 'unknown';
         setScannedTicket({
           ticketId: cleanCode,
           attendeeName: 'Unknown Attendee',
@@ -374,9 +432,10 @@ export default function StaffScanner() {
           bookingDate: 'N/A',
           alreadyCheckedIn: false,
           isValid: false,
+          problem,
         });
         if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
-        showToast(res.error || t.invalidTicket, 'error');
+        showToast(problemText[problem], 'error');
         return;
       }
 
@@ -394,12 +453,10 @@ export default function StaffScanner() {
           bookingDate: 'N/A',
           alreadyCheckedIn: false,
           isValid: false,
+          problem: 'otherEvent',
         });
         if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
-        showToast(
-          lang === 'lo' ? 'ປີ້ນີ້ແມ່ນຂອງກິດຈະກຳອື່ນ' : 'This ticket belongs to another event',
-          'error',
-        );
+        showToast(problemText.otherEvent, 'error');
         return;
       }
 
@@ -423,28 +480,21 @@ export default function StaffScanner() {
           email: ticket.attendeeEmail || 'N/A',
           phone: ticket.attendeePhone || 'N/A',
           ticketType: ticket.tierName,
-          zone: ticket.zoneName || (selectedEvent.hasSeating ? 'VIP Zone A' : 'Main Arena'),
-          seat: ticket.seatLabel || 'Standing Area',
+          zone: ticket.zoneName || '',
+          seat: ticket.seatLabel || '',
           price: `${ticket.unitPriceKip.toLocaleString()} LAK`,
           bookingDate,
           alreadyCheckedIn: false,
           isValid: false,
-          isRefunded,
+          problem: isRefunded ? 'cancelled' : 'unpaid',
         });
         if ('vibrate' in navigator) navigator.vibrate([300, 100, 300, 100, 300]);
-        showToast(
-          isRefunded
-            ? lang === 'lo'
-              ? 'ປີ້ຖືກຍົກເລີກແລ້ວ - ລະຫັດບໍ່ຖືກຕ້ອງ!'
-              : 'Ticket has been cancelled - Invalid QR Code!'
-            : lang === 'lo'
-              ? 'ຍັງບໍ່ໄດ້ຊຳລະເງິນ'
-              : 'This ticket has not been paid for',
-          'error',
-        );
+        showToast(problemText[isRefunded ? 'cancelled' : 'unpaid'], 'error');
         return;
       }
 
+      const visitDate = ticket.selectedDate?.slice(0, 10) || '';
+      const wrongDay = Boolean(visitDate) && visitDate !== todayInLaos();
       const alreadyChecked = Boolean(ticket.alreadyCheckedIn || existingCheckin);
       setScannedTicket({
         ticketId: ticket.ticketCode,
@@ -452,8 +502,8 @@ export default function StaffScanner() {
         email: ticket.attendeeEmail || 'N/A',
         phone: ticket.attendeePhone || 'N/A',
         ticketType: ticket.tierName,
-        zone: ticket.zoneName || (selectedEvent.hasSeating ? 'VIP Zone A' : 'Main Arena'),
-        seat: ticket.seatLabel || 'Standing Area',
+        zone: ticket.zoneName || '',
+        seat: ticket.seatLabel || '',
         price: `${ticket.unitPriceKip.toLocaleString()} LAK`,
         bookingDate,
         alreadyCheckedIn: alreadyChecked,
@@ -462,6 +512,9 @@ export default function StaffScanner() {
           ticket.checkedInBy || existingCheckin?.checkedInBy || existingCheckin?.gate || staffLabel,
         customAnswers: ticket.customAnswers || existingCheckin?.customAnswers || undefined,
         isValid: true,
+        visitDate,
+        visitTime: ticket.selectedTime || '',
+        wrongDay,
       });
 
       if (alreadyChecked) {
@@ -469,7 +522,14 @@ export default function StaffScanner() {
         showToast(t.alreadyScanned, 'warning');
       } else {
         if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]);
-        showToast(t.validTicket, 'success');
+        showToast(
+          wrongDay
+            ? lang === 'lo'
+              ? 'ປີ້ນີ້ຈອງໄວ້ວັນອື່ນ'
+              : 'This ticket is for another day'
+            : t.validTicket,
+          wrongDay ? 'warning' : 'success',
+        );
       }
     } finally {
       setBusy(false);
@@ -533,7 +593,16 @@ export default function StaffScanner() {
       );
 
       if (!res.ok || !res.data?.checkIn) {
-        showToast(res.error || (lang === 'lo' ? 'ການເຊັກອິນບໍ່ສຳເລັດ' : 'Check-in failed'), 'error');
+        showToast(
+          res.status === 0
+            ? lang === 'lo'
+              ? 'ເຊັກອິນບໍ່ສຳເລັດ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.'
+              : 'Not checked in. Check the internet and try again.'
+            : lang === 'lo'
+              ? 'ເຊັກອິນບໍ່ສຳເລັດ. ສະແກນປີ້ນີ້ອີກຄັ້ງ.'
+              : res.error || 'Check-in failed',
+          'error',
+        );
         return;
       }
 
@@ -595,6 +664,7 @@ export default function StaffScanner() {
           </p>
           <Link
             to="/login"
+            state={{ returnTo: `/staff-scanner${window.location.search}` }}
             className="inline-block px-6 py-3 rounded-xl bg-adv-orange text-black font-black text-xs shadow-sm hover:opacity-90"
           >
             {lang === 'lo' ? 'ເຂົ້າສູ່ລະບົບ' : 'Sign In'}
@@ -666,7 +736,43 @@ export default function StaffScanner() {
 
       {/* Main Body */}
       <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-3 pb-3 space-y-3.5">
-        {scannerEvents.length === 0 ? (
+        {linkNotAllowed && !eventId && scannerEvents.length > 0 && (
+          <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+            {lang === 'lo'
+              ? 'ບັນຊີນີ້ບໍ່ມີສິດສະແກນງານໃນລິ້ງນີ້. ຂໍໃຫ້ຜູ້ຈັດງານເພີ່ມທ່ານ ຫຼື ເລືອກງານອື່ນ:'
+              : 'This account cannot scan the event in this link. Ask the organizer to add you, or choose another event:'}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {scannerEvents.map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => {
+                    setEventId(ev.id);
+                    setLinkNotAllowed(false);
+                    setSearchParams({ eventId: ev.id });
+                  }}
+                  className="min-h-11 rounded-xl border border-amber-300 bg-white px-4 text-left font-bold text-adv-slate cursor-pointer"
+                >
+                  {ev.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {eventsError ? (
+          <div role="alert" className="rounded-2xl border border-gray-200 bg-white p-8 text-center space-y-4">
+            <p className="text-sm font-semibold text-gray-600">
+              {lang === 'lo' ? 'ໂຫຼດງານຂອງທ່ານບໍ່ໄດ້.' : 'Could not load your events.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setEventsAttempt((n) => n + 1)}
+              className="min-h-11 rounded-xl bg-adv-orange px-6 text-sm font-bold text-white cursor-pointer"
+            >
+              {lang === 'lo' ? 'ລອງໃໝ່' : 'Try again'}
+            </button>
+          </div>
+        ) : linkNotAllowed && !eventId && scannerEvents.length > 0 ? null : scannerEvents.length === 0 ? (
           <div
             className={`p-8 rounded-2xl border text-center space-y-2 ${
               theme === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-gray-200'
@@ -793,14 +899,19 @@ export default function StaffScanner() {
                       >
                         <LazyScanner
                           components={{ finder: false, torch: false }}
+                      allowMultiple
+                      constraints={cameraConstraints}
+                      paused={Boolean(scannedTicket)}
                           onScan={(results: Array<{ rawValue?: string }>) => {
                             if (results && results.length > 0 && results[0].rawValue) {
                               handleScan(results[0].rawValue);
                             }
                           }}
-                          onError={() => {
-                            /* Handled gracefully in scanner overlay */
-                          }}
+                          onError={(err: unknown) => {
+                        console.error('Camera error:', err);
+                        setIsCameraActive(false);
+                        setCameraError(true);
+                      }}
                         />
                       </React.Suspense>
 
@@ -849,7 +960,10 @@ export default function StaffScanner() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setIsCameraActive(true)}
+                      onClick={() => {
+                      setCameraError(false);
+                      setIsCameraActive(true);
+                    }}
                       className="w-full aspect-[4/3] sm:aspect-square mx-auto flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-dashed border-gray-300 dark:border-zinc-700 hover:border-adv-orange hover:bg-adv-orange/5 dark:hover:bg-adv-orange/10 transition-all cursor-pointer group active:scale-[0.98]"
                     >
                       <div className="w-16 h-16 rounded-full bg-adv-orange/10 flex items-center justify-center group-hover:scale-110 transition-transform">
@@ -861,8 +975,15 @@ export default function StaffScanner() {
                         </span>
                         <span className="block text-[10px] sm:text-xs text-gray-500 dark:text-zinc-500 font-semibold max-w-[200px] mx-auto leading-relaxed">
                           {t.cameraInactiveDesc}
+                      </span>
+                      {cameraError && (
+                        <span role="alert" className="block max-w-xs mx-auto pt-1 text-xs font-bold text-red-600">
+                          {lang === 'lo'
+                            ? 'ເປີດກ້ອງບໍ່ໄດ້. ອະນຸຍາດກ້ອງໃນການຕັ້ງຄ່າບຣາວເຊີ ແລ້ວລອງໃໝ່, ຫຼື ພິມລະຫັດປີ້ດ້ານລຸ່ມ.'
+                            : 'The camera did not open. Allow the camera in your browser settings and try again, or type the ticket code below.'}
                         </span>
-                      </div>
+                      )}
+                    </div>
                     </button>
                   )}
                 </div>
@@ -908,13 +1029,14 @@ export default function StaffScanner() {
               <div className="lg:col-span-7 space-y-3.5">
                 {scannedTicket ? (
                   <motion.div
-                    initial={{ opacity: 0, scale: 0.98 }}
+                  ref={resultRef}
+                  initial={{ opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
                     className={`p-4 sm:p-5 rounded-2xl border shadow-md transition-all relative overflow-hidden ${
                       !scannedTicket.isValid
                         ? 'bg-red-500/10 border-red-500/30'
-                        : scannedTicket.alreadyCheckedIn
-                          ? 'bg-amber-500/10 border-amber-500/30'
+                        : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay
+                      ? 'bg-amber-500/10 border-amber-500/30'
                           : 'bg-emerald-500/10 border-emerald-500/30'
                     }`}
                   >
@@ -925,15 +1047,15 @@ export default function StaffScanner() {
                           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                             !scannedTicket.isValid
                               ? 'bg-red-500 text-black shadow-md shadow-red-500/30'
-                              : scannedTicket.alreadyCheckedIn
-                                ? 'bg-amber-500 text-black'
+                              : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay
+                              ? 'bg-amber-500 text-black'
                                 : 'bg-emerald-500 text-black shadow-md shadow-emerald-500/30'
                           }`}
                         >
                           {!scannedTicket.isValid ? (
                             <XCircle className="w-5 h-5 stroke-[2.5]" />
-                          ) : scannedTicket.alreadyCheckedIn ? (
-                            <AlertCircle className="w-5 h-5 stroke-[2.5]" />
+                          ) : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay ? (
+                          <AlertCircle className="w-5 h-5 stroke-[2.5]" />
                           ) : (
                             <CheckCircle2 className="w-5 h-5 animate-bounce" />
                           )}
@@ -941,13 +1063,13 @@ export default function StaffScanner() {
                         <div>
                           <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
                             {!scannedTicket.isValid
-                              ? scannedTicket.isRefunded
+                              ? problemText[scannedTicket.problem ?? 'unknown']
+                            : scannedTicket.alreadyCheckedIn
+                              ? t.alreadyScanned
+                              : scannedTicket.wrongDay
                                 ? lang === 'lo'
-                                  ? 'ປີ້ຖືກຍົກເລີກແລ້ວ (ບໍ່ຖືກຕ້ອງ)'
-                                  : 'TICKET CANCELLED (INVALID)'
-                                : t.invalidTicket
-                              : scannedTicket.alreadyCheckedIn
-                                ? t.alreadyScanned
+                                  ? 'ປີ້ນີ້ຈອງໄວ້ວັນອື່ນ'
+                                  : 'BOOKED FOR ANOTHER DAY'
                                 : t.validTicket}
                           </h4>
                           <p className="text-[10px] font-mono font-bold opacity-80">
@@ -965,7 +1087,7 @@ export default function StaffScanner() {
                       </button>
                     </div>
 
-                    {scannedTicket.isRefunded && (
+                    {scannedTicket.problem === 'cancelled' && (
                       <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-400 mb-3 flex items-start gap-2.5">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                         <div>
@@ -1046,7 +1168,28 @@ export default function StaffScanner() {
                             </div>
                           )}
 
-                        {!scannedTicket.alreadyCheckedIn ? (
+                        {(scannedTicket.visitDate || scannedTicket.visitTime) && (
+                        <div
+                          className={`rounded-xl border p-3 text-sm font-bold ${
+                            scannedTicket.wrongDay
+                              ? 'border-amber-400 bg-amber-100 text-amber-900'
+                              : 'border-gray-200 bg-white text-adv-slate'
+                          }`}
+                        >
+                          {lang === 'lo' ? 'ຈອງໄວ້: ' : 'Booked for: '}
+                          {[formatEventDateDDMMYYYY(scannedTicket.visitDate), scannedTicket.visitTime]
+                            .filter(Boolean)
+                            .join(' · ')}
+                          {scannedTicket.wrongDay && (
+                            <span className="block pt-0.5 text-xs font-semibold">
+                              {lang === 'lo'
+                                ? `ມື້ນີ້ແມ່ນ ${formatEventDateDDMMYYYY(todayInLaos())}. ຖາມຜູ້ຈັດງານກ່ອນໃຫ້ເຂົ້າ.`
+                                : `Today is ${formatEventDateDDMMYYYY(todayInLaos())}. Ask the organizer before you let them in.`}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {!scannedTicket.alreadyCheckedIn ? (
                           <button
                             type="button"
                             disabled={busy}
@@ -1065,8 +1208,20 @@ export default function StaffScanner() {
                         )}
                       </div>
                     )}
-                  </motion.div>
-                ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScannedTicket(null);
+                      setManualCode('');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white text-sm font-bold text-adv-slate cursor-pointer"
+                  >
+                    <QrCode className="h-4 w-4 text-adv-orange" />
+                    {t.resetScan}
+                  </button>
+                </motion.div>
+              ) : null}
 
                 {/* Staff Check-Ins Live List */}
                 <div

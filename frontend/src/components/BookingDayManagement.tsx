@@ -45,7 +45,8 @@ export interface WalkinCreateInput {
 interface BookingDayManagementProps {
   event: LaoEvent;
   attendees: BookingAttendee[];
-  onCheckInAttendee: (ticketCode: string, staffLabel?: string) => Promise<void> | void;
+  /** Resolves to false when the ticket was already checked in. */
+  onCheckInAttendee: (ticketCode: string, staffLabel?: string) => Promise<boolean | void>;
   onCreateWalkin: (input: WalkinCreateInput) => Promise<void> | void;
   onRescheduleAttendee?: (itemId: string, newDate: string, newTimeSlot: string) => Promise<void> | void;
   theme: 'dark' | 'light';
@@ -561,8 +562,8 @@ export default function BookingDayManagement({
     if (!checkinConfirmAttendee) return;
     setIsProcessingCheckin(true);
     try {
-      await onCheckInAttendee(checkinConfirmAttendee.ticketId || checkinConfirmAttendee.id, 'Manage Event Desk');
-      setToastMessage(
+      const isNew = await onCheckInAttendee(checkinConfirmAttendee.ticketId || checkinConfirmAttendee.id, 'Manage Event Desk');
+      if (isNew !== false) setToastMessage(
         lang === 'lo'
           ? `ເຊັກອິນ ${checkinConfirmAttendee.attendeeName} ສຳເລັດແລ້ວ!`
           : `Checked in ${checkinConfirmAttendee.attendeeName} successfully!`

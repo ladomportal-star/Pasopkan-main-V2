@@ -86,6 +86,7 @@ export interface ScannerEvent {
   status: string;
   startDate: string | null;
   venueName: string | null;
+  gateLabel?: string | null;
 }
 
 export interface BackendCheckIn {
@@ -730,6 +731,8 @@ export const api = {
         attendeeEmail: string | null;
         attendeePhone: string | null;
         customAnswers: Record<string, string | string[]> | null;
+        selectedDate?: string | null;
+        selectedTime?: string | null;
         alreadyCheckedIn: boolean;
         checkedInAt: string | null;
         checkedInBy?: string | null;

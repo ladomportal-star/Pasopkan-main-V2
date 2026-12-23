@@ -1,3 +1,4 @@
+import { staffName } from "./checkin.service.ts";
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
@@ -155,7 +156,7 @@ export async function listOrganizerAttendees(
           select: {
             checkedInAt: true,
             gate: true,
-            staff: { select: { email: true, authId: true } },
+            staff: { select: { email: true, firstName: true, lastName: true } },
           },
         },
         order: {
@@ -187,7 +188,7 @@ export async function listOrganizerAttendees(
       paidAt: order.paidAt,
       checkedInAt: checkIn?.checkedInAt ?? null,
       gate: checkIn?.gate ?? null,
-      checkedInBy: checkIn?.staff?.email ?? checkIn?.staff?.authId ?? null,
+      checkedInBy: staffName(checkIn?.staff),
     })),
     stats: {
       totalPaid,

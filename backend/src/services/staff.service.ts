@@ -209,7 +209,7 @@ export async function revokeEventStaff(eventId: string, staffRef: string, uid: s
 export async function listScannerEvents(uid: string) {
   const actor = await db.user.findUnique({ where: { authId: uid } });
   if (!actor) return [];
-  return db.event.findMany({
+  const events = await db.event.findMany({
     where:
       actor.role === "admin"
         ? {}
@@ -219,8 +219,22 @@ export async function listScannerEvents(uid: string) {
               { staffAssignments: { some: { userId: actor.id, revokedAt: null } } },
             ],
           },
-    select: { id: true, title: true, status: true, startDate: true, venueName: true },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      startDate: true,
+      venueName: true,
+      staffAssignments: {
+        where: { userId: actor.id, revokedAt: null },
+        select: { gateLabel: true },
+      },
+    },
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+  return events.map(({ staffAssignments, ...event }) => ({
+    ...event,
+    gateLabel: staffAssignments[0]?.gateLabel ?? null,
+  }));
 }
