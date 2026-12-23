@@ -36,6 +36,8 @@ import SEO from '../components/SEO';
 
 import { hasAccountSession } from '../lib/authAccess';
 import { fromStaffKey, inChatAppBrowser, savedStaffPass, scannerPath, toStaffKey } from '../lib/staffLink';
+import { playScanSound, unlockScanSound } from '../lib/scanSound';
+import { safeStorage } from '../lib/storage';
 import { cameraConstraints } from '../lib/cameraConstraints';
 
 const LazyScanner = React.lazy(
@@ -82,6 +84,11 @@ const formatTimeToHHMM = (timeStr?: string | null, timestamp?: number): string =
   }
   return timeStr || '';
 };
+
+// Fast mode: how long the green result stays, and how long the ticket still held in front of
+// the camera is ignored so its own guest is not reported as "already checked in".
+const FAST_RESULT_MS = 1800;
+const FAST_SAME_TICKET_MS = 6000;
 
 type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled';
 
@@ -372,7 +379,22 @@ export default function StaffScanner() {
     visitDate?: string;
     visitTime?: string;
     wrongDay?: boolean;
+    /** Checked in by this scan, so it is good news and not a ticket used twice. */
+    justCheckedIn?: boolean;
   } | null>(null);
+  const [soundOn, setSoundOn] = useState(() => safeStorage.getItem('scannerSound') !== 'off');
+  const [fastMode, setFastMode] = useState(() => safeStorage.getItem('scannerFast') === 'on');
+  // Fast mode shows its result over the camera, then goes on by itself.
+  const [fastResult, setFastResult] = useState<{ name: string; ticketType: string } | null>(null);
+  const fastTimerRef = useRef<number | undefined>(undefined);
+  const lastFastTicket = useRef({ code: '', until: 0 });
+  useEffect(() => () => clearTimeout(fastTimerRef.current), []);
+
+  /** Tell staff the result without looking at the phone. iPhones cannot vibrate from a website. */
+  const signal = (kind: 'ok' | 'stop') => {
+    if (soundOn) playScanSound(kind);
+    if ('vibrate' in navigator) navigator.vibrate(kind === 'ok' ? [100, 50, 100] : [300, 100, 300]);
+  };
   // A check-in whose reply was lost: it may have worked on the server.
   const lostReplyFor = useRef('');
   const [cameraError, setCameraError] = useState(false);
@@ -437,7 +459,7 @@ export default function StaffScanner() {
     void refreshCheckins(eventId);
   }, [eventId, refreshCheckins]);
 
-  const lookupTicket = async (code: string) => {
+  const lookupTicket = async (code: string, fromCamera = false) => {
     const cleanCode = code.trim();
     if (!cleanCode || !eventId || busy) return;
 
@@ -448,6 +470,9 @@ export default function StaffScanner() {
       // A bad connection says nothing about the ticket, so never call it invalid.
       if (!res.ok && res.status !== 404 && res.status !== 409) {
         setScannedTicket(null);
+        signal('stop');
+        // The camera still sees this ticket: wait before trying it again.
+        lastFastTicket.current = { code: cleanCode, until: Date.now() + 3000 };
         showToast(
           res.status === 403 || res.status === 410
             ? lang === 'lo'
@@ -481,7 +506,7 @@ export default function StaffScanner() {
           isValid: false,
           problem,
         });
-        if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
+        signal('stop');
         showToast(problemText[problem], 'error');
         return;
       }
@@ -502,7 +527,7 @@ export default function StaffScanner() {
           isValid: false,
           problem: 'otherEvent',
         });
-        if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
+        signal('stop');
         showToast(problemText.otherEvent, 'error');
         return;
       }
@@ -535,7 +560,7 @@ export default function StaffScanner() {
           isValid: false,
           problem: isRefunded ? 'cancelled' : 'unpaid',
         });
-        if ('vibrate' in navigator) navigator.vibrate([300, 100, 300, 100, 300]);
+        signal('stop');
         showToast(problemText[isRefunded ? 'cancelled' : 'unpaid'], 'error');
         return;
       }
@@ -543,7 +568,7 @@ export default function StaffScanner() {
       const visitDate = ticket.selectedDate?.slice(0, 10) || '';
       const wrongDay = Boolean(visitDate) && visitDate !== todayInLaos();
       const alreadyChecked = Boolean(ticket.alreadyCheckedIn || existingCheckin);
-      setScannedTicket({
+      const checked = {
         ticketId: ticket.ticketCode,
         attendeeName: ticket.attendeeName || 'Guest',
         email: ticket.attendeeEmail || 'N/A',
@@ -562,13 +587,35 @@ export default function StaffScanner() {
         visitDate,
         visitTime: ticket.selectedTime || '',
         wrongDay,
-      });
+      };
 
+      // Only a ticket with nothing to question goes through without a tap.
+      if (fastMode && fromCamera && !alreadyChecked && !wrongDay) {
+        const result = await sendCheckIn(checked);
+        if (activeEventRef.current !== eventId) return;
+        if (result?.isNew) {
+          signal('ok');
+          setToastMessage(null);
+          lastFastTicket.current = { code: cleanCode, until: Date.now() + FAST_SAME_TICKET_MS };
+          setFastResult({ name: checked.attendeeName, ticketType: checked.ticketType });
+          clearTimeout(fastTimerRef.current);
+          fastTimerRef.current = window.setTimeout(() => setFastResult(null), FAST_RESULT_MS);
+          void refreshCheckins(eventId);
+          return;
+        }
+        // Used at another gate a moment ago, or no reply: stop and let staff decide.
+        signal('stop');
+        setScannedTicket(result ? { ...checked, ...result.shown } : checked);
+        if (result) showToast(t.alreadyScanned, 'warning');
+        return;
+      }
+
+      setScannedTicket(checked);
       if (alreadyChecked) {
-        if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
+        signal('stop');
         showToast(t.alreadyScanned, 'warning');
       } else {
-        if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]);
+        signal(wrongDay ? 'stop' : 'ok');
         showToast(
           wrongDay
             ? lang === 'lo'
@@ -616,9 +663,63 @@ export default function StaffScanner() {
 
   const handleScan = (text: string) => {
     const now = Date.now();
-    if (now - lastScanTimeRef.current < 2000) return;
+    // Fast mode has its own pause, so the next guest does not wait for this one.
+    if (now - lastScanTimeRef.current < (fastMode ? 500 : 2000)) return;
+    const last = lastFastTicket.current;
+    if (text.trim() === last.code && now < last.until) return;
     lastScanTimeRef.current = now;
-    void lookupTicket(text);
+    void lookupTicket(text, true);
+  };
+
+  /** Check one ticket in. Returns null, with a message shown, when it did not work. */
+  const sendCheckIn = async (ticket: {
+    ticketId: string;
+    attendeeName: string;
+    ticketType: string;
+    seat: string;
+  }) => {
+    const res = await api.scanCheckin(
+      {
+        ticketCode: ticket.ticketId,
+        eventId: String(eventId),
+        attendeeName: ticket.attendeeName || undefined,
+        ticketType: ticket.ticketType || undefined,
+        seatLabel: ticket.seat || undefined,
+        gate: staffLabel || undefined,
+      },
+      auth,
+    );
+
+    if (!res.ok || !res.data?.checkIn) {
+      if (res.status === 0) lostReplyFor.current = ticket.ticketId;
+      showToast(
+        res.status === 0
+          ? lang === 'lo'
+            ? 'ບໍ່ໄດ້ຮັບຄຳຕອບ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວກົດຢືນຢັນອີກຄັ້ງ.'
+            : 'No reply. Check the internet, then press confirm again.'
+          : lang === 'lo'
+            ? 'ເຊັກອິນບໍ່ສຳເລັດ. ສະແກນປີ້ນີ້ອີກຄັ້ງ.'
+            : res.error || 'Check-in failed',
+        'error',
+      );
+      return null;
+    }
+
+    const confirmed = res.data.checkIn;
+    // The first try did go through, so this guest is not using a ticket twice.
+    const isNew =
+      res.data.status === 'checked_in' ||
+      (lostReplyFor.current === ticket.ticketId && Boolean(res.data.checkedInByYou));
+    lostReplyFor.current = '';
+    return {
+      isNew,
+      shown: {
+        alreadyCheckedIn: true,
+        justCheckedIn: isNew,
+        checkedInTime: formatTimeToHHMM(confirmed.checkedInAt),
+        checkedInStaff: confirmed.checkedInBy || staffLabel,
+      },
+    };
   };
 
   const confirmCheckIn = async () => {
@@ -627,60 +728,29 @@ export default function StaffScanner() {
 
     setBusy(true);
     try {
-      const res = await api.scanCheckin(
-        {
-          ticketCode: scannedTicket.ticketId,
-          eventId: String(eventId),
-          attendeeName: scannedTicket.attendeeName || undefined,
-          ticketType: scannedTicket.ticketType || undefined,
-          seatLabel: scannedTicket.seat || undefined,
-          gate: staffLabel || undefined,
-        },
-        auth,
-      );
-
-      if (!res.ok || !res.data?.checkIn) {
-        if (res.status === 0) lostReplyFor.current = scannedTicket.ticketId;
-        showToast(
-          res.status === 0
-            ? lang === 'lo'
-              ? 'ບໍ່ໄດ້ຮັບຄຳຕອບ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວກົດຢືນຢັນອີກຄັ້ງ.'
-              : 'No reply. Check the internet, then press confirm again.'
-            : lang === 'lo'
-              ? 'ເຊັກອິນບໍ່ສຳເລັດ. ສະແກນປີ້ນີ້ອີກຄັ້ງ.'
-              : res.error || 'Check-in failed',
-          'error',
-        );
+      const result = await sendCheckIn(scannedTicket);
+      if (!result) {
+        signal('stop');
         return;
       }
-
-      const confirmed = res.data.checkIn;
-      // The first try did go through, so this guest is not using a ticket twice.
-      const isNew =
-        res.data.status === 'checked_in' ||
-        (lostReplyFor.current === scannedTicket.ticketId && Boolean(res.data.checkedInByYou));
-      lostReplyFor.current = '';
-      setScannedTicket((prev) =>
-        prev
-          ? {
-              ...prev,
-              alreadyCheckedIn: true,
-              checkedInTime: formatTimeToHHMM(confirmed.checkedInAt),
-              checkedInStaff: confirmed.checkedInBy || staffLabel,
-            }
-          : null,
-      );
-
-      if ('vibrate' in navigator) navigator.vibrate(200);
+      setScannedTicket((prev) => (prev ? { ...prev, ...result.shown } : null));
+      signal(result.isNew ? 'ok' : 'stop');
       showToast(
-        isNew ? t.checkInSuccess : t.alreadyScanned,
-        isNew ? 'success' : 'warning',
+        result.isNew ? t.checkInSuccess : t.alreadyScanned,
+        result.isNew ? 'success' : 'warning',
       );
       await refreshCheckins(eventId);
     } finally {
       setBusy(false);
     }
   };
+
+  // Amber: staff should stop and look before letting this guest in.
+  const needsCare = Boolean(
+    scannedTicket &&
+      !scannedTicket.justCheckedIn &&
+      (scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay),
+  );
 
   const filteredCheckins = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -921,7 +991,9 @@ export default function StaffScanner() {
                           components={{ finder: false, torch: false }}
                       allowMultiple
                       constraints={cameraConstraints}
-                      paused={Boolean(scannedTicket)}
+                      paused={Boolean(scannedTicket || fastResult)}
+                      // Its own beep is the same for good and bad tickets.
+                      sound={false}
                           onScan={(results: Array<{ rawValue?: string }>) => {
                             if (results && results.length > 0 && results[0].rawValue) {
                               handleScan(results[0].rawValue);
@@ -934,6 +1006,18 @@ export default function StaffScanner() {
                       }}
                         />
                       </React.Suspense>
+
+                      {fastResult && (
+                        <div
+                          role="status"
+                          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-emerald-500 p-6 text-center text-black"
+                        >
+                          <CheckCircle2 className="h-16 w-16 shrink-0" />
+                          <span className="text-lg font-black">{t.checkedIn}</span>
+                          <span className="max-w-full break-words text-xl font-black">{fastResult.name}</span>
+                          <span className="text-sm font-bold">{fastResult.ticketType}</span>
+                        </div>
+                      )}
 
                       {/* Overlay Actions */}
                       <div className="absolute top-2.5 right-2.5 z-20 flex flex-col gap-2">
@@ -981,6 +1065,7 @@ export default function StaffScanner() {
                     <button
                       type="button"
                       onClick={() => {
+                      if (soundOn) unlockScanSound();
                       setCameraError(false);
                       setIsCameraActive(true);
                     }}
@@ -1008,6 +1093,64 @@ export default function StaffScanner() {
                   )}
                 </div>
 
+                <div className="divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white px-3.5 text-adv-slate shadow-sm">
+                  {[
+                    {
+                      label: lang === 'lo' ? 'ສຽງ' : 'Sound',
+                      hint:
+                        lang === 'lo'
+                          ? 'ສຽງສູງ = ໃຫ້ເຂົ້າ. ສຽງຕ່ຳ = ຢຸດ ແລ້ວເບິ່ງໜ້າຈໍ.'
+                          : 'High sound = let them in. Low sound = stop and look.',
+                      on: soundOn,
+                      change: (on: boolean) => {
+                        setSoundOn(on);
+                        safeStorage.setItem('scannerSound', on ? 'on' : 'off');
+                        if (!on) return;
+                        unlockScanSound();
+                        playScanSound('ok');
+                      },
+                    },
+                    {
+                      label: lang === 'lo' ? 'ໂໝດໄວ' : 'Fast mode',
+                      hint:
+                        lang === 'lo'
+                          ? 'ປີ້ທີ່ໃຊ້ໄດ້ຈະເຊັກອິນທັນທີເມື່ອກ້ອງສະແກນ, ບໍ່ຕ້ອງກົດຢືນຢັນ.'
+                          : 'The camera checks in valid tickets at once, with no confirm tap.',
+                      on: fastMode,
+                      change: (on: boolean) => {
+                        setFastMode(on);
+                        safeStorage.setItem('scannerFast', on ? 'on' : 'off');
+                      },
+                    },
+                  ].map((option) => (
+                    <button
+                      key={option.label}
+                      type="button"
+                      role="switch"
+                      aria-checked={option.on}
+                      onClick={() => option.change(!option.on)}
+                      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 py-2.5 text-left"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold">{option.label}</span>
+                        <span className="block text-xs font-medium text-gray-600">{option.hint}</span>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                          option.on ? 'bg-emerald-600' : 'bg-gray-300'
+                        }`}
+                      >
+                        <span
+                          className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                            option.on ? 'translate-x-5' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
                 {/* Compact Manual Ticket Verification Card */}
                 <div
                   className={`p-3 rounded-2xl border shadow-sm transition-colors ${
@@ -1025,7 +1168,11 @@ export default function StaffScanner() {
                       type="text"
                       value={manualCode}
                       onChange={(e) => setManualCode(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && void lookupTicket(manualCode)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        if (soundOn) unlockScanSound();
+                        void lookupTicket(manualCode);
+                      }}
                       placeholder={t.enterCodePlaceholder}
                       className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all ${
                         theme === 'dark'
@@ -1036,7 +1183,10 @@ export default function StaffScanner() {
                     <button
                       type="button"
                       disabled={busy || !manualCode.trim()}
-                      onClick={() => void lookupTicket(manualCode)}
+                      onClick={() => {
+                        if (soundOn) unlockScanSound();
+                        void lookupTicket(manualCode);
+                      }}
                       className="px-3 py-1.5 bg-adv-orange hover:bg-orange-600 disabled:opacity-50 text-black font-bold text-xs rounded-xl shadow-sm transition-all cursor-pointer shrink-0 whitespace-nowrap"
                     >
                       {t.verifyBtn}
@@ -1055,7 +1205,7 @@ export default function StaffScanner() {
                     className={`p-4 sm:p-5 rounded-2xl border shadow-md transition-all relative overflow-hidden ${
                       !scannedTicket.isValid
                         ? 'bg-red-500/10 border-red-500/30'
-                        : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay
+                        : needsCare
                       ? 'bg-amber-500/10 border-amber-500/30'
                           : 'bg-emerald-500/10 border-emerald-500/30'
                     }`}
@@ -1067,14 +1217,14 @@ export default function StaffScanner() {
                           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                             !scannedTicket.isValid
                               ? 'bg-red-500 text-black shadow-md shadow-red-500/30'
-                              : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay
+                              : needsCare
                               ? 'bg-amber-500 text-black'
                                 : 'bg-emerald-500 text-black shadow-md shadow-emerald-500/30'
                           }`}
                         >
                           {!scannedTicket.isValid ? (
                             <XCircle className="w-5 h-5 stroke-[2.5]" />
-                          ) : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay ? (
+                          ) : needsCare ? (
                           <AlertCircle className="w-5 h-5 stroke-[2.5]" />
                           ) : (
                             <CheckCircle2 className="w-5 h-5 animate-bounce" />
@@ -1084,6 +1234,8 @@ export default function StaffScanner() {
                           <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
                             {!scannedTicket.isValid
                               ? problemText[scannedTicket.problem ?? 'unknown']
+                            : scannedTicket.justCheckedIn
+                              ? t.checkedIn
                             : scannedTicket.alreadyCheckedIn
                               ? t.alreadyScanned
                               : scannedTicket.wrongDay
@@ -1220,8 +1372,19 @@ export default function StaffScanner() {
                             <span>{t.confirmCheckIn}</span>
                           </button>
                         ) : (
-                          <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs text-center border border-amber-500/30">
-                            {t.alreadyCheckedInBy
+                          <div
+                            className={`p-2.5 rounded-xl font-bold text-xs text-center border ${
+                              needsCare
+                                ? 'bg-amber-100 text-amber-900 border-amber-400'
+                                : 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                            }`}
+                          >
+                            {(scannedTicket.justCheckedIn
+                              ? lang === 'lo'
+                                ? 'ເຊັກອິນເວລາ {time} ໂດຍ {staff}'
+                                : 'Checked in at {time} by {staff}'
+                              : t.alreadyCheckedInBy
+                            )
                               .replace('{time}', scannedTicket.checkedInTime || 'earlier')
                               .replace('{staff}', scannedTicket.checkedInStaff || staffLabel)}
                           </div>
