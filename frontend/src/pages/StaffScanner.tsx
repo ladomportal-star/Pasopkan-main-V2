@@ -645,7 +645,7 @@ export default function StaffScanner() {
               <img
                 src={selectedEvent.image}
                 alt=""
-                className="h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover"
+                className="hidden h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover min-[360px]:block"
               />
             )}
             <div className="min-w-0 flex-1">
@@ -671,6 +671,7 @@ export default function StaffScanner() {
                   .join(' · ')}
               </p>
             </div>
+            <img src="/pasopkan_mark.png" alt="Pasopkan" className="h-11 w-auto shrink-0" />
             {languageButton}
           </div>
           <p className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-gray-600">
