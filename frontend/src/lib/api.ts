@@ -215,6 +215,13 @@ export interface OrganizerAnalyticsEvent {
   };
 }
 
+/** One of the event's questions, and whether staff see its answer after a scan. */
+export interface StaffQuestion {
+  id: string;
+  label: string;
+  showToStaff: boolean;
+}
+
 export interface EventStaffAssignment {
   id: string;
   eventId: string;
@@ -701,13 +708,25 @@ export const api = {
     ),
 
   listEventStaff: (eventId: string, opts?: RequestOptions) =>
-    request<{ staff: EventStaffAssignment[] }>(
+    request<{ staff: EventStaffAssignment[]; questions: StaffQuestion[] }>(
       "GET",
       `/events/${encodeURIComponent(eventId)}/staff`,
       undefined,
       opts,
     ),
 
+  setQuestionForStaff: (
+    eventId: string,
+    questionId: string,
+    showToStaff: boolean,
+    opts?: RequestOptions,
+  ) =>
+    request<{ questions: StaffQuestion[] }>(
+      "PATCH",
+      `/events/${encodeURIComponent(eventId)}/staff-questions`,
+      { questionId, showToStaff },
+      opts,
+    ),
   assignEventStaff: (eventId: string, identifier: string, opts?: RequestOptions, gateLabel?: string) =>
     request<{ staff: EventStaffAssignment }>(
       "POST",

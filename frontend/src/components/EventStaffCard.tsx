@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Copy, Link2, Loader2, Plus, QrCode, Trash2 } from 'lucide-react';
-import { api, type EventStaffAssignment } from '../lib/api';
+import { api, type EventStaffAssignment, type StaffQuestion } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
-import { scannerPath, toStaffKey } from '../lib/staffLink';
+import { staffLinkPath } from '../lib/staffLink';
 import { Sheet } from './scanner/Sheet';
 
 const text = {
@@ -38,6 +38,10 @@ const text = {
     loadFailed: 'Could not load the staff list.',
     retry: 'Try again',
     unnamed: 'Staff',
+    questions: 'Answers staff can see',
+    questionsDesc: 'Turn on only what staff need at the gate, like T-shirt size. Changes work right away.',
+    questionsNone: 'This event has no questions for guests. You can add questions when you edit the event.',
+    questionFailed: 'Could not save. Check the internet and try again.',
   },
   lo: {
     title: 'ພະນັກງານສະແກນປີ້',
@@ -70,6 +74,10 @@ const text = {
     loadFailed: 'ໂຫຼດລາຍຊື່ພະນັກງານບໍ່ໄດ້.',
     retry: 'ລອງໃໝ່',
     unnamed: 'ພະນັກງານ',
+    questions: 'ຄຳຕອບທີ່ພະນັກງານເຫັນໄດ້',
+    questionsDesc: 'ເປີດສະເພາະສິ່ງທີ່ພະນັກງານຕ້ອງຮູ້ຢູ່ປະຕູ ເຊັ່ນ ຂະໜາດເສື້ອ. ປ່ຽນແລ້ວໃຊ້ໄດ້ທັນທີ.',
+    questionsNone: 'ງານນີ້ບໍ່ມີຄຳຖາມສຳລັບລູກຄ້າ. ທ່ານເພີ່ມຄຳຖາມໄດ້ຕອນແກ້ໄຂງານ.',
+    questionFailed: 'ບັນທຶກບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.',
   },
 };
 
@@ -83,7 +91,7 @@ export function EventStaffCard({
   lang,
   addToast,
 }: {
-  event: { id: string | number; slug?: string | null };
+  event: { id: string | number };
   token: string | null;
   lang: string;
   addToast: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
@@ -91,6 +99,8 @@ export function EventStaffCard({
   const t = text[lang === 'lo' ? 'lo' : 'en'];
   const eventId = String(event.id);
   const [staff, setStaff] = useState<EventStaffAssignment[] | null>(null);
+  const [questions, setQuestions] = useState<StaffQuestion[] | null>(null);
+  const [savingQuestion, setSavingQuestion] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -110,7 +120,10 @@ export function EventStaffCard({
     const res = await api.listEventStaff(eventId, { token });
     if (latest.current !== request) return;
     // Keep the last good list: an empty one would look like nobody was added.
-    if (res.ok && res.data?.staff) setStaff(res.data.staff);
+    if (res.ok && res.data?.staff) {
+      setStaff(res.data.staff);
+      setQuestions(res.data.questions ?? null);
+    }
     setLoadFailed(!res.ok);
   }, [eventId, token]);
 
@@ -134,7 +147,7 @@ export function EventStaffCard({
     t.unnamed;
   /** The link itself gives access, to this event only. */
   const linkOf = (entry: EventStaffAssignment) =>
-    `${window.location.origin}${scannerPath(event)}?k=${toStaffKey(entry.id)}`;
+    `${window.location.origin}${staffLinkPath(entry.id)}`;
 
   const show = (entry: EventStaffAssignment) => {
     setCopy(null);
@@ -157,6 +170,17 @@ export function EventStaffCard({
     setAdding(false);
     show(res.data.staff);
     void load();
+  };
+
+  const toggleQuestion = async ({ id, showToStaff }: StaffQuestion) => {
+    if (savingQuestion) return;
+    setSavingQuestion(id);
+    const res = await api.setQuestionForStaff(eventId, id, !showToStaff, { token });
+    setSavingQuestion('');
+    if (!res.ok || !res.data?.questions) return addToast(t.questionFailed, 'error');
+    // A list asked for before this change would show the old choice.
+    latest.current++;
+    setQuestions(res.data.questions);
   };
 
   const remove = async (entry: EventStaffAssignment) => {
@@ -291,6 +315,45 @@ export function EventStaffCard({
             );
           })}
         </ul>
+      )}
+
+      {questions && (
+        <div className="mt-4 border-t border-gray-100 pt-4 dark:border-zinc-800">
+          <h5 className="text-sm font-bold">{t.questions}</h5>
+          <p className="mt-0.5 max-w-xl text-xs text-gray-600 dark:text-zinc-400">
+            {questions.length ? t.questionsDesc : t.questionsNone}
+          </p>
+          {questions.length > 0 && (
+            <ul className="mt-2 divide-y divide-gray-100 dark:divide-zinc-800">
+              {questions.map((question) => (
+                <li key={question.id}>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={question.showToStaff}
+                    aria-busy={savingQuestion === question.id}
+                    onClick={() => void toggleQuestion(question)}
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-2 text-left"
+                  >
+                    <span className="min-w-0 break-words text-sm font-semibold">{question.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                        question.showToStaff ? 'bg-emerald-700' : 'bg-gray-400 dark:bg-zinc-600'
+                      } ${savingQuestion === question.id ? 'opacity-50' : ''}`}
+                    >
+                      <span
+                        className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                          question.showToStaff ? 'translate-x-5' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {adding && (

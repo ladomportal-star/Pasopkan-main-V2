@@ -35,6 +35,9 @@ export const savedStaffPass = {
 export const inChatAppBrowser = (): boolean =>
   /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Telegram|WhatsApp|; wv\)/i.test(navigator.userAgent);
 
+/** The link staff receive. It has no event name: each Lao letter becomes 9 characters once copied. */
+export const staffLinkPath = (id: string): string => `/s/${toStaffKey(id)}`;
+
 /** The scanner's address for one event, e.g. "/staff-scan/workshop-pizza". */
 export const scannerPath = (event: { id: string | number; slug?: string | null }): string =>
   `/staff-scan/${encodeURIComponent(String(event.slug || event.id))}`;

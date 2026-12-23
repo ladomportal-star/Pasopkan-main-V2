@@ -509,6 +509,25 @@ describe("check-ins", () => {
     expect(ticket).not.toHaveProperty("customAnswers");
     expect(mine.text).not.toContain("privateDetails");
 
+    // The organizer changes the choice on a live event: no review, and only for their own event.
+    const before = await db.event.findUniqueOrThrow({ where: { id: event.id } });
+    const change = (who: object, questionId: string, showToStaff: boolean) =>
+      request(app)
+        .patch(`/api/events/${event.id}/staff-questions`)
+        .set(who)
+        .send({ questionId, showToStaff });
+    const changed = await change(host, "1", false);
+    expect(changed.body.questions).toHaveLength(5);
+    expect(changed.body.questions[0]).toEqual({ id: "1", label: "Shirt size", showToStaff: false });
+    expect((await look()).body.ticket.customAnswers).toEqual({ "Shirt size": "M" });
+    const listed = await request(app).get(`/api/events/${event.id}/staff`).set(host);
+    expect(listed.body.questions).toEqual(changed.body.questions);
+    const after = await db.event.findUniqueOrThrow({ where: { id: event.id } });
+    expect(after.status).toBe(before.status);
+    expect((await change(host, "nope", true)).status).toBe(404);
+    expect((await change(await as("attendee"), "2", true)).status).toBe(403);
+    expect((await change(link, "2", true)).status).toBe(401);
+
     await setQuestions([q("1", "Shirt size")]);
     expect((await look()).body.ticket.customAnswers).toBeNull();
   });
