@@ -432,6 +432,71 @@ describe("check-ins", () => {
     expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
   });
 
+  it("shows staff only the answers the organizer chose, in the question's words", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const q = (id: string, label: string, showToStaff?: boolean) => ({
+      id,
+      label,
+      type: "text",
+      required: false,
+      showToStaff,
+    });
+    const attendeeQuestions = [
+      q("1", "Shirt size", true),
+      q("2", "Allergies", false),
+      q("3", "How did you hear?"),
+      q("4", "Shirt size", true),
+      q("5", "Meal", true),
+    ];
+    const setQuestions = (questions: object[]) =>
+      db.eventPrivateDetails.upsert({
+        where: { eventId: event.id },
+        create: { eventId: event.id, attendeeQuestions: questions },
+        update: { attendeeQuestions: questions },
+      });
+    await setQuestions(attendeeQuestions);
+    const customAnswers = {
+      1: "L",
+      2: "SECRET-NUTS",
+      3: "SECRET-AD",
+      4: "M",
+      "Date of birth": "SECRET-DOB",
+    };
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { customAnswers, attendeeEmail: "secret@test.local", attendeePhone: "+8562055501234" },
+    });
+    const added = await request(app)
+      .post(`/api/events/${event.id}/staff`)
+      .set(host)
+      .send({ identifier: "Noy" });
+    const link = { "X-Staff-Key": added.body.staff.id as string };
+    const shown = { "Shirt size": "L", "Shirt size (2)": "M" };
+
+    const look = () =>
+      request(app).get(`/api/checkins/lookup/${code}?eventId=${event.id}`).set(link);
+    const seen = await look();
+    expect(seen.body.ticket.customAnswers).toEqual(shown);
+    const entry = await request(app)
+      .post("/api/checkins")
+      .set(link)
+      .send({ ticketCode: code, eventId: event.id });
+    expect(entry.status).toBe(201);
+    expect(entry.body.checkIn.customAnswers).toEqual(shown);
+    const list = await request(app).get(`/api/checkins?eventId=${event.id}`).set(link);
+    expect(list.body.checkIns[0].customAnswers).toEqual(shown);
+    // Nothing private anywhere in what a forwarded link can read.
+    for (const res of [seen, entry, list]) expect(res.text).not.toMatch(/secret|55501234/i);
+
+    // The organizer's guest list keeps every answer.
+    const guests = await request(app).get(`/api/organizer/events/${event.id}/attendees`).set(host);
+    expect(guests.body.attendees[0].customAnswers).toEqual(customAnswers);
+
+    await setQuestions([q("1", "Shirt size")]);
+    expect((await look()).body.ticket.customAnswers).toBeNull();
+  });
+
   it("closes check-in when a standard event is over, but still shows who came", async () => {
     const { event, code } = await ticketCode("Free");
     const host = await as("gate-host");

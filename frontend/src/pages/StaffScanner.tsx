@@ -399,14 +399,13 @@ export default function StaffScanner() {
         group: ticket.group,
         answers: answerRows(
           ticket.customAnswers || known?.customAnswers,
-          selectedEvent.attendeeQuestions,
           t,
         ),
       };
       const good = !scanned.alreadyCheckedIn && !scanned.wrongDay;
 
-      // Only a ticket with nothing to question goes through without a tap.
-      if (fastMode && fromCamera && good) {
+      // Only a ticket with nothing to question or read goes through without a tap.
+      if (fastMode && fromCamera && good && scanned.answers.length === 0) {
         const result = await sendCheckIn(scanned);
         if (activeEventRef.current !== eventId) return;
         if (result?.isNew) return showSuccess(scanned);
@@ -848,7 +847,7 @@ export default function StaffScanner() {
           closeLabel={t.close}
           onClose={() => setSheet(null)}
         >
-          <CheckinList checkins={checkins} questions={selectedEvent.attendeeQuestions} t={t} />
+          <CheckinList checkins={checkins} t={t} />
         </Sheet>
       )}
       {sheet === 'settings' && (

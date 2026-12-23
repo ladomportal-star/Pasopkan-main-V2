@@ -14,6 +14,7 @@ const question = {
   type: "single_choice",
   label: "Shirt size",
   required: true,
+  showToStaff: true,
   options: ["S", "M"],
 };
 const guest = {

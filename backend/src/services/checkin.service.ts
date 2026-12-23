@@ -7,6 +7,7 @@ import {
 } from "./booking-window.service.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import type { CreateCheckinBody } from "../validators/checkin.validator.ts";
+import { attendeeQuestionsSchema } from "../validators/event.validator.ts";
 import type { Prisma } from "../lib/prisma.ts";
 /** Who is scanning: a signed-in account, or the id from a staff link (no account needed). */
 export type Scanner = { uid: string } | { staffKey: string };
@@ -93,8 +94,35 @@ export const waitingRefundSelect = {
 /** The money was asked back: the ticket stops working until an admin rejects the request. */
 export const refundWaiting = (order: { payments: { id: string }[] }) => order.payments.length > 0;
 
+const questionsSelect = { privateDetails: { select: { attendeeQuestions: true } } } as const;
+
+/**
+ * The answers the organizer chose to show at the gate, under each question's own words. Other
+ * answers can be private and a staff link can be forwarded, so they stay on the server.
+ */
+export function answersForStaff(
+  answers: unknown,
+  event: { privateDetails: { attendeeQuestions: unknown } | null },
+) {
+  const questions = attendeeQuestionsSchema.safeParse(event.privateDetails?.attendeeQuestions);
+  const given = (answers ?? {}) as Record<string, string | string[]>;
+  const shown: Record<string, string | string[]> = {};
+  for (const { id, label, showToStaff } of questions.data ?? []) {
+    if (!showToStaff || !label || !given[id]?.length) continue;
+    let key = label;
+    for (let n = 2; key in shown; n++) key = `${label} (${n})`;
+    shown[key] = given[id];
+  }
+  return Object.keys(shown).length ? shown : null;
+}
+
 const include = {
-  order: { include: { event: { select: eventDaysSelect }, payments: waitingRefundSelect } },
+  order: {
+    include: {
+      event: { select: { ...eventDaysSelect, ...questionsSelect } },
+      payments: waitingRefundSelect,
+    },
+  },
   checkIn: { include: checkedInBySelect },
 } as const;
 type TicketFinder = Pick<Prisma.TransactionClient, "orderItem">;
@@ -124,7 +152,8 @@ async function findTicketItem(exec: TicketFinder, ticketCode: string) {
 
 function checkinApi(row: any, item: any, who: Scanner) {
   // checkedInByStaffId is the secret of that person's link: never send it out.
-  const { staff, staffLink, checkedInByStaffId: _secret, ...fields } = row;
+  // The full ticket has the guest's contact details and private answers.
+  const { staff, staffLink, checkedInByStaffId: _secret, orderItem: _ticket, ...fields } = row;
   return {
     ...fields,
     ticketCode: item.ticketCode,
@@ -137,7 +166,7 @@ function checkinApi(row: any, item: any, who: Scanner) {
     ),
     ticketType: item.tierName,
     unitPriceKip: item.unitPriceKip ?? 0,
-    customAnswers: item.customAnswers ?? null,
+    customAnswers: answersForStaff(item.customAnswers, item.order.event),
     checkedInBy: checkedInBy({ staff, staffLink }),
   };
 }
@@ -202,7 +231,10 @@ export async function listCheckins(eventId: string, who: Scanner) {
   await scannerFor(db, eventId, who);
   const rows = await db.checkIn.findMany({
     where: { orderItem: { order: { eventId } } },
-    include: { ...checkedInBySelect, orderItem: { include: { order: true } } },
+    include: {
+      ...checkedInBySelect,
+      orderItem: { include: { order: { include: { event: { select: questionsSelect } } } } },
+    },
     orderBy: { checkedInAt: "desc" },
   });
   return rows.map((row) => checkinApi(row, row.orderItem, who));
@@ -236,7 +268,7 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
       item.attendeeEmail ?? item.order.buyerEmail,
       item.attendeePhone ?? item.order.buyerPhone,
     ),
-    customAnswers: item.customAnswers,
+    customAnswers: answersForStaff(item.customAnswers, item.order.event),
     alreadyCheckedIn: !!item.checkIn,
     checkedInAt: item.checkIn?.checkedInAt ?? null,
     ...bookedFor(item.order),
