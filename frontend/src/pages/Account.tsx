@@ -526,7 +526,8 @@ export default function Account() {
     if (eventOwnerRef.current !== ownerId) return;
     setEventsLoadError(false);
     // Rejected submissions are not managed here; the rejection notification explains why.
-    const mine = rows.filter((e) => e.status !== "rejected").map((e) => {
+    // Old drafts were never submitted, and drafts are no longer offered.
+    const mine = rows.filter((e) => !["rejected", "draft"].includes(String(e.status))).map((e) => {
       const mapped = fromBackendEvent(e);
       const registered = (mapped.ticketTiers || []).reduce(
         (sum: number, tier: any) => sum + (Number(tier.sold) || 0),
@@ -2043,23 +2044,6 @@ export default function Account() {
                         </div>
                       </div>
                     </div>
-
-                    {selectedEvent.status === "draft" && (
-                      <div className="mt-4 p-4 rounded-2xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/60 flex flex-wrap items-center justify-between gap-3 text-left">
-                        <p className="text-sm font-semibold text-adv-slate dark:text-white">
-                          {lang === "lo"
-                            ? "ແບບຮ່າງ: ຍັງບໍ່ໄດ້ສົ່ງໃຫ້ກວດສອບ."
-                            : "Draft: not submitted for review yet."}
-                        </p>
-                        <Link
-                          to={`/create?adminEdit=${selectedEvent.id}`}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-adv-orange hover:bg-orange-600 text-white text-sm font-bold rounded-xl transition-colors shadow-sm"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                          {lang === "lo" ? "ສືບຕໍ່ແກ້ໄຂ" : "Continue editing"}
-                        </Link>
-                      </div>
-                    )}
 
                     {selectedEvent.status === "rejected" && (
                       <div className="mt-4 p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-left">

@@ -42,7 +42,7 @@ function SignInPrompt({ onClose }: { onClose: () => void }) {
           ເຂົ້າລະບົບກ່ອນສ້າງ Event
         </h2>
         <p className="mt-3 text-sm leading-6 text-slate-500">
-          ຫຼັງເຂົ້າລະບົບ ທ່ານສາມາດສ້າງແລະບັນທຶກ Draft ໄດ້ທັນທີ.
+          ຫຼັງເຂົ້າລະບົບ ທ່ານສາມາດສ້າງ Event ໄດ້ທັນທີ.
           ການຢືນຢັນເບີໂທ ແລະການກວດອະນຸມັດຈະຢູ່ຂັ້ນສົ່ງເພື່ອເຜີຍແຜ່.
         </p>
         <button

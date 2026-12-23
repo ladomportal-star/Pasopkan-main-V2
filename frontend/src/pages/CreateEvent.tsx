@@ -98,10 +98,6 @@ const translations = {
     step2: "Time & Tickets",
     step3: "Settings",
     step4: "Payment Info",
-    save: "Save as Draft",
-    saving: "Saving...",
-    saved: "Saved!",
-    lastSaved: "Last saved: ",
     continue: "Continue",
     publish: "Publish Event",
     successTitle: "Event Submitted Successfully!",
@@ -186,7 +182,6 @@ const translations = {
     totalRevenue: "Total Revenue",
     activeEvents: "Active Events",
     pastEvents: "Past Events",
-    draftEvents: "Draft Events",
     status: "Status",
     sales: "Sales",
     revenue: "Revenue",
@@ -392,10 +387,6 @@ const translations = {
     step2: "ເວລາ & ປີ້",
     step3: "ການຕັ້ງຄ່າ",
     step4: "ຂໍ້ມູນການຈ່າຍເງິນ",
-    save: "ບັນທຶກເປັນຮ່າງ",
-    saving: "ກຳລັງບັນທຶກ...",
-    saved: "ບັນທຶກແລ້ວ!",
-    lastSaved: "ບັນທຶກລ່າສຸດ: ",
     continue: "ສືບຕໍ່",
     publish: "ເຜີຍແຜ່ກິດຈະກຳ",
     successTitle: "ສົ່ງກິດຈະກຳສຳເລັດແລ້ວ!",
@@ -480,7 +471,6 @@ const translations = {
     totalRevenue: "ລາຍຮັບທັງໝົດ",
     activeEvents: "event ທີ່ກຳລັງດຳເນີນ",
     pastEvents: "event ທີ່ຜ່ານມາ",
-    draftEvents: "event ຮ່າງ",
     status: "ສະຖານະ",
     sales: "ຍອດຂາຍ",
     revenue: "ລາຍຮັບ",
@@ -1561,10 +1551,9 @@ export default function CreateEvent() {
     setDurationLo(event.durationLo || "");
     setSelectedLanguages(event.languages || ["Lao", "English"]);
     const todayStr = getTodayDateStr();
-    // An organizer's draft or rejected event may be reopened days later: a sale start that
+    // An organizer's rejected event may be reopened days later: a sale start that
     // has passed becomes today, or it would block submitting.
-    const reopened =
-      user?.role !== "admin" && ["draft", "rejected"].includes(event.status);
+    const reopened = user?.role !== "admin" && event.status === "rejected";
     const currentStart = (value?: string) => {
       const start = value ? parseDDMMYYYYToDate(value) : null;
       const today = new Date();
@@ -1641,7 +1630,7 @@ export default function CreateEvent() {
     setEventPrivacy(event.eventPrivacy || "public");
     setAttendeeMessage(event.attendeeMessage || "");
 
-    // Reuse the account's previous acceptance when editing an existing draft.
+    // Reuse the account's previous acceptance when editing an existing event.
     setTermsChecked(false);
     setTermsAccepted(termsAcceptanceStatus === "accepted");
     setTermsGate(termsAcceptanceStatus !== "accepted");
@@ -1685,9 +1674,6 @@ export default function CreateEvent() {
   const [isDraggingHorizontal, setIsDraggingHorizontal] = useState(false);
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
 
-  const [isSavingDraft, setIsSavingDraft] = useState(false);
-  const [draftSaved, setDraftSaved] = useState(false);
-  const [lastSavedTime, setLastSavedTime] = useState<Date | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [smsNotificationStatus, setSmsNotificationStatus] = useState<
     "accepted" | "unavailable" | null
@@ -2107,7 +2093,7 @@ export default function CreateEvent() {
       document.execCommand("foreColor", false, formattedColor);
     }
 
-    // Sync content state for draft saving and form submission without re-triggering innerHTML reassignment
+    // Sync content state for form submission without re-triggering innerHTML reassignment
     isInternalEditorUpdateRef.current = true;
     setEditorContent(editorRef.current.innerHTML);
   };
@@ -2704,7 +2690,7 @@ export default function CreateEvent() {
   const prevStepRef = useRef(activeStep);
 
   useEffect(() => {
-    // Only synchronize innerHTML from external sources (e.g. initial draft load or step switch),
+    // Only synchronize innerHTML from external sources (e.g. loading an event or step switch),
     // NEVER when the update was triggered internally by typing or formatting!
     if (activeStep === 1 && editorRef.current && editorContent !== null) {
       if (isInternalEditorUpdateRef.current) {
@@ -2721,7 +2707,7 @@ export default function CreateEvent() {
     prevStepRef.current = activeStep;
   }, [activeStep, editorContent]);
 
-  const buildFormEvent = (status: "draft" | "pending_review") => ({
+  const buildFormEvent = (status: "pending_review") => ({
     mediaReferences: localEvents.find((event) => String(event.id) === String(editingEventId))?.mediaReferences,
     title: eventName.trim() || "Untitled event",
     category: eventType === "online" ? "Workshop" : category,
@@ -2785,74 +2771,6 @@ export default function CreateEvent() {
     attendeeQuestions,
     status,
   });
-
-  const draftSaveInFlight = useRef(false);
-  // The id a background save just created. A submit that was waiting for that save must
-  // update it; its own `editingEventId` is still empty and would create a second event.
-  const savedDraftId = useRef<string | null>(null);
-  useEffect(() => {
-    savedDraftId.current = editingEventId;
-  }, [editingEventId]);
-  const handleSaveDraft = async () => {
-    if (draftSaveInFlight.current || isLoading || !termsAccepted || !token || eventsLoading) return;
-    if (!editingEventId && !eventName.trim()) return;
-    const existing = localEvents.find(
-      (event) => String(event.id) === String(editingEventId),
-    );
-    if (editingEventId && (!existing || existing.status !== "draft")) return;
-    draftSaveInFlight.current = true;
-    setIsSavingDraft(true);
-    try {
-      const payload = {
-        ...toEventPayload(buildFormEvent("draft")),
-        termsAccepted: true,
-      };
-      const result = editingEventId
-        ? await api.updateEvent(String(editingEventId), payload)
-        : await api.createEvent(payload);
-      if (!result.ok || !result.data?.event)
-        throw new Error(result.error || "Draft save failed");
-      const saved = fromBackendEvent(result.data.event);
-      savedDraftId.current = saved.id;
-      // Replace local data URLs with the uploaded references returned by the API.
-      setVerticalImage((current) => current === verticalImage ? saved.image || null : current);
-      setHorizontalImage((current) => current === horizontalImage ? saved.image || null : current);
-      setGalleryImages((current) => current === galleryImages ? saved.exampleImages : current);
-      setOrganizerLogo((current) => current === organizerLogo ? saved.organizerLogo || null : current);
-      setZoneImage((current) => current === zoneImage ? saved.zoneImage || null : current);
-      setEditingEventId(saved.id);
-      setLocalEvents((events) => [
-        saved,
-        ...events.filter((event) => String(event.id) !== String(saved.id)),
-      ]);
-      setLastSavedTime(new Date());
-      setDraftSaved(true);
-      setTimeout(() => setDraftSaved(false), 3000);
-    } catch (error) {
-      setValidationError(
-        error instanceof Error ? error.message : "Could not save draft",
-      );
-    } finally {
-      draftSaveInFlight.current = false;
-      setIsSavingDraft(false);
-    }
-  };
-
-  const handleSaveDraftRef = useRef(handleSaveDraft);
-
-  useEffect(() => {
-    handleSaveDraftRef.current = handleSaveDraft;
-  }, [handleSaveDraft]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (activeTab === "createEvent") {
-        handleSaveDraftRef.current();
-      }
-    }, 120000); // 2 minutes
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
 
   const handleDragOver = (
     e: React.DragEvent,
@@ -3144,7 +3062,7 @@ export default function CreateEvent() {
   }, [searchParams]);
 
   const handleContinue = async () => {
-    if (draftSaveInFlight.current || isLoading) return;
+    if (isLoading) return;
     // If on Step 1..3, just go to next step without validating yet
     if (activeStep < 4) {
       setValidationError(null);
@@ -3185,17 +3103,6 @@ export default function CreateEvent() {
   const completeSubmission = async (
     submissionOtp: { challengeId: string; code: string } | null,
   ): Promise<boolean> => {
-    // If a background draft save is running, wait for it to finish first
-    for (let i = 0; i < 300 && draftSaveInFlight.current; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    if (draftSaveInFlight.current)
-      throw new Error(
-        lang === "lo"
-          ? "ກຳລັງບັນທຶກແບບຮ່າງຢູ່. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."
-          : "Your draft is still saving. Please try again.",
-      );
-    const eventId = editingEventId ?? savedDraftId.current;
     if (!termsAccepted) {
       const msg =
         lang === "lo"
@@ -3210,7 +3117,6 @@ export default function CreateEvent() {
     setValidationError(null);
     setSmsNotificationStatus(null);
     try {
-      // Drafts and submissions share one payload, so all four steps round-trip identically.
       const payload: Record<string, unknown> = {
         ...toEventPayload(buildFormEvent("pending_review")),
         termsAccepted: true,
@@ -3219,16 +3125,16 @@ export default function CreateEvent() {
       // An admin's edit to a live event is saved as reviewed: keep it on sale
       // instead of sending it back to the review queue.
       const editedStatus = localEvents.find(
-        (event) => String(event.id) === String(eventId),
+        (event) => String(event.id) === String(editingEventId),
       )?.status;
       if (
         user?.role === "admin" &&
-        eventId &&
+        editingEventId &&
         ["published", "sold_out", "active"].includes(String(editedStatus ?? "").toLowerCase())
       )
         delete payload.status;
-      const result = eventId
-        ? await api.updateEvent(String(eventId), payload)
+      const result = editingEventId
+        ? await api.updateEvent(String(editingEventId), payload)
         : await api.createEvent(payload);
       if (!result.ok || !result.data?.event) {
         throw new Error(
@@ -3465,25 +3371,6 @@ export default function CreateEvent() {
                   </div>
 
                   <div className="flex items-center gap-3 ml-8 pb-4">
-                    {lastSavedTime && (
-                      <span className="text-xs text-gray-400 mr-2 animate-in fade-in duration-500 font-medium">
-                        {t.lastSaved}{" "}
-                        {lastSavedTime.toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    )}
-                    <button
-                      onClick={handleSaveDraft}
-                      disabled={isLoading || isSavingDraft}
-                      className="flex items-center justify-center gap-2 px-6 py-2 bg-white border border-gray-200 text-adv-slate rounded-lg text-sm font-bold hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed min-w-[140px] shadow-sm"
-                    >
-                      {isSavingDraft ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : null}
-                      {isSavingDraft ? t.saving : draftSaved ? t.saved : t.save}
-                    </button>
                     <button
                       onClick={handleContinue}
                       disabled={isLoading}
@@ -7655,7 +7542,9 @@ export default function CreateEvent() {
                   </p>
                 ) : (
                   <OrganizerEventAnalytics
-                    events={localEvents.filter((event) => event.status !== "rejected")}
+                    events={localEvents.filter(
+                      (event) => !["rejected", "draft"].includes(event.status),
+                    )}
                     lang={lang as "en" | "lo"}
                     currency={currency}
                     onSelectEventForModal={(event) => setSelectedEvent(event)}
