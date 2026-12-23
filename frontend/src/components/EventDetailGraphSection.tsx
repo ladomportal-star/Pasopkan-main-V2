@@ -14,153 +14,102 @@ import {
 import { TrendingUp } from "lucide-react";
 import { LaoEvent } from "../data/events";
 import { api, OrganizerAnalyticsEvent } from "../lib/api";
+import { hourLabel, hourlyRange, shortKip } from "./OrganizerEventAnalytics";
 
 interface EventDetailGraphSectionProps {
   event: LaoEvent;
   lang: "en" | "lo";
   currency?: string;
-  analytics?: OrganizerAnalyticsEvent | null;
 }
 
 const TIER_BAR_COLORS = ["#FF6600", "#2563EB", "#10B981", "#8B5CF6", "#F59E0B"];
 
-export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = ({
-  event,
-  lang,
-  currency = "₭",
-  analytics: analyticsProp,
-}) => {
-  const [activeTab, setActiveTab] = useState<"sales" | "tiers" | "gates">("sales");
-  const [fetchedAnalytics, setFetchedAnalytics] = useState<OrganizerAnalyticsEvent | null>(null);
+export const EventDetailGraphSection: React.FC<
+  EventDetailGraphSectionProps
+> = ({ event, lang, currency = "₭" }) => {
+  const [activeTab, setActiveTab] = useState<"sales" | "tiers" | "gates">(
+    "sales",
+  );
+  const [backendEvent, setBackendEvent] =
+    useState<OrganizerAnalyticsEvent | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (analyticsProp !== undefined) return;
     let cancelled = false;
+    setBackendEvent(null);
+    setFailed(false);
     api.getOrganizerAnalytics().then((res) => {
-      if (cancelled || !res.ok || !res.data) return;
-      const found = res.data.events.find((e) => String(e.id) === String(event.id)) ?? null;
-      setFetchedAnalytics(found);
+      if (cancelled) return;
+      const found = res.data?.events.find(
+        (e) => String(e.id) === String(event.id),
+      );
+      if (res.ok && found) setBackendEvent(found);
+      else setFailed(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [event.id, analyticsProp]);
-
-  const backendEvent = analyticsProp !== undefined ? analyticsProp : fetchedAnalytics;
-
-  const stats = useMemo(() => {
-    if (backendEvent) {
-      const totalCap = backendEvent.totalCapacity;
-      const totalSold = backendEvent.ticketsSold;
-      const grossRevenue = backendEvent.grossRevenue;
-      const netPayout = backendEvent.netPayout;
-      const feePercent = backendEvent.feePercent;
-      const fillPercent = totalCap > 0 ? Math.round((totalSold / totalCap) * 100) : 0;
-      const checkedIn = backendEvent.checkInCount;
-      const pendingDoor = Math.max(0, totalSold - checkedIn);
-      return {
-        totalCap,
-        totalSold,
-        grossRevenue,
-        netPayout,
-        feePercent,
-        fillPercent,
-        checkedIn,
-        pendingDoor,
-        tierBreakdown: backendEvent.tierBreakdown,
-      };
-    }
-
-    // Fallback strictly from real event tiers (sold = tier.sold ?? 0, never synthetic)
-    let totalCap = 0;
-    let totalSold = 0;
-    let grossRevenue = 0;
-    const tierBreakdown = (event.ticketTiers ?? []).map((tier, idx) => {
-      const sold = Number((tier as { sold?: number }).sold) || 0;
-      const rawQty =
-        (tier as { quantity?: string | number }).quantity !== "unlimited" &&
-        (tier as { quantity?: string | number }).quantity != null &&
-        (tier as { quantity?: string | number }).quantity !== ""
-          ? Number((tier as { quantity?: string | number }).quantity) || 0
-          : Number.isFinite(Number(tier.available))
-            ? Number(tier.available) + sold
-            : sold;
-      const price =
-        typeof tier.price === "number"
-          ? tier.price
-          : Number(String(tier.price).replace(/,/g, "")) || 0;
-      const revenue = sold * price;
-      totalCap += rawQty;
-      totalSold += sold;
-      grossRevenue += revenue;
-      return {
-        id: tier.id || `tier-${idx}`,
-        name: tier.name || `Tier ${idx + 1}`,
-        price,
-        available: rawQty,
-        sold,
-        revenue,
-        fillRate: rawQty > 0 ? Math.round((sold / rawQty) * 100) : 0,
-      };
-    });
-
-    const feePercent = 10;
-    const netPayout = grossRevenue - Math.round((grossRevenue * feePercent) / 100);
-    const fillPercent = totalCap > 0 ? Math.round((totalSold / totalCap) * 100) : 0;
-
-    return {
-      totalCap,
-      totalSold,
-      grossRevenue,
-      netPayout,
-      feePercent,
-      fillPercent,
-      checkedIn: 0,
-      pendingDoor: totalSold,
-      tierBreakdown,
-    };
-  }, [backendEvent, event.ticketTiers]);
+  }, [event.id, attempt]);
 
   const eventTimeline = useMemo(() => {
-    if (backendEvent && backendEvent.dailySales.length > 0) {
-      return backendEvent.dailySales.map((d) => ({
-        day: d.date.slice(5),
-        dailyRevenue: d.revenue,
-        totalRevenue: d.cumulativeRevenue,
-        dailyTickets: d.tickets,
-        totalTickets: d.cumulativeTickets,
-      }));
-    }
-    const labels =
-      lang === "lo"
-        ? ["ວັນທີ 1", "ວັນທີ 2", "ວັນທີ 3", "ວັນທີ 4", "ວັນທີ 5", "ວັນທີ 6", "ມື້ນີ້"]
-        : ["Day 1", "Day 2", "Day 3", "Day 4", "Day 5", "Day 6", "Today"];
-    return labels.map((day) => ({
-      day,
-      dailyRevenue: 0,
-      totalRevenue: 0,
-      dailyTickets: 0,
-      totalTickets: 0,
+    return (backendEvent?.dailySales ?? []).map((d) => ({
+      day: `${d.date.slice(8)}/${d.date.slice(5, 7)}`,
+      totalRevenue: d.cumulativeRevenue,
     }));
-  }, [backendEvent, lang]);
+  }, [backendEvent]);
 
   const hourlyGateData = useMemo(() => {
-    const hours = [16, 17, 18, 19, 20, 21];
-    const counts24 = backendEvent?.hourlyCheckins24 ?? Array<number>(24).fill(0);
-    return hours.map((h, idx) => {
-      let count = counts24[h] || 0;
-      if (idx === 0) {
-        for (let early = 0; early < 16; early++) count += counts24[early] || 0;
-      }
-      if (idx === hours.length - 1) {
-        for (let late = 22; late < 24; late++) count += counts24[late] || 0;
-      }
-      return {
-        hour: `${String(h).padStart(2, "0")}:00`,
-        checkedIn: count,
-      };
-    });
+    const counts24 = backendEvent?.hourlyCheckins24 ?? [];
+    return hourlyRange(counts24).map((h) => ({
+      hour: hourLabel(h),
+      checkedIn: counts24[h] ?? 0,
+    }));
   }, [backendEvent]);
+
+  if (!backendEvent)
+    return (
+      <div
+        role={failed ? "alert" : "status"}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-gray-50 p-5 text-sm font-semibold text-gray-600"
+      >
+        {failed
+          ? lang === "lo"
+            ? "ໂຫຼດສະຖິຕິຂອງງານນີ້ບໍ່ສຳເລັດ."
+            : "Could not load this event's figures."
+          : lang === "lo"
+            ? "ກຳລັງໂຫຼດສະຖິຕິ…"
+            : "Loading this event's figures…"}
+        {failed && (
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="rounded-xl bg-adv-orange px-4 py-2 text-xs font-bold text-white cursor-pointer"
+          >
+            {lang === "lo" ? "ລອງໃໝ່" : "Try again"}
+          </button>
+        )}
+      </div>
+    );
+
+  const stats = {
+    totalCap: backendEvent.totalCapacity,
+    totalSold: backendEvent.ticketsSold,
+    grossRevenue: backendEvent.grossRevenue,
+    netPayout: backendEvent.netPayout,
+    fillPercent: backendEvent.totalCapacity
+      ? Math.round(
+          (backendEvent.ticketsSold / backendEvent.totalCapacity) * 100,
+        )
+      : null,
+    checkedIn: backendEvent.checkInCount,
+    pendingDoor: Math.max(
+      0,
+      backendEvent.ticketsSold - backendEvent.checkInCount,
+    ),
+    tierBreakdown: backendEvent.tierBreakdown,
+  };
+  const unlimited = lang === "lo" ? "ບໍ່ຈຳກັດ" : "unlimited";
 
   return (
     <div className="bg-white rounded-[24px] border border-gray-150 p-6 space-y-6 shadow-xs">
@@ -180,7 +129,7 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
           <p className="text-xs text-gray-500 font-medium mt-0.5">
             {lang === "lo"
               ? "ລາຍລະອຽດການຂາຍປີ້, ລາຍຮັບຕົວຈິງ ແລະ ການກວດສອບປີ້ໜ້າປະຕູ"
-              : "Real-time sales velocity, revenue accrual, and door check-in distribution"}
+              : "Ticket sales, revenue and check-ins for this event"}
           </p>
         </div>
 
@@ -227,14 +176,18 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
         {/* Gross Revenue */}
         <div className="p-3.5 bg-gray-50/70 rounded-2xl border border-gray-150">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 block mb-1">
-            {lang === "lo" ? "ລາຍຮັບລວມ" : "Gross Revenue"}
+            {lang === "lo" ? "ລາຍຮັບກ່ອນຫັກຄ່າທຳນຽມ" : "Revenue Before Fee"}
           </span>
           <div className="text-base sm:text-lg font-black text-adv-slate truncate">
             {stats.grossRevenue.toLocaleString()}{" "}
-            <span className="text-[10px] text-gray-400 font-bold">{currency}</span>
+            <span className="text-[10px] text-gray-400 font-bold">
+              {currency}
+            </span>
           </div>
           <span className="text-[10px] font-bold text-emerald-600 block mt-0.5">
-            {lang === "lo" ? "ຍອດຂາຍປີ້ທັງໝົດ" : "Total ticket sales"}
+            {lang === "lo"
+              ? "ຫຼັງສ່ວນຫຼຸດ ແລະ ເງິນຄືນ"
+              : "After discounts and refunds"}
           </span>
         </div>
 
@@ -245,12 +198,12 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
           </span>
           <div className="text-base sm:text-lg font-black text-adv-orange truncate">
             {stats.netPayout.toLocaleString()}{" "}
-            <span className="text-[10px] text-gray-400 font-bold">{currency}</span>
+            <span className="text-[10px] text-gray-400 font-bold">
+              {currency}
+            </span>
           </div>
           <span className="text-[10px] font-bold text-gray-400 block mt-0.5">
-            {lang === "lo"
-              ? `ຫຼັງຫັກຄ່າບໍລິການ ${stats.feePercent}%`
-              : `After ${stats.feePercent}% platform fee`}
+            {lang === "lo" ? "ຫຼັງຫັກຄ່າບໍລິການ" : "After platform fee"}
           </span>
         </div>
 
@@ -261,10 +214,19 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
           </span>
           <div className="text-base sm:text-lg font-black text-adv-slate truncate">
             {stats.totalSold}{" "}
-            <span className="text-[10px] text-gray-400 font-bold">/ {stats.totalCap}</span>
+            <span className="text-[10px] text-gray-400 font-bold">
+              / {stats.totalCap ?? unlimited}
+            </span>
           </div>
           <span className="text-[10px] font-bold text-blue-600 block mt-0.5">
-            {stats.fillPercent}% {lang === "lo" ? "ຂອງຄວາມຈຸງານ" : "capacity sold"}
+            {stats.fillPercent === null ? "" : `${stats.fillPercent}% `}
+            {stats.fillPercent === null
+              ? lang === "lo"
+                ? "ບໍ່ຈຳກັດຈຳນວນ"
+                : "No ticket limit"
+              : lang === "lo"
+                ? "ຂອງປີ້ທັງໝົດ"
+                : "of all tickets"}
           </span>
         </div>
 
@@ -275,10 +237,13 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
           </span>
           <div className="text-base sm:text-lg font-black text-emerald-600 truncate">
             {stats.checkedIn}{" "}
-            <span className="text-[10px] text-gray-400 font-bold">/ {stats.totalSold}</span>
+            <span className="text-[10px] text-gray-400 font-bold">
+              / {stats.totalSold}
+            </span>
           </div>
           <span className="text-[10px] font-bold text-gray-400 block mt-0.5">
-            {stats.pendingDoor} {lang === "lo" ? "ໃບຍັງບໍ່ທັນສະແກນ" : "pending gate arrival"}
+            {stats.pendingDoor}{" "}
+            {lang === "lo" ? "ໃບຍັງບໍ່ທັນສະແກນ" : "pending gate arrival"}
           </span>
         </div>
       </div>
@@ -287,14 +252,21 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
       <div className="h-64 w-full pt-2">
         {activeTab === "sales" && (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={eventTimeline} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+            <AreaChart
+              data={eventTimeline}
+              margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+            >
               <defs>
                 <linearGradient id="eventSalesGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#FF6600" stopOpacity={0.25} />
                   <stop offset="95%" stopColor="#FF6600" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#F1F5F9"
+                vertical={false}
+              />
               <XAxis
                 dataKey="day"
                 stroke="#94A3B8"
@@ -304,15 +276,12 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                 dy={5}
               />
               <YAxis
+                allowDecimals={false}
                 stroke="#94A3B8"
                 fontSize={10}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(v) => {
-                  if (v >= 1000000) return `${(v / 1000000).toFixed(0)}M`;
-                  if (v >= 1000) return `${(v / 1000).toFixed(0)}k`;
-                  return `${v}`;
-                }}
+                tickFormatter={shortKip}
               />
               <Tooltip
                 contentStyle={{
@@ -322,7 +291,10 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                   color: "#F8FAFC",
                   fontSize: "12px",
                 }}
-                formatter={(val: number) => [`${val.toLocaleString()} ${currency}`, "Revenue Accrued"]}
+                formatter={(val: number) => [
+                  `${val.toLocaleString()} ${currency}`,
+                  lang === "lo" ? "ລາຍຮັບສະສົມ" : "Revenue so far",
+                ]}
               />
               <Area
                 type="monotone"
@@ -342,7 +314,11 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
               data={stats.tierBreakdown}
               margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#F1F5F9"
+                vertical={false}
+              />
               <XAxis
                 dataKey="name"
                 stroke="#94A3B8"
@@ -351,7 +327,13 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                 axisLine={false}
                 dy={5}
               />
-              <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+              <YAxis
+                allowDecimals={false}
+                stroke="#94A3B8"
+                fontSize={10}
+                tickLine={false}
+                axisLine={false}
+              />
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#1E293B",
@@ -360,9 +342,13 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                   color: "#F8FAFC",
                   fontSize: "12px",
                 }}
-                formatter={(val: number, _name: string, item: { payload?: { available?: number; fillRate?: number } }) => [
-                  `${val} sold / ${item?.payload?.available ?? 0} total (${item?.payload?.fillRate ?? 0}% sold)`,
-                  "Tier Quota",
+                formatter={(
+                  val: number,
+                  _name: string,
+                  item: { payload?: { available?: number | null } },
+                ) => [
+                  `${val} / ${item?.payload?.available ?? unlimited}`,
+                  lang === "lo" ? "ປີ້ທີ່ຂາຍ" : "Tickets sold",
                 ]}
               />
               <Bar dataKey="sold" radius={[6, 6, 0, 0]}>
@@ -379,8 +365,15 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
 
         {activeTab === "gates" && (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={hourlyGateData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+            <BarChart
+              data={hourlyGateData}
+              margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#F1F5F9"
+                vertical={false}
+              />
               <XAxis
                 dataKey="hour"
                 stroke="#94A3B8"
@@ -389,7 +382,13 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                 axisLine={false}
                 dy={5}
               />
-              <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+              <YAxis
+                allowDecimals={false}
+                stroke="#94A3B8"
+                fontSize={10}
+                tickLine={false}
+                axisLine={false}
+              />
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#1E293B",
@@ -398,7 +397,10 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                   color: "#F8FAFC",
                   fontSize: "12px",
                 }}
-                formatter={(val: number) => [`${val.toLocaleString()} attendees scanned`, "Gate Arrivals"]}
+                formatter={(val: number) => [
+                  val.toLocaleString(),
+                  lang === "lo" ? "ເຊັກອິນ" : "Checked in",
+                ]}
               />
               <Bar dataKey="checkedIn" fill="#10B981" radius={[6, 6, 0, 0]} />
             </BarChart>
@@ -410,7 +412,9 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
       {stats.tierBreakdown.length > 0 && (
         <div className="space-y-2.5 pt-2 border-t border-gray-100">
           <h5 className="text-xs font-black text-adv-slate uppercase tracking-wider">
-            {lang === "lo" ? "ຄວາມຄືບໜ້າການຂາຍແຕ່ລະປະເພດປີ້" : "Tier Sales vs Quota Progress"}
+            {lang === "lo"
+              ? "ຄວາມຄືບໜ້າການຂາຍແຕ່ລະປະເພດປີ້"
+              : "Tier Sales vs Quota Progress"}
           </h5>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {stats.tierBreakdown.map((tier, idx) => (
@@ -430,16 +434,20 @@ export const EventDetailGraphSection: React.FC<EventDetailGraphSectionProps> = (
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
-                      width: `${Math.min(100, tier.fillRate)}%`,
-                      backgroundColor: TIER_BAR_COLORS[idx % TIER_BAR_COLORS.length],
+                      width: `${Math.min(100, tier.fillRate ?? 0)}%`,
+                      backgroundColor:
+                        TIER_BAR_COLORS[idx % TIER_BAR_COLORS.length],
                     }}
                   />
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-gray-400 font-bold">
                   <span>
-                    {tier.sold} / {tier.available} {lang === "lo" ? "ໃບ" : "tickets"}
+                    {tier.sold} / {tier.available ?? unlimited}{" "}
+                    {lang === "lo" ? "ໃບ" : "tickets"}
                   </span>
-                  <span className="text-adv-slate font-black">{tier.fillRate}%</span>
+                  <span className="text-adv-slate font-black">
+                    {tier.fillRate === null ? "" : `${tier.fillRate}%`}
+                  </span>
                 </div>
               </div>
             ))}

@@ -5,7 +5,6 @@ import { createNotification } from "./notification.service.ts";
 import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { bookingOverridesKey, readBookingOverrides } from "./booking-overrides.service.ts";
 import {
-  computePayout,
   nextPayoutFee,
   payoutEntries,
   getPayoutBillUrl,
@@ -23,6 +22,14 @@ const LAO_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 function toLaoDate(d: Date): Date {
   return new Date(d.getTime() + LAO_OFFSET_MS);
+}
+
+/** Whole years between a birth date and a day. */
+function ageOn(birth: Date, day: Date): number {
+  const hadBirthday =
+    day.getUTCMonth() > birth.getUTCMonth() ||
+    (day.getUTCMonth() === birth.getUTCMonth() && day.getUTCDate() >= birth.getUTCDate());
+  return day.getUTCFullYear() - birth.getUTCFullYear() - (hadBirthday ? 0 : 1);
 }
 
 function toLaoDateStr(d: Date): string {
@@ -609,7 +616,7 @@ export async function getOrganizerAnalytics(uid: string) {
           quantitySold: true,
         },
       },
-      payouts: { select: { feePercent: true, status: true, paidAt: true } },
+      payouts: true,
     },
   });
 
@@ -625,10 +632,21 @@ export async function getOrganizerAnalytics(uid: string) {
     },
     select: {
       id: true,
+      orderNumber: true,
       eventId: true,
-      totalKip: true,
       paidAt: true,
       createdAt: true,
+      // The same money rule as payouts (see netSalesByEvent), so both pages agree.
+      payments: {
+        where: { state: "completed", verifiedAt: { not: null } },
+        select: {
+          amountKip: true,
+          refunds: {
+            where: { status: { in: ["approved", "processing", "succeeded"] } },
+            select: { amountKip: true },
+          },
+        },
+      },
       user: {
         select: {
           gender: true,
@@ -667,12 +685,11 @@ export async function getOrganizerAnalytics(uid: string) {
     ordersByEvent.set(order.eventId, list);
   }
 
-  const currentYear = nowLao.getUTCFullYear();
-
   const analyticsEvents = events.map((ev) => {
     const evOrders = ordersByEvent.get(ev.id) ?? [];
     let grossRevenue = 0;
     let ticketsSold = 0;
+    let paidTickets = 0;
     let checkInCount = 0;
 
     const tierSoldMap = new Map<string, { sold: number; revenue: number }>();
@@ -689,17 +706,25 @@ export async function getOrganizerAnalytics(uid: string) {
     let maleCount = 0;
     let femaleCount = 0;
     let unspecifiedGenderCount = 0;
-    const ageBuckets: Record<string, { male: number; female: number }> = {
-      "18-24": { male: 0, female: 0 },
-      "25-34": { male: 0, female: 0 },
-      "35-44": { male: 0, female: 0 },
-      "45+": { male: 0, female: 0 },
-    };
+    const ageGroups = ["Under 18", "18-24", "25-34", "35-44", "45+"].map((age) => ({
+      age,
+      male: 0,
+      female: 0,
+      unspecified: 0,
+    }));
 
     for (const order of evOrders) {
-      grossRevenue += order.totalKip;
+      const orderKip = Math.max(
+        0,
+        order.payments.reduce(
+          (sum, p) => sum + p.amountKip - p.refunds.reduce((s, x) => s + x.amountKip, 0),
+          0,
+        ),
+      );
+      grossRevenue += orderKip;
       const itemCount = order.items.length;
       ticketsSold += itemCount;
+      if (orderKip > 0) paidTickets += itemCount;
 
       const orderTime = order.paidAt ?? order.createdAt;
       const orderDateStr = toLaoDateStr(orderTime);
@@ -708,31 +733,44 @@ export async function getOrganizerAnalytics(uid: string) {
 
       const dayBucket = dailyMap.get(orderDateStr);
       if (dayBucket) {
-        dayBucket.revenue += order.totalKip;
+        dayBucket.revenue += orderKip;
         dayBucket.tickets += itemCount;
       } else if (orderDateStr < last7Dates[0]) {
-        baselineRevenueBeforeWindow += order.totalKip;
+        baselineRevenueBeforeWindow += orderKip;
         baselineTicketsBeforeWindow += itemCount;
       }
 
-      const rawGender = (order.user.gender || "").toLowerCase().trim();
-      const isMale = rawGender === "male" || rawGender === "m" || rawGender === "ຊາຍ";
-      const isFemale = rawGender === "female" || rawGender === "f" || rawGender === "ຍິງ";
-      if (isMale) maleCount += itemCount;
-      else if (isFemale) femaleCount += itemCount;
-      else unspecifiedGenderCount += itemCount;
+      // A walk-in order belongs to the organizer's own account, not to the guest.
+      if (!order.orderNumber.startsWith("WLK-")) {
+        const rawGender = (order.user.gender || "").toLowerCase().trim();
+        const gender = ["male", "m", "ຊາຍ"].includes(rawGender)
+          ? "male"
+          : ["female", "f", "ຍິງ"].includes(rawGender)
+            ? "female"
+            : "unspecified";
+        if (gender === "male") maleCount += itemCount;
+        else if (gender === "female") femaleCount += itemCount;
+        else unspecifiedGenderCount += itemCount;
 
-      if (order.user.dateOfBirth && (isMale || isFemale)) {
-        const age = currentYear - order.user.dateOfBirth.getUTCFullYear();
-        const bucketKey = age < 25 ? "18-24" : age < 35 ? "25-34" : age < 45 ? "35-44" : "45+";
-        if (isMale) ageBuckets[bucketKey].male += itemCount;
-        if (isFemale) ageBuckets[bucketKey].female += itemCount;
+        if (order.user.dateOfBirth) {
+          const age = ageOn(order.user.dateOfBirth, toLaoDate(orderTime));
+          const group = age < 18 ? 0 : age < 25 ? 1 : age < 35 ? 2 : age < 45 ? 3 : 4;
+          ageGroups[group][gender] += itemCount;
+        }
       }
 
+      // Money received for the order, shared between its tickets by list price: coupons
+      // lower it, and walk-ins or free tickets bring in nothing here.
+      const listKip = order.items.reduce((sum, item) => sum + item.unitPriceKip, 0);
+      let listSeen = 0;
+      let kipShared = 0;
       for (const item of order.items) {
         const prevTier = tierSoldMap.get(item.tierId) ?? { sold: 0, revenue: 0 };
         prevTier.sold += 1;
-        prevTier.revenue += item.unitPriceKip;
+        listSeen += item.unitPriceKip;
+        const sharedNow = listKip > 0 ? Math.round((orderKip * listSeen) / listKip) : 0;
+        prevTier.revenue += sharedNow - kipShared;
+        kipShared = sharedNow;
         tierSoldMap.set(item.tierId, prevTier);
 
         if (item.status === "checked_in" || item.checkIn) {
@@ -748,7 +786,7 @@ export async function getOrganizerAnalytics(uid: string) {
     const tierBreakdown = ev.tiers.map((tier) => {
       const actual = tierSoldMap.get(tier.id);
       const sold = actual ? actual.sold : 0;
-      const capacity = tier.quantityTotal ?? Math.max(sold, 0);
+      const capacity = tier.quantityTotal;
       const revenue = actual ? actual.revenue : 0;
       return {
         id: tier.id,
@@ -757,15 +795,21 @@ export async function getOrganizerAnalytics(uid: string) {
         available: capacity,
         sold,
         revenue,
-        fillRate: capacity > 0 ? Math.round((sold / capacity) * 100) : 0,
+        fillRate: capacity ? Math.round((sold / capacity) * 100) : null,
       };
     });
 
-    const sumTierCapacity = ev.tiers.reduce((acc, t) => acc + (t.quantityTotal ?? 0), 0);
-    const totalCapacity = Math.max(sumTierCapacity, ticketsSold);
+    // One unlimited ticket type makes the event unlimited: null, not a made-up number.
+    const totalCapacity = ev.tiers.some((t) => t.quantityTotal === null)
+      ? null
+      : ev.tiers.reduce((acc, t) => acc + (t.quantityTotal ?? 0), 0);
 
     const feePercent = nextPayoutFee(ev.payouts);
-    const computedPayout = computePayout(grossRevenue, feePercent);
+    // Money already paid out keeps the fee it was paid with; the rest uses the next fee.
+    const netPayout = payoutEntries(ev.payouts, grossRevenue, true).entries.reduce(
+      (sum, entry) => sum + entry.payoutKip,
+      0,
+    );
 
     let runningRev = baselineRevenueBeforeWindow;
     let runningTix = baselineTicketsBeforeWindow;
@@ -790,10 +834,11 @@ export async function getOrganizerAnalytics(uid: string) {
       category: ev.category || "Other",
       date: ev.startDate ? ev.startDate.toISOString().slice(0, 10) : "",
       ticketsSold,
+      paidTickets,
       totalCapacity,
       grossRevenue,
       feePercent,
-      netPayout: computedPayout.payoutKip,
+      netPayout,
       checkInCount,
       tierBreakdown,
       dailySales,
@@ -805,12 +850,7 @@ export async function getOrganizerAnalytics(uid: string) {
           female: femaleCount,
           unspecified: unspecifiedGenderCount,
         },
-        ageGroups: [
-          { age: "18-24", male: ageBuckets["18-24"].male, female: ageBuckets["18-24"].female },
-          { age: "25-34", male: ageBuckets["25-34"].male, female: ageBuckets["25-34"].female },
-          { age: "35-44", male: ageBuckets["35-44"].male, female: ageBuckets["35-44"].female },
-          { age: "45+", male: ageBuckets["45+"].male, female: ageBuckets["45+"].female },
-        ],
+        ageGroups,
       },
     };
   });

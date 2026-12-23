@@ -865,3 +865,76 @@ describe("admin: scheduled broadcasts", () => {
     expect(titles).toEqual(["Service outage"]);
   });
 });
+
+describe("organizer analytics", () => {
+  const load = async (host: Record<string, string>, id: string) => {
+    const res = await request(app).get("/api/organizer/analytics").set(host);
+    expect(res.status).toBe(200);
+    return res.body.events.find((e: { id: string }) => e.id === id);
+  };
+
+  it("counts only money received, and shares coupon discounts between ticket types", async () => {
+    const { event, general, host } = await hostedEvent();
+    const { order, payment, buyerUid } = await paidOrder(
+      event.id,
+      general.id,
+      `buyer-${randomUUID()}`,
+    );
+    await db.payment.update({ where: { id: payment.id }, data: { amountKip: 150000 } });
+    await db.user.update({
+      where: { authId: buyerUid },
+      data: { gender: "female", dateOfBirth: new Date("2015-01-01") },
+    });
+    // Confirmed, but the money was never verified.
+    const unverified = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    await db.payment.update({
+      where: { id: unverified.payment.id },
+      data: { verifiedAt: null },
+    });
+    const walkin = await request(app)
+      .post(`/api/organizer/events/${event.id}/walkin`)
+      .set(host)
+      .send({
+        attendeeName: "Door guest",
+        quantity: 1,
+        tierId: general.id,
+        selectedDate: "2026-12-23",
+        markCheckedIn: true,
+      });
+    expect(walkin.status).toBe(201);
+
+    const row = await load(host, event.id);
+    expect(order.totalKip).toBe(200000);
+    expect(row).toMatchObject({
+      grossRevenue: 150000,
+      netPayout: 135000,
+      ticketsSold: 4,
+      paidTickets: 2,
+      checkInCount: 1,
+      totalCapacity: null, // the "Free" type is unlimited
+    });
+    const tier = row.tierBreakdown.find((t: { id: string }) => t.id === general.id);
+    expect(tier).toMatchObject({ sold: 4, revenue: 150000, available: 5, fillRate: 80 });
+    // The walk-in is not counted as the organizer buying a ticket.
+    expect(row.demographics.gender).toEqual({ male: 0, female: 2, unspecified: 1 });
+    expect(row.demographics.ageGroups[0]).toMatchObject({ age: "Under 18", female: 2 });
+  });
+
+  it("keeps the fee of payouts already made", async () => {
+    const { event, general, host } = await hostedEvent();
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    await db.eventPayout.create({
+      data: {
+        eventId: event.id,
+        status: "paid",
+        feePercent: 20,
+        grossKip: 100000,
+        feeKip: 20000,
+        payoutKip: 80000,
+        paidAt: new Date(Date.now() - 1000),
+      },
+    });
+    await db.eventPayout.create({ data: { eventId: event.id, status: "pending", feePercent: 5 } });
+    expect(await load(host, event.id)).toMatchObject({ grossRevenue: 200000, netPayout: 175000 });
+  });
+});

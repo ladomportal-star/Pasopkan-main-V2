@@ -166,7 +166,10 @@ export interface OrganizerAnalyticsEvent {
   category: string;
   date: string;
   ticketsSold: number;
-  totalCapacity: number;
+  /** Tickets that brought in money; walk-ins and free tickets are left out. */
+  paidTickets: number;
+  /** null: at least one ticket type is unlimited. */
+  totalCapacity: number | null;
   grossRevenue: number;
   feePercent: number;
   netPayout: number;
@@ -175,10 +178,10 @@ export interface OrganizerAnalyticsEvent {
     id: string;
     name: string;
     price: number;
-    available: number;
+    available: number | null;
     sold: number;
     revenue: number;
-    fillRate: number;
+    fillRate: number | null;
   }>;
   dailySales: Array<{
     date: string;
@@ -200,6 +203,7 @@ export interface OrganizerAnalyticsEvent {
       age: string;
       male: number;
       female: number;
+      unspecified: number;
     }>;
   };
 }
