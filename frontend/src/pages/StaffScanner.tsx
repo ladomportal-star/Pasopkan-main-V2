@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
-import { AlertCircle, Camera, Flashlight, FlashlightOff, Loader2, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, Camera, Loader2, ShieldCheck } from 'lucide-react';
 import { LaoEvent } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,7 @@ import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 import { CheckinList } from '../components/scanner/CheckinList';
+import { ScanCamera } from '../components/scanner/ScanCamera';
 import {
   ScanResult,
   ScanSuccess,
@@ -22,20 +23,6 @@ import { hasAccountSession } from '../lib/authAccess';
 import { fromStaffKey, inChatAppBrowser, savedStaffPass, scannerPath, toStaffKey } from '../lib/staffLink';
 import { playScanSound, unlockScanSound } from '../lib/scanSound';
 import { safeStorage } from '../lib/storage';
-import { cameraConstraints } from '../lib/cameraConstraints';
-
-/** Stands in for the camera when its code could not be downloaded. */
-function CameraFailed({ onError }: { onError?: (err: unknown) => void }) {
-  useEffect(() => onError?.(new Error('The scanner did not load')), []);
-  return null;
-}
-
-const LazyScanner = React.lazy(
-  () =>
-    import('../lib/qrScanner')
-      .then((module) => ({ default: module.Scanner }))
-      .catch(() => ({ default: CameraFailed })) as Promise<{ default: React.ComponentType<any> }>,
-);
 
 // How long the green "checked in" screen stays before the camera goes on.
 const SUCCESS_MS = 1800;
@@ -211,7 +198,6 @@ export default function StaffScanner() {
 
   const [manualCode, setManualCode] = useState('');
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [isTorchOn, setIsTorchOn] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checkins, setCheckins] = useState<BackendCheckIn[]>([]);
@@ -225,6 +211,7 @@ export default function StaffScanner() {
   const ignored = useRef({ code: '', until: 0, held: false });
   // A check-in whose reply was lost: it may have worked on the server.
   const lostReplyFor = useRef('');
+  const codeField = useRef<HTMLInputElement>(null);
   const lastListAt = useRef(0);
   const activeEventRef = useRef(eventId);
   activeEventRef.current = eventId;
@@ -378,34 +365,6 @@ export default function StaffScanner() {
     }
   };
 
-  const toggleTorch = async () => {
-    try {
-      const videoElement = document.querySelector('video');
-      if (!videoElement) return;
-      const stream = videoElement.srcObject as MediaStream;
-      if (!stream) return;
-
-      const track = stream.getVideoTracks()[0];
-      if (track) {
-        const capabilities =
-          (track.getCapabilities && (track.getCapabilities() as Record<string, unknown>)) || {};
-        if (capabilities.torch) {
-          const currentSettings = track.getSettings() as Record<string, unknown>;
-          const newTorchState = !currentSettings.torch;
-          await track.applyConstraints({
-            advanced: [{ torch: newTorchState } as unknown as MediaTrackConstraintSet],
-          });
-          setIsTorchOn(Boolean(newTorchState));
-        } else {
-          showToast(t.noLight);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to toggle torch', err);
-      showToast(t.noLight);
-    }
-  };
-
   const handleScan = (text: string) => {
     const now = Date.now();
     const skip = ignored.current;
@@ -413,6 +372,8 @@ export default function StaffScanner() {
       if (skip.held) skip.until = Math.max(skip.until, now + SAME_TICKET_MS);
       return;
     }
+    // The camera stays on behind an answer, but reads nothing new until it is closed.
+    if (scannedTicket || success) return;
     void lookupTicket(text, true);
   };
 
@@ -473,7 +434,6 @@ export default function StaffScanner() {
   const openCamera = () => {
     if (soundOn) unlockScanSound();
     setCameraError(false);
-    setIsTorchOn(false);
     setIsCameraActive(true);
   };
 
@@ -609,7 +569,7 @@ export default function StaffScanner() {
   ];
 
   return (
-    <div className="min-h-dvh bg-adv-gray text-adv-slate" inert={Boolean(scannedTicket || success)}>
+    <div className="min-h-dvh bg-adv-gray text-adv-slate" inert={isCameraActive || Boolean(scannedTicket || success)}>
       <SEO
         title={lang === 'lo' ? 'ສະແກນກວດປີ້' : 'Staff Ticket Scanner'}
         description="Gate staff QR ticket verification scanner for Pasopkan events."
@@ -636,103 +596,30 @@ export default function StaffScanner() {
 
       <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 p-4 lg:grid-cols-2 lg:items-start">
         <div className="min-w-0 space-y-4">
-          <div className="relative h-[min(46dvh,26rem)] min-h-72 overflow-hidden rounded-3xl bg-adv-deep text-white">
-            {isCameraActive ? (
-              <>
-                <React.Suspense
-                  fallback={
-                    <div className="grid h-full place-items-center">
-                      <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
-                    </div>
-                  }
-                >
-                  <LazyScanner
-                    components={{ finder: false, torch: false }}
-                    allowMultiple
-                    constraints={cameraConstraints}
-                    paused={Boolean(scannedTicket || success)}
-                    // Its own beep is the same for good and bad tickets.
-                    sound={false}
-                    onScan={(results: Array<{ rawValue?: string }>) => {
-                      if (results?.[0]?.rawValue) handleScan(results[0].rawValue);
-                    }}
-                    onError={(err: unknown) => {
-                      console.error('Camera error:', err);
-                      setIsCameraActive(false);
-                      setCameraError(true);
-                    }}
-                  />
-                </React.Suspense>
-
-                <div className="pointer-events-none absolute inset-0 grid place-items-center pb-14">
-                  <div className="relative aspect-square h-[72%]">
-                    {[
-                      'left-0 top-0 rounded-tl-2xl border-l-4 border-t-4',
-                      'right-0 top-0 rounded-tr-2xl border-r-4 border-t-4',
-                      'bottom-0 left-0 rounded-bl-2xl border-b-4 border-l-4',
-                      'bottom-0 right-0 rounded-br-2xl border-b-4 border-r-4',
-                    ].map((corner) => (
-                      <span key={corner} className={`absolute h-10 w-10 border-adv-orange ${corner}`} />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-black/70 p-2">
-                  <button
-                    type="button"
-                    onClick={toggleTorch}
-                    aria-label={isTorchOn ? t.lightOff : t.lightOn}
-                    aria-pressed={isTorchOn}
-                    className={`grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full ${
-                      isTorchOn ? 'bg-adv-orange text-black' : 'bg-white/20'
-                    }`}
-                  >
-                    {isTorchOn ? (
-                      <FlashlightOff className="h-5 w-5" aria-hidden="true" />
-                    ) : (
-                      <Flashlight className="h-5 w-5" aria-hidden="true" />
-                    )}
-                  </button>
-                  <span role="status" className="min-w-0 text-center text-sm font-bold">
-                    {busy ? t.checking : t.pointCamera}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsCameraActive(false)}
-                    aria-label={t.closeCamera}
-                    className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full bg-white/20"
-                  >
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={openCamera}
-                className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-4 p-6 text-center"
+          <button
+            type="button"
+            onClick={openCamera}
+            className="flex min-h-64 w-full cursor-pointer flex-col items-center justify-center gap-4 rounded-3xl bg-adv-deep p-6 text-center text-white"
+          >
+            <span className="grid h-20 w-20 place-items-center rounded-full bg-adv-orange text-black">
+              <Camera className="h-10 w-10" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-2xl font-black">{t.openCamera}</span>
+              {!cameraError && (
+                <span className="mt-1 block text-base text-gray-300">{t.openCameraHint}</span>
+              )}
+            </span>
+            {cameraError && (
+              <span
+                role="alert"
+                className="flex items-start gap-2 rounded-xl bg-white p-3 text-left text-sm font-bold text-red-700"
               >
-                <span className="grid h-20 w-20 place-items-center rounded-full bg-adv-orange text-black">
-                  <Camera className="h-10 w-10" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block text-2xl font-black">{t.openCamera}</span>
-                  {!cameraError && (
-                    <span className="mt-1 block text-base text-gray-300">{t.openCameraHint}</span>
-                  )}
-                </span>
-                {cameraError && (
-                  <span
-                    role="alert"
-                    className="flex items-start gap-2 rounded-xl bg-white p-3 text-left text-sm font-bold text-red-700"
-                  >
-                    <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    {t.cameraError}
-                  </span>
-                )}
-              </button>
+                <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {t.cameraError}
+              </span>
             )}
-          </div>
+          </button>
 
           <form
             onSubmit={(e) => {
@@ -747,6 +634,7 @@ export default function StaffScanner() {
             <div className="flex gap-2">
               <input
                 id="ticket-code"
+                ref={codeField}
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
@@ -812,6 +700,32 @@ export default function StaffScanner() {
         </div>
       </main>
 
+      {isCameraActive && (
+        <ScanCamera
+          t={t}
+          title={selectedEvent.title}
+          gate={staffLabel}
+          count={insideCount}
+          last={
+            checkins[0] &&
+            [checkins[0].attendeeName || t.guest, laosDateTime(checkins[0].checkedInAt).time].join(' · ')
+          }
+          busy={busy}
+          covered={Boolean(scannedTicket || success)}
+          onCode={handleScan}
+          onClose={() => setIsCameraActive(false)}
+          onTypeCode={() => {
+            // Now, not later: a phone opens its keyboard only during the tap itself.
+            flushSync(() => setIsCameraActive(false));
+            codeField.current?.focus();
+          }}
+          onError={() => {
+            setIsCameraActive(false);
+            setCameraError(true);
+          }}
+          onNoLight={() => showToast(t.noLight)}
+        />
+      )}
       {scannedTicket && (
         <ScanResult
           key={scannedTicket.ticketId}
