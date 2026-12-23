@@ -45,7 +45,6 @@ import {
   Globe,
   ShieldAlert,
   BarChart3,
-  Building2,
   Share2,
   Maximize2,
 } from "lucide-react";
@@ -74,6 +73,7 @@ import BookingDayManagement, {
   type BookingAttendee,
   type WalkinCreateInput,
 } from "../components/BookingDayManagement";
+import HostCard from "../components/HostCard";
 import AccountMiniDashboard from "../components/AccountMiniDashboard";
 import { prepareProfilePhoto } from "../lib/profilePhoto";
 
@@ -1365,6 +1365,17 @@ export default function Account() {
     }
   };
 
+  // The server refuses changes to events that are over, so the form is read-only for them.
+  const hostProfileClosed = ["cancelled", "completed"].includes(String(selectedEvent?.status));
+  const hostProfileDirty =
+    !hostProfileClosed &&
+    Boolean(selectedEvent?.id) &&
+    (eventOrganizerName !== (selectedEvent.organizer || "") ||
+      eventOrganizerBio !== (selectedEvent.organizerInfo || "") ||
+      eventOrganizerLogo !== (selectedEvent.organizerLogo || "") ||
+      eventOrganizerEmail !== (selectedEvent.organizerEmail || "") ||
+      eventOrganizerPhone !== (selectedEvent.organizerPhone || ""));
+
   const handleSaveEventProfile = async () => {
     if (!selectedEvent?.id) return;
     const name = eventOrganizerName.trim();
@@ -1405,6 +1416,15 @@ export default function Account() {
         throw new Error(res.error || "Failed to update event owner profile");
       }
 
+      // Show what was stored: a new logo now has its own address and is not uploaded again.
+      if (res.data?.event) {
+        const saved = fromBackendEvent(res.data.event);
+        setEventOrganizerName(saved.organizer || "");
+        setEventOrganizerBio(saved.organizerInfo || "");
+        setEventOrganizerLogo(saved.organizerLogo || "");
+        setEventOrganizerEmail(saved.organizerEmail || "");
+        setEventOrganizerPhone(saved.organizerPhone || "");
+      }
       await loadMyEvents();
 
       addToast(
@@ -1798,7 +1818,19 @@ export default function Account() {
               <div className="relative">
                 <select
                   value={selectedEventId}
-                  onChange={(e) => setSelectedEventId(e.target.value)}
+                  disabled={isSavingEventProfile}
+                  onChange={(e) => {
+                    if (
+                      hostProfileDirty &&
+                      !window.confirm(
+                        lang === "lo"
+                          ? "ມີການປ່ຽນແປງໂປຣໄຟລ໌ທີ່ຍັງບໍ່ໄດ້ບັນທຶກ. ປ່ຽນງານໂດຍບໍ່ບັນທຶກບໍ?"
+                          : "Your profile changes are not saved. Switch event without saving?",
+                      )
+                    )
+                      return;
+                    setSelectedEventId(e.target.value);
+                  }}
                   className={`w-full border rounded-2xl px-5 py-3.5 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 shadow-sm appearance-none pr-12 transition-colors cursor-pointer ${
                     theme === "dark"
                       ? "bg-zinc-900 border-zinc-800 text-white focus:border-adv-orange"
@@ -2839,6 +2871,17 @@ export default function Account() {
                       </p>
                     </div>
 
+                    {hostProfileClosed && (
+                      <p className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs font-semibold text-gray-600">
+                        {lang === "lo"
+                          ? "ງານນີ້ຈົບ ຫຼື ຖືກຍົກເລີກແລ້ວ, ຈຶ່ງແກ້ໄຂບໍ່ໄດ້."
+                          : "This event is over or cancelled, so its profile can no longer be changed."}
+                      </p>
+                    )}
+                    <fieldset
+                      disabled={hostProfileClosed || isSavingEventProfile}
+                      className="space-y-6 min-w-0 disabled:opacity-60"
+                    >
                     {/* Event Organizer / Host Name */}
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
@@ -2882,7 +2925,7 @@ export default function Account() {
                           <input
                             ref={eventLogoInputRef}
                             type="file"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp"
                             onChange={handleEventLogoUpload}
                             className="hidden"
                           />
@@ -3003,12 +3046,19 @@ export default function Account() {
                       </div>
                     </div>
 
+                    </fieldset>
+
                     {/* Submit Action */}
                     <div className="pt-3">
+                      {hostProfileDirty && (
+                        <p role="status" className="mb-2 text-center text-xs font-bold text-amber-600">
+                          {lang === "lo" ? "ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ" : "You have unsaved changes"}
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={handleSaveEventProfile}
-                        disabled={isSavingEventProfile}
+                        disabled={isSavingEventProfile || eventLogoUploading || !hostProfileDirty}
                         className="w-full py-3.5 px-6 rounded-2xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-sm shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         {isSavingEventProfile ? (
@@ -3036,53 +3086,22 @@ export default function Account() {
                       </span>
                     </div>
 
-                    {/* Preview Card matching EventDetails */}
-                    <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-200/80 text-adv-slate space-y-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-                          {eventOrganizerLogo ? (
-                            <img
-                              src={eventOrganizerLogo}
-                              alt="Preview"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full bg-gradient-to-tr from-adv-orange to-amber-500 flex items-center justify-center text-white font-black text-sm">
-                              {(eventOrganizerName || selectedEvent.title || "P").charAt(0).toUpperCase()}
-                            </div>
-                          )}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                              {lang === "lo" ? "ຜູ້ຈັດກິດຈະກຳ" : "Event Organizer"}
-                            </span>
-                            <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-[8px] font-extrabold text-emerald-600 border border-emerald-100/30">
-                              <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
-                              {lang === "lo" ? "ຢືນຢັນແລ້ວ" : "VERIFIED"}
-                            </span>
-                          </div>
-                          <h3 className="font-bold text-adv-slate text-sm">
-                            {eventOrganizerName || (lang === "lo" ? "ຊື່ຜູ້ຈັດງານ" : "Organizer Name")}
-                          </h3>
-                        </div>
-                      </div>
-
-                      <div className="pt-3 border-t border-gray-100 space-y-2.5">
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                          <Building2 className="w-3.5 h-3.5 text-adv-orange" />
-                          <span>
-                            {lang === "lo" ? "ກ່ຽວກັບຜູ້ຈັດງານ / Bio" : "About Organizer / Bio"}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gray-600 leading-relaxed font-medium bg-gray-50/80 rounded-xl p-3.5 border border-gray-100 whitespace-pre-line">
-                          {eventOrganizerBio || (lang === "lo"
-                            ? "ຄຳອະທິບາຍ Bio ຂອງຜູ້ຈັດງານຈະສະແດງຢູ່ບ່ອນນີ້..."
-                            : "Organizer bio and background story will appear here...")}
-                        </p>
-                      </div>
-
-                    </div>
+                    {/* The same card buyers see on the event page. */}
+                    <HostCard
+                      lang={lang}
+                      event={{
+                        ...selectedEvent,
+                        organizer: eventOrganizerName.trim(),
+                        organizerInfo: eventOrganizerBio,
+                        organizerBio: eventOrganizerBio,
+                        organizerLogo: eventOrganizerLogo,
+                        // WhatsApp is private: the event page never receives it.
+                        organizerSocialLinks: {
+                          ...(selectedEvent.organizerSocialLinks as Record<string, string>),
+                          whatsapp: "",
+                        },
+                      }}
+                    />
                   </div>
                 </div>
               </div>

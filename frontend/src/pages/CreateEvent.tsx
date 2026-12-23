@@ -3179,7 +3179,7 @@ export default function CreateEvent() {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -15 }}
       transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
-      className="flex flex-1 bg-[#F9FAFB] text-gray-600 font-sans overflow-hidden min-h-screen"
+      className="flex flex-col md:flex-row flex-1 bg-[#F9FAFB] text-gray-600 font-sans overflow-hidden min-h-screen"
     >
       <SEO
         title={
@@ -3194,8 +3194,8 @@ export default function CreateEvent() {
         description="Host workshops, sports adventures, festivals and sell tickets with Pasopkan organizer suite."
         noindex={true}
       />
-      {/* Sidebar */}
-      <div className="w-64 sm:w-72 bg-white border-r border-gray-100 flex flex-col shrink-0">
+      {/* Sidebar; on phones a logo and a row of tabs above the page */}
+      <div className="w-full md:w-72 bg-white border-b md:border-b-0 md:border-r border-gray-100 flex flex-col shrink-0">
         <div className="h-24 sm:h-28 flex items-center justify-center px-6 border-b border-gray-100">
           <Link
             to="/"
@@ -3212,7 +3212,7 @@ export default function CreateEvent() {
             </span>
           </Link>
         </div>
-        <div className="p-4 space-y-1">
+        <div className="p-2 md:p-4 flex md:block gap-1 md:space-y-1 overflow-x-auto [&>button]:whitespace-nowrap">
           <button
             onClick={() => setActiveTab("analytics")}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${activeTab === "analytics" ? "bg-adv-orange/10 text-adv-orange font-bold" : "text-gray-500 hover:text-adv-slate hover:bg-gray-50"}`}
@@ -3246,9 +3246,9 @@ export default function CreateEvent() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-[#F9FAFB]">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-[#F9FAFB]">
         {/* Topbar */}
-        <div className="h-24 sm:h-28 flex items-center justify-end px-6 border-b border-gray-100 bg-white">
+        <div className="h-16 md:h-28 flex items-center justify-end px-4 md:px-6 border-b border-gray-100 bg-white">
           <div className="flex items-center gap-4 relative">
             <button
               onClick={toggleLanguage}
@@ -3286,7 +3286,7 @@ export default function CreateEvent() {
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-6 lg:p-10">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
           <div className="max-w-6xl mx-auto">
             {activeTab === "createEvent" && (
               <>
@@ -7812,11 +7812,11 @@ export default function CreateEvent() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-xl text-xs font-bold border border-emerald-100">
-                            {lang === "lo"
-                              ? "ເປີດຂາຍປີ້ຢູ່"
-                              : "Active Ticket Sales"}
-                          </span>
+                          {selectedEvent.status === "published" && (
+                              <span className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-xl text-xs font-bold border border-emerald-100">
+                                {lang === "lo" ? "ເປີດຂາຍປີ້ຢູ່" : "Active Ticket Sales"}
+                              </span>
+                            )}
                         </div>
                       </div>
 
@@ -7876,7 +7876,7 @@ export default function CreateEvent() {
                                     </div>
 
                                     <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] font-semibold text-gray-400">
-                                      {dateType !== "booking" ? (
+                                      {selectedEvent.dateType !== "booking" ? (
                                         <span className="flex items-center gap-1">
                                           📦 {lang === "lo" ? "ຈຳນວນ:" : "Qty:"}{" "}
                                           <strong className="text-adv-slate font-bold">
@@ -7893,7 +7893,7 @@ export default function CreateEvent() {
                                             : "Booking Service"}
                                         </span>
                                       )}
-                                      {dateType !== "booking" &&
+                                      {selectedEvent.dateType !== "booking" &&
                                         (tier.saleStartDate ||
                                           tier.saleEndDate) && (
                                           <span className="text-[10px] text-gray-400 font-medium">

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import {
   AreaChart,
   Area,
@@ -44,6 +44,30 @@ const TIER_COLORS = [
   "#EC4899",
 ];
 
+/** Hours of the day with activity, one hour either side; the usual opening hours when none. */
+export function hourlyRange(counts: number[]): number[] {
+  const active = counts.flatMap((n, h) => (n > 0 ? [h] : []));
+  const from = Math.max(0, Math.min(8, ...active.map((h) => h - 1)));
+  const to = Math.min(23, Math.max(20, ...active.map((h) => h + 1)));
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+export const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
+/** Axis labels: 1.5M, 250k, 900. */
+export const shortKip = (value: number) =>
+  value >= 1_000_000
+    ? `${+(value / 1_000_000).toFixed(1)}M`
+    : value >= 1_000
+      ? `${+(value / 1_000).toFixed(1)}k`
+      : `${value}`;
+
+/** A CSV cell: quoted, and never read as a formula by Excel. */
+const csvCell = (value: unknown) => {
+  const text = String(value ?? "");
+  const safe =
+    typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
 const DAY_NAMES_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_NAMES_LO = ["ອາທິດ", "ຈັນ", "ອັງຄານ", "ພຸດ", "ພະຫັດ", "ສຸກ", "ເສົາ"];
 
@@ -60,31 +84,33 @@ export const OrganizerEventAnalytics: React.FC<
   const [backendEvents, setBackendEvents] = useState<OrganizerAnalyticsEvent[]>(
     [],
   );
-  const [showRefreshToast, setShowRefreshToast] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "error" | "ready">(
+    "loading",
+  );
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
 
-  const loadAnalytics = useCallback(async (notifyToast = false) => {
+  const loadAnalytics = useCallback(async () => {
     const res = await api.getOrganizerAnalytics();
     if (res.ok && res.data) {
       setBackendEvents(res.data.events);
-      if (notifyToast) {
-        setShowRefreshToast(true);
-      }
+      setUpdatedAt(new Date());
+      setRefreshFailed(false);
+      setLoadState("ready");
+    } else {
+      // Keep figures already on screen; only a first load has nothing to show.
+      setRefreshFailed(true);
+      setLoadState((state) => (state === "ready" ? state : "error"));
     }
   }, []);
 
   useEffect(() => {
-    void loadAnalytics(false);
+    void loadAnalytics();
     const interval = setInterval(() => {
-      void loadAnalytics(true);
+      if (!document.hidden) void loadAnalytics();
     }, 60000);
     return () => clearInterval(interval);
   }, [loadAnalytics]);
-
-  useEffect(() => {
-    if (!showRefreshToast) return;
-    const timer = setTimeout(() => setShowRefreshToast(false), 3500);
-    return () => clearTimeout(timer);
-  }, [showRefreshToast]);
 
   const backendMap = useMemo(() => {
     const map = new Map<string, OrganizerAnalyticsEvent>();
@@ -102,25 +128,31 @@ export const OrganizerEventAnalytics: React.FC<
       const single = backendMap.get(String(selectedEventId));
       return single ? [single] : [];
     }
-    return backendEvents;
-  }, [selectedEventId, backendMap, backendEvents]);
+    // Only the events in the list: rejected ones are not shown here.
+    return events.flatMap((e) => backendMap.get(String(e.id)) ?? []);
+  }, [selectedEventId, backendMap, events]);
 
   const currentMetrics = useMemo(() => {
     let totalRevenue = 0;
     let totalSold = 0;
-    let totalCapacity = 0;
+    let paidTickets = 0;
+    let totalCapacity: number | null = 0;
     let totalCheckIns = 0;
 
     for (const rec of activeBackendRecords) {
       totalRevenue += rec.grossRevenue;
       totalSold += rec.ticketsSold;
-      totalCapacity += rec.totalCapacity;
+      paidTickets += rec.paidTickets;
+      totalCapacity =
+        totalCapacity === null || rec.totalCapacity === null
+          ? null
+          : totalCapacity + rec.totalCapacity;
       totalCheckIns += rec.checkInCount;
     }
 
-    const fillRate = totalCapacity > 0 ? (totalSold / totalCapacity) * 100 : 0;
+    const fillRate = totalCapacity ? (totalSold / totalCapacity) * 100 : 0;
     const checkInRate = totalSold > 0 ? (totalCheckIns / totalSold) * 100 : 0;
-    const avgPrice = totalSold > 0 ? totalRevenue / totalSold : 0;
+    const avgPrice = paidTickets > 0 ? totalRevenue / paidTickets : 0;
 
     return {
       totalRevenue,
@@ -130,13 +162,15 @@ export const OrganizerEventAnalytics: React.FC<
       checkInCount: totalCheckIns,
       checkInRate: checkInRate.toFixed(1),
       avgPrice: Math.round(avgPrice),
-      activeCount: selectedEvent ? 1 : events.length,
     };
-  }, [activeBackendRecords, selectedEvent, events.length]);
+  }, [activeBackendRecords]);
 
   const timelineData = useMemo(() => {
     const dayNames = lang === "lo" ? DAY_NAMES_LO : DAY_NAMES_EN;
-    if (activeBackendRecords.length > 0 && activeBackendRecords[0].dailySales.length > 0) {
+    if (
+      activeBackendRecords.length > 0 &&
+      activeBackendRecords[0].dailySales.length > 0
+    ) {
       const len = activeBackendRecords[0].dailySales.length;
       return Array.from({ length: len }, (_, idx) => {
         const refDay = activeBackendRecords[0].dailySales[idx];
@@ -154,7 +188,7 @@ export const OrganizerEventAnalytics: React.FC<
           }
         }
         return {
-          name: dayNames[refDay.dayOfWeek] ?? refDay.date.slice(5),
+          name: `${dayNames[refDay.dayOfWeek]} ${refDay.date.slice(8)}/${refDay.date.slice(5, 7)}`,
           revenue,
           cumulativeRevenue,
           tickets,
@@ -184,7 +218,6 @@ export const OrganizerEventAnalytics: React.FC<
           name: tier.name,
           value: tier.sold,
           revenue: tier.revenue,
-          capacity: tier.available,
           price: tier.price,
           color: TIER_COLORS[idx % TIER_COLORS.length],
         }));
@@ -192,14 +225,14 @@ export const OrganizerEventAnalytics: React.FC<
     }
 
     // Aggregate tiers by name across all active backend events
-    const grouped = new Map<string, { sold: number; revenue: number; capacity: number }>();
+    const grouped = new Map<string, { sold: number; revenue: number }>();
     for (const rec of activeBackendRecords) {
       for (const tier of rec.tierBreakdown) {
         const key = tier.name || "Standard";
-        const cur = grouped.get(key) ?? { sold: 0, revenue: 0, capacity: 0 };
+        const cur = grouped.get(key) ?? { sold: 0, revenue: 0 };
         cur.sold += tier.sold;
         cur.revenue += tier.revenue;
-        cur.capacity += tier.available;
+
         grouped.set(key, cur);
       }
     }
@@ -215,95 +248,79 @@ export const OrganizerEventAnalytics: React.FC<
       ];
     }
 
-    return Array.from(grouped.entries())
-      .slice(0, 6)
-      .map(([name, val], idx) => ({
-        name,
-        value: val.sold,
-        revenue: val.revenue,
-        capacity: val.capacity,
-        color: TIER_COLORS[idx % TIER_COLORS.length],
-      }));
+    // The best sellers, then the rest together, so the parts always add up to the total.
+    const ranked = Array.from(grouped, ([name, val]) => ({
+      name,
+      ...val,
+    })).sort((a, b) => b.sold - a.sold);
+    const rest = ranked.length > 6 ? ranked.splice(5) : [];
+    if (rest.length)
+      ranked.push({
+        name:
+          lang === "lo" ? `ອື່ນໆ (${rest.length})` : `Others (${rest.length})`,
+        sold: rest.reduce((sum, x) => sum + x.sold, 0),
+        revenue: rest.reduce((sum, x) => sum + x.revenue, 0),
+      });
+    return ranked.map((val, idx) => ({
+      name: val.name,
+      value: val.sold,
+      revenue: val.revenue,
+      color: TIER_COLORS[idx % TIER_COLORS.length],
+    }));
   }, [selectedEvent, backendMap, activeBackendRecords, lang]);
 
   const checkinHourlyData = useMemo(() => {
-    const hours = [15, 16, 17, 18, 19, 20, 21, 22];
-    const sum24 = Array<number>(24).fill(0);
-    for (const rec of activeBackendRecords) {
-      for (let h = 0; h < 24; h++) {
-        sum24[h] += rec.hourlyCheckins24[h] || 0;
-      }
-    }
-    return hours.map((h, idx) => {
-      let checkedIn = sum24[h] || 0;
-      if (idx === 0) {
-        for (let early = 0; early < 15; early++) checkedIn += sum24[early] || 0;
-      }
-      if (idx === hours.length - 1) {
-        checkedIn += sum24[23] || 0;
-      }
-      return {
-        hour: `${String(h).padStart(2, "0")}:00`,
-        checkedIn,
-      };
-    });
+    const total = Array.from({ length: 24 }, (_, h) =>
+      activeBackendRecords.reduce(
+        (sum, rec) => sum + (rec.hourlyCheckins24[h] || 0),
+        0,
+      ),
+    );
+    return hourlyRange(total).map((h) => ({
+      hour: hourLabel(h),
+      checkedIn: total[h],
+    }));
   }, [activeBackendRecords]);
 
-  const buyTimeHourlyData = useMemo(() => {
-    const buckets = [
-      { label: "08:00", from: 0, to: 9 },
-      { label: "10:00", from: 10, to: 11 },
-      { label: "12:00", from: 12, to: 13 },
-      { label: "14:00", from: 14, to: 15 },
-      { label: "16:00", from: 16, to: 17 },
-      { label: "18:00", from: 18, to: 19 },
-      { label: "20:00", from: 20, to: 21 },
-      { label: "22:00", from: 22, to: 23 },
-    ];
-    const sum24 = Array<number>(24).fill(0);
-    for (const rec of activeBackendRecords) {
-      for (let h = 0; h < 24; h++) {
-        sum24[h] += rec.hourlyPurchases24[h] || 0;
-      }
-    }
-    return buckets.map((b) => {
-      let ticketsBought = 0;
-      for (let h = b.from; h <= b.to; h++) {
-        ticketsBought += sum24[h] || 0;
-      }
-      return {
-        hour: b.label,
-        ticketsBought,
-      };
-    });
-  }, [activeBackendRecords]);
+  const buyTimeHourlyData = useMemo(
+    () =>
+      Array.from({ length: 24 }, (_, h) => ({
+        hour: hourLabel(h),
+        ticketsBought: activeBackendRecords.reduce(
+          (sum, rec) => sum + (rec.hourlyPurchases24[h] || 0),
+          0,
+        ),
+      })),
+    [activeBackendRecords],
+  );
 
   const handleExportCSV = () => {
-    const rows = events.map((e) => {
+    const rows = (selectedEvent ? [selectedEvent] : events).flatMap((e) => {
       const rec = backendMap.get(String(e.id));
-      const sold = rec?.ticketsSold ?? 0;
-      const cap = rec?.totalCapacity ?? 0;
-      const gross = rec?.grossRevenue ?? 0;
-      const checkins = rec?.checkInCount ?? 0;
-      const fillPct = cap > 0 ? ((sold / cap) * 100).toFixed(1) : "0.0";
-      return {
-        Event_ID: e.id,
-        Event_Title: `"${(e.title || "").replace(/"/g, '""')}"`,
-        Date: e.date,
-        Category: e.category,
-        Venue: `"${(e.venue || "").replace(/"/g, '""')}"`,
-        Tickets_Sold: sold,
-        Total_Capacity: cap,
-        Revenue_Before_Fee_LAK: gross,
-        Check_Ins: checkins,
-        Fill_Rate_Percent: `${fillPct}%`,
-      };
+      if (!rec) return [];
+      const cap = rec.totalCapacity;
+      return [
+        {
+          event_id: String(e.id),
+          event_title: e.title || "",
+          event_date: rec.date,
+          category: rec.category,
+          venue: e.venue || "",
+          tickets_sold: rec.ticketsSold,
+          total_tickets: cap ?? "Unlimited",
+          revenue_before_fee_lak: rec.grossRevenue,
+          check_ins: rec.checkInCount,
+          sold_percent: cap ? ((rec.ticketsSold / cap) * 100).toFixed(1) : "",
+        },
+      ];
     });
 
     if (!rows.length) return;
-    const header = Object.keys(rows[0]).join(",");
     const csvContent =
-      "\uFEFF" + header + "\n" + rows.map((r) => Object.values(r).join(",")).join("\n");
+      "\uFEFF" +
+      [Object.keys(rows[0]), ...rows.map((row) => Object.values(row))]
+        .map((row) => row.map(csvCell).join(","))
+        .join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -314,77 +331,93 @@ export const OrganizerEventAnalytics: React.FC<
   };
 
   const genderData = useMemo(() => {
-    let male = 0;
-    let female = 0;
-    for (const rec of activeBackendRecords) {
-      male += rec.demographics.gender.male;
-      female += rec.demographics.gender.female;
-    }
-    const knownTotal = male + female;
-    const malePct = knownTotal > 0 ? Math.round((male / knownTotal) * 100) : 0;
-    const femalePct = knownTotal > 0 ? 100 - malePct : 0;
-    return [
+    const count = (key: "male" | "female" | "unspecified") =>
+      activeBackendRecords.reduce(
+        (sum, rec) => sum + rec.demographics.gender[key],
+        0,
+      );
+    const rows = [
       {
         name: lang === "lo" ? "ຊາຍ" : "Male",
-        value: malePct,
-        rawCount: male,
+        value: count("male"),
         color: "#3B82F6",
       },
       {
         name: lang === "lo" ? "ຍິງ" : "Female",
-        value: femalePct,
-        rawCount: female,
+        value: count("female"),
         color: "#EC4899",
       },
+      {
+        name: lang === "lo" ? "ບໍ່ໄດ້ລະບຸ" : "Not given",
+        value: count("unspecified"),
+        color: "#94A3B8",
+      },
     ];
+    const total = rows.reduce((sum, row) => sum + row.value, 0);
+    return rows.map((row) => ({
+      ...row,
+      pct: total > 0 ? Math.round((row.value / total) * 100) : 0,
+    }));
   }, [activeBackendRecords, lang]);
+  const genderTotal = genderData.reduce((sum, row) => sum + row.value, 0);
 
-  const ageData = useMemo(() => {
-    const groups = ["18-24", "25-34", "35-44", "45+"];
-    return groups.map((age) => {
-      let male = 0;
-      let female = 0;
-      for (const rec of activeBackendRecords) {
-        const match = rec.demographics.ageGroups.find((g) => g.age === age);
-        if (match) {
-          male += match.male;
-          female += match.female;
+  const ageData = useMemo(
+    () =>
+      ["Under 18", "18-24", "25-34", "35-44", "45+"].map((age) => {
+        const row = {
+          age: age === "Under 18" ? "<18" : age,
+          male: 0,
+          female: 0,
+          unspecified: 0,
+        };
+        for (const rec of activeBackendRecords) {
+          const match = rec.demographics.ageGroups.find((g) => g.age === age);
+          row.male += match?.male ?? 0;
+          row.female += match?.female ?? 0;
+          row.unspecified += match?.unspecified ?? 0;
         }
-      }
-      return { age, male, female };
-    });
-  }, [activeBackendRecords]);
+        return row;
+      }),
+    [activeBackendRecords],
+  );
+  const ageKnown = ageData.some(
+    (row) => row.male + row.female + row.unspecified > 0,
+  );
+
+  if (loadState !== "ready")
+    return (
+      <div
+        role={loadState === "error" ? "alert" : "status"}
+        className={`rounded-2xl border p-5 text-sm font-semibold flex flex-wrap items-center justify-between gap-3 ${
+          loadState === "error"
+            ? "border-red-200 bg-red-50 text-red-700"
+            : "border-gray-200 bg-white text-gray-600"
+        }`}
+      >
+        {loadState === "loading"
+          ? lang === "lo"
+            ? "ກຳລັງໂຫຼດສະຖິຕິ…"
+            : "Loading your sales figures…"
+          : lang === "lo"
+            ? "ໂຫຼດສະຖິຕິບໍ່ສຳເລັດ. ຍອດຂາຍຂອງທ່ານບໍ່ໄດ້ຫາຍໄປ."
+            : "Could not load your sales figures. Your sales are safe."}
+        {loadState === "error" && (
+          <button
+            type="button"
+            onClick={() => {
+              setLoadState("loading");
+              void loadAnalytics();
+            }}
+            className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+          >
+            {lang === "lo" ? "ລອງໃໝ່" : "Try again"}
+          </button>
+        )}
+      </div>
+    );
 
   return (
     <div className="space-y-6 relative">
-      {/* Floating Real-Time Update Toast */}
-      <AnimatePresence>
-        {showRefreshToast && (
-          <motion.div
-            initial={{ opacity: 0, y: -30, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -25, scale: 0.92 }}
-            transition={{ type: "spring", stiffness: 450, damping: 28 }}
-            className="fixed top-6 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none"
-          >
-            <div className="bg-white text-black px-5 py-2.5 rounded-full shadow-2xl border border-gray-200 backdrop-blur-md flex items-center gap-3 pointer-events-auto">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black tracking-wide text-black">
-                  {lang === "lo" ? "ອັບເດດ Real-Time" : "Update Real-Time"}
-                </span>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  {lang === "lo" ? "ສົດ" : "Live"}
-                </span>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Top Filter & Selector Bar */}
       <div className="bg-white border border-gray-150 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -399,8 +432,26 @@ export const OrganizerEventAnalytics: React.FC<
           <p className="text-xs text-gray-500 font-medium">
             {lang === "lo"
               ? "ຕິດຕາມຍອດຂາຍປີ້, ລາຍຮັບກ່ອນຫັກຄ່າທຳນຽມ, ແລະ ອັດຕາການເຂົ້າຮ່ວມງານແບບລະອຽດ"
-              : "Real-time sales velocity, revenue before fee trajectory, and check-in flow"}
+              : "Ticket sales, revenue before fee, and check-ins"}
           </p>
+          {updatedAt && (
+            <p
+              role="status"
+              className={`mt-1 text-[11px] font-bold ${refreshFailed ? "text-red-600" : "text-gray-400"}`}
+            >
+              {refreshFailed
+                ? lang === "lo"
+                  ? "ອັບເດດບໍ່ສຳເລັດ. ຕົວເລກຈາກ"
+                  : "Could not update. Figures from"
+                : lang === "lo"
+                  ? "ອັບເດດເມື່ອ"
+                  : "Updated at"}{" "}
+              {updatedAt.toLocaleTimeString("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -483,8 +534,8 @@ export const OrganizerEventAnalytics: React.FC<
             <TrendingUp className="w-3.5 h-3.5 shrink-0" />
             <span>
               {lang === "lo"
-                ? `ສະເລ່ຍ ${currentMetrics.avgPrice.toLocaleString()} ${currency} / ໃບ`
-                : `Avg ${currentMetrics.avgPrice.toLocaleString()} ${currency} / ticket`}
+                ? `ສະເລ່ຍ ${currentMetrics.avgPrice.toLocaleString()} ${currency} / ປີ້ທີ່ຈ່າຍເງິນ`
+                : `Avg ${currentMetrics.avgPrice.toLocaleString()} ${currency} / paid ticket`}
             </span>
           </div>
         </motion.div>
@@ -507,10 +558,14 @@ export const OrganizerEventAnalytics: React.FC<
           <div className="text-xl sm:text-2xl font-black text-adv-slate">
             {currentMetrics.totalSold.toLocaleString()}{" "}
             <span className="text-xs font-bold text-gray-400">
-              / {currentMetrics.totalCapacity.toLocaleString()}
+              /{" "}
+              {currentMetrics.totalCapacity?.toLocaleString() ??
+                (lang === "lo" ? "ບໍ່ຈຳກັດ" : "unlimited")}
             </span>
           </div>
-          <div className="mt-2.5 space-y-1">
+          <div
+            className={`mt-2.5 space-y-1 ${currentMetrics.totalCapacity === null ? "hidden" : ""}`}
+          >
             <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
               <div
                 className="bg-adv-orange h-full rounded-full transition-all duration-500"
@@ -520,7 +575,7 @@ export const OrganizerEventAnalytics: React.FC<
               />
             </div>
             <div className="flex justify-between text-[10px] font-bold text-gray-400">
-              <span>{lang === "lo" ? "ອັດຕາການຂາຍ" : "Fill Rate"}</span>
+              <span>{lang === "lo" ? "ອັດຕາການຂາຍ" : "Tickets sold"}</span>
               <span className="text-adv-orange">
                 {currentMetrics.fillRate}%
               </span>
@@ -579,20 +634,18 @@ export const OrganizerEventAnalytics: React.FC<
                 <TrendingUp className="w-4 h-4 text-adv-orange" />
                 {activeChartType === "timeline" &&
                   (lang === "lo"
-                    ? "ທ່າອ່ຽງຍອດຂາຍປະຈຳວັນ (Sales Trajectory)"
-                    : "Daily Sales Trajectory & Volume")}
+                    ? "ຍອດຂາຍ 7 ວັນຫຼ້າສຸດ"
+                    : "Sales in the last 7 days")}
                 {activeChartType === "tiers" &&
                   (lang === "lo"
-                    ? "ການແບ່ງສັດສ່ວນຕາມປະເພດປີ້ (Tier Breakdown)"
-                    : "Sales Breakdown by Ticket Tier")}
+                    ? "ຍອດຂາຍຕາມປະເພດປີ້"
+                    : "Sales by ticket type")}
                 {activeChartType === "checkin" &&
                   (lang === "lo"
-                    ? "ຄວາມໜາແໜ້ນການເຊັກອິນຕໍ່ຊົ່ວໂມງ (Gate Flow)"
-                    : "Hourly Gate Check-In Velocity")}
+                    ? "ການເຊັກອິນຕາມຊົ່ວໂມງ"
+                    : "Check-ins by hour")}
                 {activeChartType === "buyTime" &&
-                  (lang === "lo"
-                    ? "ເວລາຊື້ປີ້ (Purchase Time)"
-                    : "Hourly Ticket Purchase Time")}
+                  (lang === "lo" ? "ເວລາທີ່ຄົນຊື້ປີ້" : "What time people buy")}
               </h4>
               <p className="text-[11px] text-gray-400 font-medium mt-0.5">
                 {selectedEvent
@@ -602,7 +655,7 @@ export const OrganizerEventAnalytics: React.FC<
                     : "Aggregated performance across all events"}
               </p>
             </div>
-            <div className="flex items-center gap-1.5 p-1 bg-gray-50 border border-gray-200/80 rounded-xl shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-gray-50 border border-gray-200/80 rounded-xl shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveChartType("timeline")}
@@ -634,7 +687,7 @@ export const OrganizerEventAnalytics: React.FC<
                     : "text-gray-500 hover:text-adv-slate"
                 }`}
               >
-                {lang === "lo" ? "ຄວາມໜາແໜ້ນ" : "Check-In"}
+                {lang === "lo" ? "ເຊັກອິນ" : "Check-In"}
               </button>
               <button
                 type="button"
@@ -688,16 +741,40 @@ export const OrganizerEventAnalytics: React.FC<
                   margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
                 >
                   <defs>
-                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#FF6600" stopOpacity={0.25} />
+                    <linearGradient
+                      id="colorRevenue"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor="#FF6600"
+                        stopOpacity={0.25}
+                      />
                       <stop offset="95%" stopColor="#FF6600" stopOpacity={0} />
                     </linearGradient>
-                    <linearGradient id="colorTickets" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.25} />
+                    <linearGradient
+                      id="colorTickets"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor="#2563EB"
+                        stopOpacity={0.25}
+                      />
                       <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#F1F5F9"
+                    vertical={false}
+                  />
                   <XAxis
                     dataKey="name"
                     stroke="#94A3B8"
@@ -707,13 +784,12 @@ export const OrganizerEventAnalytics: React.FC<
                     dy={5}
                   />
                   <YAxis
+                    allowDecimals={false}
                     stroke="#94A3B8"
                     fontSize={11}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(value) =>
-                      value > 1000 ? `${(value / 1000).toFixed(0)}k` : value
-                    }
+                    tickFormatter={(value) => shortKip(value)}
                   />
                   <Tooltip
                     contentStyle={{
@@ -725,11 +801,29 @@ export const OrganizerEventAnalytics: React.FC<
                       boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
                     }}
                     itemStyle={{ fontWeight: "bold" }}
+                    formatter={(val: number) =>
+                      activeMetricTab === "revenue"
+                        ? `${val.toLocaleString()} ${currency}`
+                        : val.toLocaleString()
+                    }
                   />
                   <Area
                     type="monotone"
-                    dataKey={activeMetricTab === "revenue" ? "revenue" : "tickets"}
-                    stroke={activeMetricTab === "revenue" ? "#FF6600" : "#2563EB"}
+                    dataKey={
+                      activeMetricTab === "revenue" ? "revenue" : "tickets"
+                    }
+                    name={
+                      activeMetricTab === "revenue"
+                        ? lang === "lo"
+                          ? "ລາຍຮັບ"
+                          : "Revenue"
+                        : lang === "lo"
+                          ? "ຈຳນວນປີ້"
+                          : "Tickets sold"
+                    }
+                    stroke={
+                      activeMetricTab === "revenue" ? "#FF6600" : "#2563EB"
+                    }
                     strokeWidth={2.5}
                     fillOpacity={1}
                     fill={`url(#${activeMetricTab === "revenue" ? "colorRevenue" : "colorTickets"})`}
@@ -745,12 +839,26 @@ export const OrganizerEventAnalytics: React.FC<
                   margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
                 >
                   <defs>
-                    <linearGradient id="colorBuyTime" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.25} />
+                    <linearGradient
+                      id="colorBuyTime"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor="#10B981"
+                        stopOpacity={0.25}
+                      />
                       <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#F1F5F9"
+                    vertical={false}
+                  />
                   <XAxis
                     dataKey="hour"
                     stroke="#94A3B8"
@@ -759,7 +867,13 @@ export const OrganizerEventAnalytics: React.FC<
                     axisLine={false}
                     dy={5}
                   />
-                  <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis
+                    allowDecimals={false}
+                    stroke="#94A3B8"
+                    fontSize={10}
+                    tickLine={false}
+                    axisLine={false}
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#1E293B",
@@ -789,7 +903,11 @@ export const OrganizerEventAnalytics: React.FC<
                   data={tierData}
                   margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#F1F5F9"
+                    vertical={false}
+                  />
                   <XAxis
                     dataKey="name"
                     stroke="#94A3B8"
@@ -798,7 +916,13 @@ export const OrganizerEventAnalytics: React.FC<
                     axisLine={false}
                     dy={5}
                   />
-                  <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis
+                    allowDecimals={false}
+                    stroke="#94A3B8"
+                    fontSize={10}
+                    tickLine={false}
+                    axisLine={false}
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#1E293B",
@@ -807,9 +931,13 @@ export const OrganizerEventAnalytics: React.FC<
                       color: "#F8FAFC",
                       fontSize: "12px",
                     }}
-                    formatter={(val: number, _name: string, item: { payload?: { revenue?: number } }) => [
-                      `${val.toLocaleString()} sold (${(item?.payload?.revenue || 0).toLocaleString()} ${currency})`,
-                      "Tier Performance",
+                    formatter={(
+                      val: number,
+                      _name: string,
+                      item: { payload?: { revenue?: number } },
+                    ) => [
+                      `${val.toLocaleString()} (${(item?.payload?.revenue || 0).toLocaleString()} ${currency})`,
+                      lang === "lo" ? "ປີ້ທີ່ຂາຍ" : "Tickets sold",
                     ]}
                   />
                   <Bar dataKey="value" radius={[6, 6, 0, 0]}>
@@ -827,7 +955,11 @@ export const OrganizerEventAnalytics: React.FC<
                   data={checkinHourlyData}
                   margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#F1F5F9"
+                    vertical={false}
+                  />
                   <XAxis
                     dataKey="hour"
                     stroke="#94A3B8"
@@ -836,7 +968,13 @@ export const OrganizerEventAnalytics: React.FC<
                     axisLine={false}
                     dy={5}
                   />
-                  <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis
+                    allowDecimals={false}
+                    stroke="#94A3B8"
+                    fontSize={10}
+                    tickLine={false}
+                    axisLine={false}
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#1E293B",
@@ -874,7 +1012,7 @@ export const OrganizerEventAnalytics: React.FC<
                 {lang === "lo" ? "ສັດສ່ວນປະເພດປີ້" : "Ticket Tier Ratio"}
               </h4>
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                {tierData.length} {lang === "lo" ? "ລະດັບ" : "tiers"}
+                {tierData.length} {lang === "lo" ? "ປະເພດ" : "types"}
               </span>
             </div>
 
@@ -911,8 +1049,8 @@ export const OrganizerEventAnalytics: React.FC<
                         fontSize: "11px",
                       }}
                       formatter={(val: number) => [
-                        `${val.toLocaleString()} tix`,
-                        "Volume",
+                        val.toLocaleString(),
+                        lang === "lo" ? "ປີ້" : "Tickets",
                       ]}
                     />
                   )}
@@ -977,25 +1115,32 @@ export const OrganizerEventAnalytics: React.FC<
             <div>
               <h4 className="text-sm font-black text-adv-slate flex items-center gap-2">
                 <Users className="w-4 h-4 text-adv-orange" />
-                {lang === "lo"
-                  ? "ຊ່ວງອາຍຸຜູ້ເຂົ້າຮ່ວມ"
-                  : "Attendee Age Demographics"}
+                {lang === "lo" ? "ອາຍຸຂອງຜູ້ຊື້ປີ້" : "Age of ticket buyers"}
               </h4>
               <p className="text-[11px] text-gray-400 font-medium mt-0.5">
                 {lang === "lo"
-                  ? "ການກະຈາຍຕົວຂອງອາຍຸ ແລະ ເພດ"
-                  : "Age distribution breakdown by gender"}
+                  ? "ນັບຕາມປີ້, ສະເພາະຜູ້ຊື້ທີ່ໃສ່ວັນເກີດໃນໂປຣໄຟລ໌"
+                  : "Counted per ticket, for buyers with a birth date in their profile"}
               </p>
             </div>
           </div>
 
+          {!ageKnown && (
+            <p className="mb-2 text-xs font-semibold text-gray-500">
+              {lang === "lo" ? "ຍັງບໍ່ມີຂໍ້ມູນອາຍຸ" : "No age data yet"}
+            </p>
+          )}
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={ageData}
                 margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#F1F5F9"
+                  vertical={false}
+                />
                 <XAxis
                   dataKey="age"
                   stroke="#94A3B8"
@@ -1004,7 +1149,13 @@ export const OrganizerEventAnalytics: React.FC<
                   axisLine={false}
                   dy={5}
                 />
-                <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+                <YAxis
+                  allowDecimals={false}
+                  stroke="#94A3B8"
+                  fontSize={10}
+                  tickLine={false}
+                  axisLine={false}
+                />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "#1E293B",
@@ -1036,6 +1187,12 @@ export const OrganizerEventAnalytics: React.FC<
                   fill="#EC4899"
                   radius={[4, 4, 0, 0]}
                 />
+                <Bar
+                  dataKey="unspecified"
+                  name={lang === "lo" ? "ບໍ່ໄດ້ລະບຸ" : "Not given"}
+                  fill="#94A3B8"
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1051,18 +1208,18 @@ export const OrganizerEventAnalytics: React.FC<
               </h4>
               <p className="text-[11px] text-gray-400 font-medium mt-0.5">
                 {lang === "lo"
-                  ? "ພາບລວມເພດຜູ້ເຂົ້າຮ່ວມ"
-                  : "Overall gender split"}
+                  ? "ເພດຂອງຜູ້ຊື້, ນັບຕາມປີ້"
+                  : "Gender of ticket buyers, per ticket"}
               </p>
             </div>
           </div>
 
-          <div className="relative h-48 w-full flex-1">
+          <div className="relative h-48 w-full shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={
-                    genderData[0].value + genderData[1].value > 0
+                    genderTotal > 0
                       ? genderData
                       : [{ name: "Empty", value: 1, color: "#E2E8F0" }]
                   }
@@ -1070,18 +1227,18 @@ export const OrganizerEventAnalytics: React.FC<
                   cy="50%"
                   innerRadius={60}
                   outerRadius={80}
-                  paddingAngle={genderData[0].value + genderData[1].value > 0 ? 5 : 0}
+                  paddingAngle={genderTotal > 0 ? 5 : 0}
                   dataKey="value"
                   stroke="none"
                 >
-                  {(genderData[0].value + genderData[1].value > 0
+                  {(genderTotal > 0
                     ? genderData
                     : [{ name: "Empty", value: 1, color: "#E2E8F0" }]
                   ).map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
-                {genderData[0].value + genderData[1].value > 0 && (
+                {genderTotal > 0 && (
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#1E293B",
@@ -1090,7 +1247,10 @@ export const OrganizerEventAnalytics: React.FC<
                       color: "#fff",
                       fontSize: "11px",
                     }}
-                    formatter={(val: number) => [`${val}%`, ""]}
+                    formatter={(val: number, name: string) => [
+                      val.toLocaleString(),
+                      name,
+                    ]}
                   />
                 )}
               </PieChart>
@@ -1098,7 +1258,7 @@ export const OrganizerEventAnalytics: React.FC<
 
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
               <span className="text-xl font-black text-adv-slate leading-none">
-                {genderData[0].value + genderData[1].value > 0 ? "100%" : "0%"}
+                {genderTotal.toLocaleString()}
               </span>
             </div>
           </div>
@@ -1120,7 +1280,7 @@ export const OrganizerEventAnalytics: React.FC<
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-black text-adv-slate">
-                    {gender.value}%
+                    {gender.value.toLocaleString()} · {gender.pct}%
                   </span>
                 </div>
               </div>
