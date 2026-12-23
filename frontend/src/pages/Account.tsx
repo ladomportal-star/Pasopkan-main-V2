@@ -13,7 +13,6 @@ import {
   Calendar as CalendarIcon,
   CalendarDays,
   MapPin,
-  Plus,
   CheckCircle2,
   X,
   AlertCircle,
@@ -21,11 +20,8 @@ import {
   Loader2,
   Image as ImageIcon,
   Download,
-  Link2,
-  Copy,
   ExternalLink,
   QrCode,
-  Trash2,
   ShieldCheck,
   Building,
   Save,
@@ -49,7 +45,6 @@ import {
   Maximize2,
 } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
 import {
   api,
   listAllMyEvents,
@@ -57,12 +52,12 @@ import {
   type OrganizerAttendeeRow,
   type OrganizerCouponRedemption,
   type OrganizerPayoutRow,
-  type EventStaffAssignment,
 } from "../lib/api";
 import { motion, AnimatePresence } from "motion/react";
 import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
-import { scannerPath, toStaffKey } from "../lib/staffLink";
+import { EventStaffCard } from "../components/EventStaffCard";
+import { typedTicketCode } from "../components/scanner/scannerText";
 import { cameraConstraints } from "../lib/cameraConstraints";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
@@ -106,24 +101,6 @@ const LazyScanner = React.lazy(
         >;
       }>,
 );
-
-async function copyToClipboard(value: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    return;
-  } catch {
-    const input = document.createElement("textarea");
-    input.value = value;
-    input.setAttribute("readonly", "");
-    input.style.position = "fixed";
-    input.style.opacity = "0";
-    document.body.appendChild(input);
-    input.select();
-    const copied = document.execCommand("copy");
-    input.remove();
-    if (!copied) throw new Error("Clipboard access was denied");
-  }
-}
 
 const LAO_BANKS = [
   { id: "bcel", name: "BCEL Bank", label: "BCEL One", logo: "/BCEL.png" },
@@ -191,28 +168,6 @@ const translations = {
     email: "Email",
     scannedAt: "Scanned at",
     ticketDetails: "Ticket Verification Details",
-    staffScannerLinks: "Staff QR Scanner Access Links",
-    staffScannerDesc:
-      "Add staff by name and send each person their own link. Each link opens this event only.",
-    createStaffLink: "Add staff",
-    staffEmailLabel: "Staff name",
-    staffEmailPlaceholder: "e.g. Noy",
-    staffAccountHint: "You will get a link for this person. They open it and scan. No account needed. The link works for this event only.",
-    staffEmailInvalid: "Enter the staff name.",
-    staffAlreadyAdded: "This name is already added to this event. Use another name, for example “Noy 2”.",
-    staffAddedPending: "Staff added. Send them this link.",
-    staffNameLabel: "Gate / Label (Optional)",
-    staffNamePlaceholder: "e.g., Gate 1 - Main Entrance",
-    generateLink: "Add & get link",
-    copyLink: "Copy Link",
-    linkCopied: "Staff Link Copied to Clipboard!",
-    showQrCode: "Show QR Code",
-    openScanner: "Open Scanner",
-    qrCodeModalDesc:
-      "Send this link only to this person, or let them scan the QR code with their phone. Anyone with the link can scan tickets for this event. If it is shared by mistake, remove this person and add them again.",
-    revoke: "Revoke",
-    noStaffLinks:
-      "No staff yet. Tap “Add staff” to add the first person.",
     attendeeDirectory: "Ticket Buyers & Registration Directory",
     attendeeDirectoryDesc:
       "Track all registered ticket holders, check-in status, and their custom questionnaire responses.",
@@ -266,28 +221,6 @@ const translations = {
     email: "ອີເມວ",
     scannedAt: "ສະແກນເມື່ອ",
     ticketDetails: "ລາຍລະອຽດການຢືນຢັນປີ້",
-    staffScannerLinks: "ລິ້ງສະແກນປີ້ QR ສຳລັບພະນັກງານ",
-    staffScannerDesc:
-      "ເພີ່ມພະນັກງານດ້ວຍຊື່ ແລ້ວສົ່ງລິ້ງໃຫ້ແຕ່ລະຄົນ. ແຕ່ລະລິ້ງໃຊ້ໄດ້ສະເພາະງານນີ້.",
-    createStaffLink: "ເພີ່ມພະນັກງານ",
-    staffEmailLabel: "ຊື່ພະນັກງານ",
-    staffEmailPlaceholder: "ຕົວຢ່າງ: ນ້ອຍ",
-    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງແລ້ວສະແກນໄດ້ເລີຍ, ບໍ່ຕ້ອງມີບັນຊີ. ລິ້ງໃຊ້ໄດ້ສະເພາະງານນີ້.",
-    staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ.",
-    staffAlreadyAdded: "ຊື່ນີ້ມີໃນງານນີ້ແລ້ວ. ໃຊ້ຊື່ອື່ນ, ຕົວຢ່າງ “ນ້ອຍ 2”.",
-    staffAddedPending: "ເພີ່ມພະນັກງານແລ້ວ. ສົ່ງລິ້ງນີ້ໃຫ້ເຂົາ.",
-    staffNameLabel: "ຊື່ປະຕູ / ຈຸດສະແກນ (ຖ້າມີ)",
-    staffNamePlaceholder: "ເຊັ່ນ: ປະຕູ 1 - ທາງເຂົ້າຫຼັກ",
-    generateLink: "ເພີ່ມ ແລະ ຮັບລິ້ງ",
-    copyLink: "ຄັດລອກລິ້ງ",
-    linkCopied: "ຄັດລອກລິ້ງພະນັກງານສຳເລັດແລ້ວ!",
-    showQrCode: "ສະແດງ QR Code",
-    openScanner: "ເປີດເຄື່ອງສະແກນ",
-    qrCodeModalDesc:
-      "ສົ່ງລິ້ງນີ້ໃຫ້ຄົນນີ້ເທົ່ານັ້ນ ຫຼື ໃຫ້ເຂົາສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຜກໍຕາມທີ່ມີລິ້ງນີ້ ສາມາດສະແກນປີ້ຂອງງານນີ້ໄດ້. ຖ້າສົ່ງຜິດຄົນ, ໃຫ້ລຶບພະນັກງານຄົນນີ້ ແລ້ວເພີ່ມໃໝ່.",
-    revoke: "ຍົກເລີກ",
-    noStaffLinks:
-      "ຍັງບໍ່ມີພະນັກງານ. ກົດ “ເພີ່ມພະນັກງານ” ເພື່ອເພີ່ມຄົນທຳອິດ.",
     attendeeDirectory: "ລາຍຊື່ຜູ້ຊື້ປີ້ ແລະ ຄຳຕອບແບບສອບຖາມ",
     attendeeDirectoryDesc:
       "ຕິດຕາມຜູ້ຖືປີ້ທັງໝົດ, ສະຖານະການເຊັກອິນ, ແລະ ຄຳຕອບແບບສອບຖາມຂອງພວກເຂົາ.",
@@ -421,21 +354,6 @@ export default function Account() {
     useState<BookingAttendee | null>(null);
   const [isQuickCheckingIn, setIsQuickCheckingIn] = useState(false);
 
-  // Staff Scanner Assignments State (100% Backend)
-  const [eventStaffList, setEventStaffList] = useState<EventStaffAssignment[]>(
-    [],
-  );
-  const [showCreateStaffModal, setShowCreateStaffModal] = useState(false);
-  const [newStaffIdentifier, setNewStaffIdentifier] = useState("");
-  const [staffFormError, setStaffFormError] = useState("");
-  const [newStaffGateLabel, setNewStaffGateLabel] = useState("");
-  const [isAssigningStaff, setIsAssigningStaff] = useState(false);
-  const [activeStaffQrModal, setActiveStaffQrModal] = useState<{
-    staffLabel: string;
-    url: string;
-  } | null>(null);
-
-  // Payouts & Bank Account State (100% Backend)
   const [bankAccount, setBankAccount] = useState<BankAccountInfo | null>(null);
   const [isEditingBank, setIsEditingBank] = useState(false);
   const [bankFormData, setBankFormData] = useState({
@@ -443,7 +361,6 @@ export default function Account() {
     accountName: "",
     accountNumber: "",
   });
-  const [revokingStaffId, setRevokingStaffId] = useState("");
   const [showBankConfirmModal, setShowBankConfirmModal] = useState(false);
   const [isSavingBank, setIsSavingBank] = useState(false);
   const [payoutRows, setPayoutRows] = useState<OrganizerPayoutRow[]>([]);
@@ -557,7 +474,6 @@ export default function Account() {
   // The event the latest attendee/staff request was for. A slower answer for an event the
   // organizer has already switched away from must not overwrite the current event's list.
   const latestAttendeesEventRef = useRef("");
-  const latestStaffEventRef = useRef("");
 
   const refreshEventAttendees = useCallback(
     async (targetEventId?: string) => {
@@ -577,22 +493,6 @@ export default function Account() {
         if (latestAttendeesEventRef.current === evId) setAttendeesLoadError(true);
       } finally {
         if (latestAttendeesEventRef.current === evId) setAttendeesLoading(false);
-      }
-    },
-    [organizerAccess, selectedEventId, token],
-  );
-
-  const refreshEventStaff = useCallback(
-    async (targetEventId?: string) => {
-      const evId = targetEventId ?? selectedEventId;
-      if (!organizerAccess || !evId || !token) return;
-      latestStaffEventRef.current = evId;
-      const res = await api.listEventStaff(evId, { token });
-      if (latestStaffEventRef.current !== evId) return;
-      if (res.ok && res.data?.staff) {
-        setEventStaffList(res.data.staff);
-      } else {
-        setEventStaffList([]);
       }
     },
     [organizerAccess, selectedEventId, token],
@@ -653,18 +553,15 @@ export default function Account() {
       totalIncomeKip: 0,
     });
     setCouponRedemptions([]);
-    setEventStaffList([]);
     setAttendeeListPage(1);
     setAttendeeTierFilter("all");
     if (!organizerAccess || !selectedEventId || !token) return;
     void refreshEventAttendees(selectedEventId);
-    void refreshEventStaff(selectedEventId);
   }, [
     organizerAccess,
     selectedEventId,
     token,
     refreshEventAttendees,
-    refreshEventStaff,
   ]);
 
   useEffect(() => {
@@ -847,81 +744,6 @@ export default function Account() {
       throw new Error(res.error || "Could not reschedule booking");
     }
     await refreshEventAttendees(selectedEventId);
-  };
-
-  // Staff Scanner Assignment Handlers (100% Backend)
-  /** The link itself gives access, to this event only. No account is needed. */
-  const buildStaffScannerUrl = (assignmentId: string) =>
-    `${window.location.origin}${scannerPath(selectedEvent ?? { id: selectedEventId })}?k=${toStaffKey(assignmentId)}`;
-
-  const handleAssignStaff = async () => {
-    const name = newStaffIdentifier.trim();
-    if (!selectedEventId || isAssigningStaff) return;
-    if (!name) {
-      setStaffFormError(t.staffEmailInvalid);
-      return;
-    }
-    setStaffFormError("");
-    setIsAssigningStaff(true);
-    try {
-      const res = await api.assignEventStaff(
-        selectedEventId,
-        name,
-        { token },
-        newStaffGateLabel.trim() || undefined,
-      );
-      if (!res.ok || !res.data?.staff) {
-        setStaffFormError(
-          res.status === 409
-            ? t.staffAlreadyAdded
-            : lang === "lo"
-              ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້. ກະລຸນາລອງໃໝ່."
-              : "Could not add this person. Please try again.",
-        );
-        return;
-      }
-      setNewStaffIdentifier("");
-      setNewStaffGateLabel("");
-      setShowCreateStaffModal(false);
-      setActiveStaffQrModal({
-        staffLabel: res.data.staff.staffName || name,
-        url: buildStaffScannerUrl(res.data.staff.id),
-      });
-      addToast(t.staffAddedPending, "success");
-      await refreshEventStaff(selectedEventId);
-    } finally {
-      setIsAssigningStaff(false);
-    }
-  };
-
-  const handleCopyStaffLink = async (url: string) => {
-    try {
-      await copyToClipboard(url);
-      addToast(t.linkCopied, "success");
-    } catch {
-      addToast(
-        lang === "lo"
-          ? "ຄັດລອກລິ້ງບໍ່ສຳເລັດ. ກະລຸນາລອງໃໝ່."
-          : "Could not copy the link. Please try again.",
-        "error",
-      );
-    }
-  };
-
-  const handleRevokeStaff = async (userId: string) => {
-    if (!selectedEventId) return;
-    const res = await api.revokeEventStaff(selectedEventId, userId, { token });
-    if (!res.ok) {
-      addToast(res.error || "Could not revoke staff access", "error");
-      return;
-    }
-    addToast(
-      lang === "lo"
-        ? "ຍົກເລີກສິດພະນັກງານສຳເລັດແລ້ວ"
-        : "Staff access revoked",
-      "warning",
-    );
-    await refreshEventStaff(selectedEventId);
   };
 
   // Excel Export Handler (with dynamic questionnaire columns)
@@ -1182,7 +1004,7 @@ export default function Account() {
   const handleManualCheckIn = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualCode.trim()) return;
-    void handleScan(manualCode.trim());
+    void handleScan(typedTicketCode(manualCode));
     setManualCode("");
   };
 
@@ -2095,179 +1917,13 @@ export default function Account() {
                     </button>
                   </div>
 
-                  {/* Staff QR Scanner Access Links Card */}
-                  <div
-                    className={`rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-sm border transition-all ${
-                      theme === "dark"
-                        ? "bg-zinc-900 border-zinc-800 text-white"
-                        : "bg-white border-gray-100 text-adv-slate"
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5 pb-3 border-b border-gray-100/50 dark:border-zinc-800/50">
-                      <div>
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <div className="w-6 h-6 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                            <Link2 className="w-3.5 h-3.5" />
-                          </div>
-                          <h4 className="text-sm sm:text-base font-bold">
-                            {t.staffScannerLinks}
-                          </h4>
-                        </div>
-                        <p className="text-[11px] text-gray-400 font-medium max-w-xl">
-                          {t.staffScannerDesc}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStaffFormError("");
-                          setShowCreateStaffModal(true);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>{t.createStaffLink}</span>
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
-                      {eventStaffList.length === 0 ? (
-                        <div className="py-6 text-center text-xs text-gray-400 font-medium">
-                          {t.noStaffLinks}
-                        </div>
-                      ) : (
-                        eventStaffList.map((staffItem) => {
-                          const accountName = staffItem.user
-                            ? [staffItem.user.firstName, staffItem.user.lastName].filter(Boolean).join(" ") || staffItem.user.authEmail
-                            : null;
-                          const staffDisplayName = staffItem.staffName || accountName || "Gate Staff";
-                          const staffUrl =
-                            buildStaffScannerUrl(staffItem.id);
-                          const assignedDateStr = staffItem.assignedAt
-                            ? new Date(
-                                staffItem.assignedAt,
-                              ).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                              })
-                            : "";
-
-                          return (
-                            <div
-                              key={staffItem.id}
-                              className={`p-2 sm:p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
-                                theme === "dark"
-                                  ? "bg-zinc-950/50 border-zinc-800"
-                                  : "bg-gray-50/80 border-gray-100"
-                              }`}
-                            >
-                              <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
-                                <span className="text-xs sm:text-sm font-black truncate">
-                                  {staffDisplayName}
-                                </span>
-                                {staffItem.gateLabel && (
-                                  <span className="text-[11px] text-gray-400 truncate">
-                                    · {staffItem.gateLabel}
-                                  </span>
-                                )}
-                                {staffItem.userId || staffItem.openedAt ? (
-                                    <span className="text-xs font-bold text-emerald-700 truncate dark:text-emerald-400">
-                                      {lang === "lo" ? "ໃຊ້ງານໄດ້" : "Ready"}
-                                      {accountName && accountName !== staffDisplayName ? ` · ${accountName}` : ""}
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                                      {lang === "lo" ? "ຍັງບໍ່ໄດ້ເປີດລິ້ງ" : "Link not opened yet"}
-                                    </span>
-                                  )}
-                                {assignedDateStr && (
-                                  <span className="text-[10px] text-gray-400 font-medium hidden md:inline-block shrink-0">
-                                    •{" "}
-                                    {lang === "lo" ? "ເພີ່ມເມື່ອ" : "Assigned"}:{" "}
-                                    {assignedDateStr}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleCopyStaffLink(staffUrl)}
-                                  aria-label={t.copyLink}
-                                  title={t.copyLink}
-                                  className={`min-h-10 min-w-10 px-2 rounded-lg border text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                    theme === "dark"
-                                      ? "bg-zinc-800 border-zinc-700 text-zinc-300 hover:text-white"
-                                      : "bg-white border-gray-200 text-gray-700 hover:text-adv-slate"
-                                  }`}
-                                >
-                                  <Copy className="w-3 h-3 text-emerald-500" />
-                                  <span className="text-[10px] hidden sm:inline">
-                                    {t.copyLink}
-                                  </span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setActiveStaffQrModal({
-                                      staffLabel: staffDisplayName,
-                                      url: staffUrl,
-                                    })
-                                  }
-                                  aria-label={t.showQrCode}
-                                  title={t.showQrCode}
-                                  className={`h-10 w-10 shrink-0 rounded-lg border text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                    theme === "dark"
-                                      ? "bg-zinc-800 border-zinc-700 text-zinc-300 hover:text-white"
-                                      : "bg-white border-gray-200 text-gray-700 hover:text-adv-slate"
-                                  }`}
-                                >
-                                  <QrCode className="w-3.5 h-3.5 text-emerald-500" />
-                                </button>
-
-                                <a
-                                  href={staffUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={t.openScanner}
-                                  title={t.openScanner}
-                                  className="h-10 w-10 shrink-0 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/20 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </a>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    // Two taps: a slip would lock staff out at the gate.
-                                    if (revokingStaffId !== staffItem.id) {
-                                      setRevokingStaffId(staffItem.id);
-                                      return;
-                                    }
-                                    setRevokingStaffId("");
-                                    void handleRevokeStaff(staffItem.id);
-                                  }}
-                                  onBlur={() => setRevokingStaffId("")}
-                                  title={t.revoke}
-                                  aria-label={t.revoke}
-                                  className="h-10 min-w-10 px-2 shrink-0 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 text-xs font-bold transition-all flex items-center justify-center cursor-pointer"
-                                >
-                                  {revokingStaffId === staffItem.id ? (
-                                    lang === "lo" ? "ຢືນຢັນລຶບ?" : "Remove?"
-                                  ) : (
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
+                  <EventStaffCard
+                    key={selectedEvent.id}
+                    event={selectedEvent}
+                    token={token}
+                    lang={lang}
+                    addToast={addToast}
+                  />
 
                   {/* Coupons & Discounts Management */}
                   <ManageCouponsSection
@@ -3830,8 +3486,8 @@ export default function Account() {
                         onChange={(e) => setManualCode(e.target.value)}
                         placeholder={
                           lang === "lo"
-                            ? "ປ້ອນລະຫັດປີ້ດ້ວຍມື (ເຊັ່ນ PK-...)"
-                            : "Enter ticket code manually..."
+                            ? "ພິມລະຫັດອໍເດີໃນປີ້"
+                            : "Type the Order ID on the ticket"
                         }
                         className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-950 text-sm font-bold text-adv-slate dark:text-white focus:outline-none focus:border-adv-orange"
                       />
@@ -3965,159 +3621,6 @@ export default function Account() {
                     </div>
                   </div>
                 )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 3. Assign Staff Scanner Modal */}
-      <AnimatePresence>
-        {showCreateStaffModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setShowCreateStaffModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-2xl border border-gray-100 dark:border-zinc-800 space-y-5"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-adv-slate dark:text-white">
-                  {t.createStaffLink}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateStaffModal(false)}
-                  className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-500 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 mb-1.5">
-                    {t.staffEmailLabel} *
-                  </label>
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    maxLength={100}
-                    required
-                    value={newStaffIdentifier}
-                    onChange={(e) => {
-                      setNewStaffIdentifier(e.target.value);
-                      if (staffFormError) setStaffFormError("");
-                    }}
-                    placeholder={t.staffEmailPlaceholder}
-                    aria-invalid={Boolean(staffFormError)}
-                    aria-describedby="staff-email-hint"
-                    className={`w-full px-4 py-3 rounded-xl border bg-gray-50 text-sm font-bold text-adv-slate focus:outline-none dark:bg-zinc-950 dark:text-white ${staffFormError ? "border-red-400 focus:border-red-500" : "border-gray-200 focus:border-adv-orange dark:border-zinc-700"}`}
-                  />
-                  <p id="staff-email-hint" className="mt-2 text-xs leading-relaxed text-gray-500 dark:text-zinc-400">{t.staffAccountHint}</p>
-                  {staffFormError && <p role="alert" className="mt-2 text-xs font-semibold text-red-600 dark:text-red-400">{staffFormError}</p>}
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 mb-1.5">
-                    {t.staffNameLabel}
-                  </label>
-                  <input
-                    type="text"
-                    value={newStaffGateLabel}
-                    onChange={(e) => setNewStaffGateLabel(e.target.value)}
-                    placeholder={t.staffNamePlaceholder}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-950 text-sm font-bold text-adv-slate dark:text-white focus:outline-none focus:border-adv-orange"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateStaffModal(false)}
-                  className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-zinc-700 text-sm font-bold text-gray-600 dark:text-zinc-300 cursor-pointer"
-                >
-                  {t.cancel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleAssignStaff()}
-                  disabled={!newStaffIdentifier.trim() || isAssigningStaff}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 disabled:opacity-40 text-white text-sm font-bold cursor-pointer"
-                >
-                  {isAssigningStaff && (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  )}
-                  {t.generateLink}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 4. Staff QR Code Modal */}
-      <AnimatePresence>
-        {activeStaffQrModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setActiveStaffQrModal(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-3xl p-6 text-center shadow-2xl border border-gray-100 dark:border-zinc-800 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-base text-adv-slate dark:text-white truncate">
-                  {activeStaffQrModal.staffLabel}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setActiveStaffQrModal(null)}
-                  className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-500 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-zinc-400">
-                {t.qrCodeModalDesc}
-              </p>
-              <div className="bg-white p-5 rounded-2xl inline-block border border-gray-100 shadow-inner">
-                <QRCodeSVG value={activeStaffQrModal.url} size={200} />
-              </div>
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyStaffLink(activeStaffQrModal.url)}
-                  aria-label={t.copyLink}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-gray-200 dark:border-zinc-700 text-xs font-bold text-adv-slate dark:text-white cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  {t.copyLink}
-                </button>
-                <a
-                  href={activeStaffQrModal.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={t.openScanner}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 text-white text-xs font-bold"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  {t.openScanner}
-                </a>
               </div>
             </motion.div>
           </motion.div>
@@ -4434,7 +3937,7 @@ export default function Account() {
       </AnimatePresence>
 
       {/* 9. Toast Queue & Profile Photo Success Toast */}
-      <div className="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+      <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 inset-x-4 z-[70] flex flex-col gap-2.5 pointer-events-none sm:left-auto sm:right-5 sm:w-full sm:max-w-sm">
         <AnimatePresence>
           {showProfilePicSuccess && (
             <motion.div
