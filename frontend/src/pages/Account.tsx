@@ -451,7 +451,7 @@ export default function Account() {
   const [payoutImagePreview, setPayoutImagePreview] = useState<string | null>(
     null,
   );
-  const [loadingBillEventId, setLoadingBillEventId] = useState<string | null>(
+  const [loadingBillId, setLoadingBillId] = useState<string | null>(
     null,
   );
   const [activeTxTooltip, setActiveTxTooltip] = useState<string | null>(null);
@@ -1281,11 +1281,11 @@ export default function Account() {
     }
   };
 
-  const handleOpenPayoutBill = async (eventId: string) => {
-    if (loadingBillEventId) return;
-    setLoadingBillEventId(eventId);
+  const handleOpenPayoutBill = async (eventId: string, payoutId: string) => {
+    if (loadingBillId) return;
+    setLoadingBillId(payoutId);
     try {
-      const res = await api.getOrganizerPayoutBillUrl(eventId, { token });
+      const res = await api.getOrganizerPayoutBillUrl(eventId, payoutId, { token });
       if (res.ok && res.data?.url) {
         setPayoutImagePreview(res.data.url);
       } else {
@@ -1298,7 +1298,7 @@ export default function Account() {
         );
       }
     } finally {
-      setLoadingBillEventId(null);
+      setLoadingBillId(null);
     }
   };
 
@@ -3526,9 +3526,10 @@ export default function Account() {
                   <div className="space-y-4">
                     {payoutRows.map((row) => {
                       const isCompleted = row.status === "paid";
+                      const rowId = row.payoutId ?? row.eventId;
                       return (
                         <div
-                          key={row.eventId}
+                          key={rowId}
                           className={`p-4 sm:p-5 rounded-2xl border transition-all ${
                             theme === "dark"
                               ? "bg-zinc-950/60 border-zinc-800 hover:border-zinc-700"
@@ -3568,9 +3569,7 @@ export default function Account() {
                                       type="button"
                                       onClick={() =>
                                         setActiveTxTooltip((prev) =>
-                                          prev === row.eventId
-                                            ? null
-                                            : row.eventId,
+                                          prev === rowId ? null : rowId,
                                         )
                                       }
                                       className="text-gray-400 hover:text-adv-orange transition-colors cursor-pointer"
@@ -3582,7 +3581,7 @@ export default function Account() {
                                     >
                                       <Info className="w-4 h-4" />
                                     </button>
-                                    {activeTxTooltip === row.eventId && (
+                                    {activeTxTooltip === rowId && (
                                       <div className="absolute left-0 top-6 z-30 w-64 p-3 rounded-xl bg-slate-900 text-white text-xs shadow-xl border border-white/10">
                                         <p className="font-bold text-orange-300 mb-1">
                                           {bankAccount.bankName}
@@ -3640,16 +3639,16 @@ export default function Account() {
                                 </p>
                               </div>
 
-                              {row.hasBill && (
+                              {row.hasBill && row.payoutId && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    void handleOpenPayoutBill(row.eventId)
+                                    void handleOpenPayoutBill(row.eventId, row.payoutId!)
                                   }
-                                  disabled={loadingBillEventId === row.eventId}
+                                  disabled={loadingBillId === row.payoutId}
                                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-adv-orange/10 hover:bg-adv-orange text-adv-orange hover:text-white text-xs font-bold transition-all cursor-pointer shrink-0"
                                 >
-                                  {loadingBillEventId === row.eventId ? (
+                                  {loadingBillId === row.payoutId ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                   ) : (
                                     <ImageIcon className="w-3.5 h-3.5" />

@@ -185,7 +185,7 @@ model Event {
   hasSeating Boolean @default(false)
   allowReviews Boolean @default(true)
   allowRefunds Boolean @default(false)
-  payout EventPayout?
+  payouts EventPayout[]
   showRemainingTickets Boolean @default(true)
   enableCountdown Boolean @default(false)
   requireEveryTicketInfo Boolean @default(false)
@@ -470,11 +470,13 @@ model SmsHookDelivery {
   @@index([createdAt])
 }
 
-/// Organizer payout for an event: platform fee % and proof-of-transfer bill.
+/// Organizer payouts for an event: platform fee % and proof-of-transfer bill. An event can have
+/// several paid rows, each covering the sales not paid before it, and at most one pending row
+/// (a partial unique index in the migrations enforces that).
 /// Gross/fee/payout amounts are snapshotted when the payout is marked paid.
 model EventPayout {
   id String @id @default(uuid()) @db.Uuid
-  eventId String @unique @db.Uuid
+  eventId String @db.Uuid
   event Event @relation(fields: [eventId], references: [id], onDelete: Restrict)
   feePercent Int @default(10)
   status PayoutStatus @default(pending)
@@ -487,6 +489,7 @@ model EventPayout {
   paidBy User? @relation("PayoutPaidBy", fields: [paidByUserId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([eventId])
   @@index([status])
 }
 

@@ -304,12 +304,12 @@ export const ADMIN_EN: Record<string, string> = {
   "ອະນຸມັດການຄືນເງິນ": "Approve refund",
   "ໂອນຄືນຜ່ານ PhaJay": "Refund through PhaJay",
   "ປີ້ຖືກໃຊ້ແລ້ວ": "Ticket used",
-  "ມີຍອດຂາຍໃໝ່ {0} ຫຼັງຈາກໂອນແລ້ວ. ຍອດນີ້ຍັງບໍ່ໄດ້ໂອນໃຫ້ຜູ້ຈັດງານ.":
-    "{0} of new sales came in after this payout. The organizer has not been paid for them.",
+  "ຍອດຂາຍ {0} ໂອນໄປກ່ອນໜ້ານີ້ແລ້ວ. ລາຍການນີ້ນັບສະເພາະຍອດຂາຍທີ່ຍັງບໍ່ໄດ້ໂອນ.":
+    "{0} of sales was already paid out. This payout covers only the sales not paid yet.",
   "ຢືນຢັນວ່າໂອນເງິນແລ້ວ?": "Confirm the transfer?",
   "ຢືນຢັນ: ໂອນແລ້ວ {0}": "Confirm: transferred {0}",
-  "ກິດຈະກຳນີ້ຍັງບໍ່ຈົບ. ຖ້າໝາຍວ່າໂອນແລ້ວ, ຍອດຂາຍຫຼັງຈາກນີ້ຈະບໍ່ລວມ ແລະ ຈະອະນຸມັດຄືນເງິນຂອງກິດຈະກຳນີ້ບໍ່ໄດ້ອີກ.":
-    "This event is not over. Once marked paid, later sales are not included and refunds for this event can no longer be approved.",
+  "ກິດຈະກຳນີ້ຍັງບໍ່ຈົບ. ຍອດຂາຍຫຼັງຈາກນີ້ຈະໄປຢູ່ການໂອນຄັ້ງຕໍ່ໄປ. ການຄືນເງິນຈະຫັກຈາກຍອດທີ່ຍັງບໍ່ໄດ້ໂອນ; ຖ້າຍອດບໍ່ພໍ ຈະອະນຸມັດຄືນເງິນບໍ່ໄດ້.":
+    "This event is not over. Later sales go into the next payout. Refunds are taken from sales not paid out yet; if those are not enough, a refund cannot be approved.",
   "ກວດໃຫ້ແນ່ໃຈວ່າຍອດໃນບິນກົງກັນ. ການໝາຍວ່າໂອນແລ້ວ ຍົກເລີກບໍ່ໄດ້.":
     "Check that the amount on the receipt matches. Marking as paid cannot be undone.",
   "ບິນການໂອນ": "Transfer receipt",
@@ -364,7 +364,7 @@ export const ADMIN_EN: Record<string, string> = {
   "ມີຄຳຂໍຄືນເງິນ {0} ລາຍການລໍຖ້າຢູ່. ອະນຸມັດ ຫຼື ປະຕິເສດກ່ອນ ຈຶ່ງໂອນເງິນໃຫ້ຜູ້ຈັດງານໄດ້.": "{0} refund request(s) waiting. Approve or reject them before paying the organizer.",
   "ຈັດງານແລ້ວ": "Event over",
   "ຍັງບໍ່ທັນຈັດງານ": "Not held yet",
-  "{0} ປີ້ · {1} ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ": "{0} tickets · {1} paid orders",
+  "ທັງກິດຈະກຳ: {0} ປີ້ · {1} ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ": "Whole event: {0} tickets · {1} paid orders",
   "ຄືນເງິນແລ້ວ {0}": "Refunded {0}",
   "ເຈົ້າຂອງບັນຊີຜູ້ຈັດງານ": "Organizer account owner",
   " ໂດຍ {0}": " by {0}",

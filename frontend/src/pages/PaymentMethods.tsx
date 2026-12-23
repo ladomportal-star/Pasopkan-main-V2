@@ -181,7 +181,7 @@ export default function PaymentMethods() {
     }
     setPayouts(
       res.data.payouts.map((p) => ({
-        id: `PO-${p.eventId.slice(0, 6).toUpperCase()}`,
+        id: `PO-${(p.payoutId ?? p.eventId).slice(0, 6).toUpperCase()}`,
         eventId: p.eventId,
         date: (p.paidAt || p.eventDate || '').slice(0, 10) || '-',
         event: p.eventTitle,

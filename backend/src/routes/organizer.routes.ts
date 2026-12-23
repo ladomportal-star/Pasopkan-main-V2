@@ -1,5 +1,10 @@
+import { payoutBillQuery } from "./payout.routes.ts";
 import { Router } from "express";
-import { requireAdmin, requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
+import {
+  requireAdmin,
+  requireAuth,
+  requireRegisteredUser,
+} from "../middlewares/auth.middleware.ts";
 import { validate } from "../middlewares/validate.middleware.ts";
 import {
   createOrganizerWalkinBooking,
@@ -114,7 +119,9 @@ router.post(
   validate({ params: organizerAttendeesParams, body: slotRequestBody }),
   async (req, res) => {
     const body = slotRequestBody.parse(req.body);
-    res.status(201).json(await requestNewSlots(req.params.eventId, req.user!.uid, body.slots, body.removeSlots));
+    res
+      .status(201)
+      .json(await requestNewSlots(req.params.eventId, req.user!.uid, body.slots, body.removeSlots));
   },
 );
 
@@ -152,9 +159,10 @@ router.get(
   "/organizer/payouts/:eventId/bill",
   requireAuth,
   requireRegisteredUser,
-  validate({ params: organizerAttendeesParams }),
+  validate({ params: organizerAttendeesParams, query: payoutBillQuery }),
   async (req, res) => {
-    const url = await getOrganizerPayoutBill(req.user!.uid, req.params.eventId);
+    const { payoutId } = req.query as { payoutId?: string };
+    const url = await getOrganizerPayoutBill(req.user!.uid, req.params.eventId, payoutId);
     res.json({ url });
   },
 );

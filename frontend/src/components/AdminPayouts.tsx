@@ -27,6 +27,8 @@ function recentBankChangeDays(changedAt?: string | null) {
 }
 
 type Payout = {
+  /** The recorded payout, or null for the event's sales still waiting to be paid. */
+  payoutId: string | null;
   eventId: string;
   eventTitle: string;
   eventStatus: string;
@@ -58,8 +60,8 @@ type Payout = {
   paidAt: string | null;
   /** Refund requests still awaiting a decision; the server refuses the payout until 0. */
   pendingRefunds?: number;
-  /** Net sales made after this event was paid out; no payout covers them. */
-  salesAfterPayoutKip?: number;
+  /** Net sales this event's recorded payouts already covered. */
+  alreadyPaidGrossKip?: number;
 };
 
 type Filter = "all" | "pending" | "paid";
@@ -79,6 +81,9 @@ function eventOver(payout: Payout): boolean {
   const last = payout.eventEndDate || payout.eventStartDate;
   return Boolean(last) && new Date(`${last}T23:59:59+07:00`).getTime() < Date.now();
 }
+
+/** An event can have several rows: one per recorded payout, plus the sales still waiting. */
+const rowKey = (payout: Payout) => payout.payoutId ?? `next:${payout.eventId}`;
 
 const MAX_BILL_BYTES = 5 * 1024 * 1024;
 const kip = (amount: number) => `${amount.toLocaleString("en-US")} ₭`;
@@ -183,15 +188,14 @@ export default function AdminPayouts({ token }: { token: string | null }) {
   }
 
   async function uploadBill(payout: Payout, file: File) {
-    const { eventId } = payout;
-    setBusyKey(`bill:${eventId}`);
+    setBusyKey(`bill:${rowKey(payout)}`);
     setError("");
     setMessage("");
     try {
       const dataUrl = await readAsDataUrl(file);
       await api.post(
-        `/admin/payouts/${eventId}/bill`,
-        { dataUrl, ...(payout.status === "paid" ? {} : { expectedPayoutKip: payout.payoutKip }) },
+        `/admin/payouts/${payout.eventId}/bill`,
+        { dataUrl, ...(payout.payoutId ? { payoutId: payout.payoutId } : { expectedPayoutKip: payout.payoutKip }) },
         options,
       );
       await load();
@@ -203,11 +207,11 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     }
   }
 
-  async function viewBill(eventId: string) {
-    setBusyKey(`view:${eventId}`);
+  async function viewBill(payout: Payout) {
+    setBusyKey(`view:${rowKey(payout)}`);
     setError("");
     try {
-      const result = await api.get<{ url: string }>(`/admin/payouts/${eventId}/bill`, options);
+      const result = await api.get<{ url: string }>(`/admin/payouts/${payout.eventId}/bill?payoutId=${payout.payoutId}`, options);
       if (!result.data?.url) throw new Error("Bill image is unavailable");
       window.open(result.data.url, "_blank", "noopener,noreferrer");
     } catch (err) {
@@ -315,10 +319,10 @@ export default function AdminPayouts({ token }: { token: string | null }) {
           <ul className="divide-y divide-slate-100">
             {visible.map((payout) => {
               const paid = payout.status === "paid";
-              const editing = editingId === payout.eventId;
+              const editing = !paid && editingId === payout.eventId;
               const missingBank = !payout.organizer.bankName || !payout.organizer.accountNumber;
               return (
-                <li key={payout.eventId} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+                <li key={rowKey(payout)} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_300px]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="min-w-0 truncate font-semibold text-slate-900">{payout.eventTitle}</h3>
@@ -344,7 +348,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                       {payout.ticketsSold !== undefined && (
                         <span className="inline-flex items-center gap-1">
                           <Ticket className="h-3.5 w-3.5 text-slate-400" />
-                          {tr("{0} ປີ້ · {1} ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ", payout.ticketsSold, payout.paidOrders ?? 0)}
+                          {tr("ທັງກິດຈະກຳ: {0} ປີ້ · {1} ຄຳສັ່ງຊື້ທີ່ຈ່າຍແລ້ວ", payout.ticketsSold, payout.paidOrders ?? 0)}
                         </span>
                       )}
                       {(payout.refundedKip ?? 0) > 0 && (
@@ -378,6 +382,11 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                           )}
                         </div>
                       </div>
+                    )}
+                    {!paid && (payout.alreadyPaidGrossKip ?? 0) > 0 && (
+                      <p className="mt-3 text-xs text-slate-600">
+                        {tr("ຍອດຂາຍ {0} ໂອນໄປກ່ອນໜ້ານີ້ແລ້ວ. ລາຍການນີ້ນັບສະເພາະຍອດຂາຍທີ່ຍັງບໍ່ໄດ້ໂອນ.", kip(payout.alreadyPaidGrossKip ?? 0))}
+                      </p>
                     )}
                     <dl className="mt-3 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 text-sm sm:grid-cols-3">
                       <div className="bg-white p-3">
@@ -458,11 +467,6 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                         {tr("ມີຄຳຂໍຄືນເງິນ {0} ລາຍການລໍຖ້າຢູ່. ອະນຸມັດ ຫຼື ປະຕິເສດກ່ອນ ຈຶ່ງໂອນເງິນໃຫ້ຜູ້ຈັດງານໄດ້.", payout.pendingRefunds)}
                       </Alert>
                     )}
-                    {paid && (payout.salesAfterPayoutKip ?? 0) > 0 && (
-                      <Alert tone="warning">
-                        {tr("ມີຍອດຂາຍໃໝ່ {0} ຫຼັງຈາກໂອນແລ້ວ. ຍອດນີ້ຍັງບໍ່ໄດ້ໂອນໃຫ້ຜູ້ຈັດງານ.", kip(payout.salesAfterPayoutKip ?? 0))}
-                      </Alert>
-                    )}
                     <div className="mt-auto flex flex-wrap gap-2">
                       <Button
                         size="sm"
@@ -471,17 +475,17 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                           uploadTarget.current = payout;
                           fileInput.current?.click();
                         }}
-                        disabled={busyKey === `bill:${payout.eventId}` || (!paid && (payout.pendingRefunds ?? 0) > 0)}
+                        disabled={busyKey === `bill:${rowKey(payout)}` || (!paid && (payout.pendingRefunds ?? 0) > 0)}
                         icon={<UploadCloud className="h-3.5 w-3.5" />}
                       >
-                        {busyKey === `bill:${payout.eventId}`
+                        {busyKey === `bill:${rowKey(payout)}`
                           ? tr("ກຳລັງອັບໂຫຼດ…")
                           : paid
                             ? tr("ປ່ຽນບິນ")
                             : tr("ອັບໂຫຼດບິນ ແລະ ໝາຍວ່າໂອນແລ້ວ")}
                       </Button>
                       {payout.hasBill && (
-                        <Button size="sm" variant="ghost" onClick={() => void viewBill(payout.eventId)} disabled={busyKey === `view:${payout.eventId}`} icon={<Eye className="h-3.5 w-3.5" />}>
+                        <Button size="sm" variant="ghost" onClick={() => void viewBill(payout)} disabled={busyKey === `view:${rowKey(payout)}`} icon={<Eye className="h-3.5 w-3.5" />}>
                           
                           {tr("ເບິ່ງບິນ")}
                         </Button>
@@ -529,7 +533,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
             </div>
             {!(confirming.payout.eventDateType !== "booking" && eventOver(confirming.payout)) && (
               <Alert tone="warning">
-                {tr("ກິດຈະກຳນີ້ຍັງບໍ່ຈົບ. ຖ້າໝາຍວ່າໂອນແລ້ວ, ຍອດຂາຍຫຼັງຈາກນີ້ຈະບໍ່ລວມ ແລະ ຈະອະນຸມັດຄືນເງິນຂອງກິດຈະກຳນີ້ບໍ່ໄດ້ອີກ.")}
+                {tr("ກິດຈະກຳນີ້ຍັງບໍ່ຈົບ. ຍອດຂາຍຫຼັງຈາກນີ້ຈະໄປຢູ່ການໂອນຄັ້ງຕໍ່ໄປ. ການຄືນເງິນຈະຫັກຈາກຍອດທີ່ຍັງບໍ່ໄດ້ໂອນ; ຖ້າຍອດບໍ່ພໍ ຈະອະນຸມັດຄືນເງິນບໍ່ໄດ້.")}
               </Alert>
             )}
             <p className="text-slate-500">{tr("ກວດໃຫ້ແນ່ໃຈວ່າຍອດໃນບິນກົງກັນ. ການໝາຍວ່າໂອນແລ້ວ ຍົກເລີກບໍ່ໄດ້.")}</p>
