@@ -329,7 +329,10 @@ export async function createOrder(input: CreateOrderInput) {
       event.buyerFields,
     );
     const windows = event.privateDetails?.ticketSaleWindows;
-    const window = Array.isArray(windows) ? windows[tier.sortOrder] : null;
+    // Booking events roll forward with no end date and the form shows no sale dates for
+    // them, so a leftover window must not silently stop bookings.
+    const window =
+      event.dateType !== "booking" && Array.isArray(windows) ? windows[tier.sortOrder] : null;
     if (window && typeof window === "object" && !Array.isArray(window)) {
       const starts = saleBoundary(window.saleStartDate, window.saleStartTime, false);
       const ends = saleBoundary(window.saleEndDate, window.saleEndTime, true);

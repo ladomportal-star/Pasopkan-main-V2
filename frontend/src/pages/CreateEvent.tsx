@@ -1170,6 +1170,9 @@ export default function CreateEvent() {
     }
 
     // --- Step 2: Time & Tickets ---
+    // An admin correcting an existing event keeps its dates, even when the sale has
+    // already started or the event is only days away.
+    const keepsOriginalDates = user?.role === "admin" && Boolean(editingEventId);
     const minAdvanceDate = new Date();
     minAdvanceDate.setHours(0, 0, 0, 0);
     minAdvanceDate.setDate(minAdvanceDate.getDate() + 5);
@@ -1215,7 +1218,7 @@ export default function CreateEvent() {
           dt.setHours(0, 0, 0, 0);
           return dt.getTime() < minAdvanceDate.getTime();
         });
-        if (hasTooEarlyDate) {
+        if (hasTooEarlyDate && !keepsOriginalDates) {
           list.push({
             id: "available-dates-min-5-days",
             step: 2,
@@ -1257,7 +1260,8 @@ export default function CreateEvent() {
             (t) =>
               t.quantity === "" ||
               t.quantity === null ||
-              t.quantity === undefined,
+              t.quantity === undefined ||
+              Number(String(t.quantity).replace(/,/g, "")) === 0,
           )
         ) {
           list.push({
@@ -1265,8 +1269,8 @@ export default function CreateEvent() {
             step: 2,
             stepTitleEn: "Time & Tickets",
             stepTitleLo: "ເວລາ & ບັດເຂົ້າຮ່ວມ",
-            fieldEn: "Ticket Tier Quantity",
-            fieldLo: "ຈຳນວນບັດ",
+            fieldEn: "Ticket Tier Quantity (at least 1)",
+            fieldLo: "ຈຳນວນບັດ (ຢ່າງໜ້ອຍ 1)",
             elementId: "field-ticket-tiers",
           });
         }
@@ -1290,7 +1294,7 @@ export default function CreateEvent() {
               const d = parseDDMMYYYYToDate(t.saleStartDate);
               return d && d.getTime() < today.getTime();
             });
-            if (hasPastStart) {
+            if (hasPastStart && !keepsOriginalDates) {
               list.push({
                 id: "ticket-tier-sale-start-past",
                 step: 2,
@@ -1374,7 +1378,7 @@ export default function CreateEvent() {
             const d = parseDDMMYYYYToDate(c.validFrom);
             return d && d.getTime() < today.getTime();
           });
-          if (hasPastCouponStart) {
+          if (hasPastCouponStart && !keepsOriginalDates) {
             list.push({
               id: "coupon-valid-from-past",
               step: 2,
@@ -1432,6 +1436,44 @@ export default function CreateEvent() {
       }
     }
 
+    // The server refuses these; say so here instead of after the SMS code.
+    if (enableCoupons) {
+      const filled = coupons.filter((c) => String(c.code ?? "").trim());
+      const codes = filled.map((c) => String(c.code).trim().toUpperCase());
+      const amount = (c: any) =>
+        Number(String(c.discount ?? "").replace(/,/g, "")) || 0;
+      const couponIssue = (id: string, fieldEn: string, fieldLo: string) =>
+        list.push({
+          id,
+          step: 2,
+          stepTitleEn: "Time & Tickets",
+          stepTitleLo: "ເວລາ & ບັດເຂົ້າຮ່ວມ",
+          fieldEn,
+          fieldLo,
+          elementId: "field-coupons",
+        });
+      if (filled.length < coupons.length)
+        couponIssue("coupon-code", "Coupon Code", "ລະຫັດຄູປອງ");
+      if (new Set(codes).size < codes.length)
+        couponIssue(
+          "coupon-code-duplicate",
+          "Each coupon needs a different code",
+          "ລະຫັດຄູປອງຕ້ອງບໍ່ຊ້ຳກັນ",
+        );
+      if (filled.some((c) => amount(c) <= 0))
+        couponIssue(
+          "coupon-discount",
+          "Coupon Discount (more than 0)",
+          "ສ່ວນຫຼຸດຄູປອງ (ຫຼາຍກວ່າ 0)",
+        );
+      if (filled.some((c) => c.type !== "fixed" && amount(c) > 100))
+        couponIssue(
+          "coupon-discount-percent",
+          "Coupon percentage cannot be over 100",
+          "ສ່ວນຫຼຸດເປັນເປີເຊັນບໍ່ສາມາດເກີນ 100",
+        );
+    }
+
     return list;
   };
 
@@ -1476,7 +1518,8 @@ export default function CreateEvent() {
     setVenueName(event.venue || "");
     setProvince(event.province || "");
     setDistrict(event.district || "");
-    setStreetAddress(event.location || "");
+    // `location` is the display text (venue, district, province); keep the typed address.
+    setStreetAddress(event.addressText || "");
     setLatitude(event.latitude);
     setLongitude(event.longitude);
     setGoogleMapsLink(event.googleMapUrl || "");
@@ -1518,6 +1561,18 @@ export default function CreateEvent() {
     setDurationLo(event.durationLo || "");
     setSelectedLanguages(event.languages || ["Lao", "English"]);
     const todayStr = getTodayDateStr();
+    // An organizer's draft or rejected event may be reopened days later: a sale start that
+    // has passed becomes today, or it would block submitting.
+    const reopened =
+      user?.role !== "admin" && ["draft", "rejected"].includes(event.status);
+    const currentStart = (value?: string) => {
+      const start = value ? parseDDMMYYYYToDate(value) : null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return reopened && start && start.getTime() < today.getTime()
+        ? todayStr
+        : value || todayStr;
+    };
     const evEnd =
       event.endDate ||
       event.availableDates?.[event.availableDates.length - 1]?.date ||
@@ -1534,7 +1589,7 @@ export default function CreateEvent() {
                 : t.available !== undefined
                   ? String(t.available)
                   : "",
-            saleStartDate: t.saleStartDate || todayStr,
+            saleStartDate: currentStart(t.saleStartDate),
             saleEndDate: t.saleEndDate || evEnd || "",
           }))
         : [
@@ -1554,8 +1609,13 @@ export default function CreateEvent() {
       event.coupons && event.coupons.length > 0
         ? event.coupons.map((c: any) => ({
             ...c,
-            validFrom: c.validFrom || (evEnd ? todayStr : ""),
-            validUntil: c.validUntil || evEnd || "",
+            // Booking events have no end date, so their coupons get no default dates.
+            validFrom:
+              c.validFrom || (event.dateType !== "booking" && evEnd)
+                ? currentStart(c.validFrom)
+                : "",
+            validUntil:
+              c.validUntil || (event.dateType === "booking" ? "" : evEnd) || "",
           }))
         : [],
     );
@@ -1672,10 +1732,21 @@ export default function CreateEvent() {
   >([]);
 
   // Automatically ensure ticket tier sale dates and coupon valid dates default to current date and end of event when event date is set
+  const previousEventEnd = useRef("");
   useEffect(() => {
     if (dateType === "booking") return;
     const evEnd = getEventEndDateStr();
     const today = getTodayDateStr();
+    // An end date that was the event's last day moves with it when dates are added or
+    // removed. Otherwise a second date would leave sales closing on the first one.
+    const oldEnd = previousEventEnd.current;
+    previousEventEnd.current = evEnd;
+    const followsEvent = (value?: string) =>
+      !value?.trim() ||
+      (Boolean(oldEnd) &&
+        oldEnd !== evEnd &&
+        parseDDMMYYYYToDate(value)?.getTime() ===
+          parseDDMMYYYYToDate(oldEnd)?.getTime());
 
     if (!evEnd) {
       // If event date is not set, keep sale start/end and coupon validity dates empty
@@ -1716,7 +1787,7 @@ export default function CreateEvent() {
           hasChanges = true;
         }
 
-        if (!newEndDate || !newEndDate.trim()) {
+        if (followsEvent(newEndDate)) {
           newEndDate = evEnd;
           hasChanges = true;
         }
@@ -1745,7 +1816,7 @@ export default function CreateEvent() {
           hasChanges = true;
         }
 
-        if (!newValidUntil || !newValidUntil.trim()) {
+        if (followsEvent(newValidUntil)) {
           newValidUntil = evEnd;
           hasChanges = true;
         }
@@ -2716,6 +2787,12 @@ export default function CreateEvent() {
   });
 
   const draftSaveInFlight = useRef(false);
+  // The id a background save just created. A submit that was waiting for that save must
+  // update it; its own `editingEventId` is still empty and would create a second event.
+  const savedDraftId = useRef<string | null>(null);
+  useEffect(() => {
+    savedDraftId.current = editingEventId;
+  }, [editingEventId]);
   const handleSaveDraft = async () => {
     if (draftSaveInFlight.current || isLoading || !termsAccepted || !token || eventsLoading) return;
     if (!editingEventId && !eventName.trim()) return;
@@ -2736,6 +2813,7 @@ export default function CreateEvent() {
       if (!result.ok || !result.data?.event)
         throw new Error(result.error || "Draft save failed");
       const saved = fromBackendEvent(result.data.event);
+      savedDraftId.current = saved.id;
       // Replace local data URLs with the uploaded references returned by the API.
       setVerticalImage((current) => current === verticalImage ? saved.image || null : current);
       setHorizontalImage((current) => current === horizontalImage ? saved.image || null : current);
@@ -3108,9 +3186,16 @@ export default function CreateEvent() {
     submissionOtp: { challengeId: string; code: string } | null,
   ): Promise<boolean> => {
     // If a background draft save is running, wait for it to finish first
-    for (let i = 0; i < 20 && draftSaveInFlight.current; i++) {
+    for (let i = 0; i < 300 && draftSaveInFlight.current; i++) {
       await new Promise((r) => setTimeout(r, 100));
     }
+    if (draftSaveInFlight.current)
+      throw new Error(
+        lang === "lo"
+          ? "ກຳລັງບັນທຶກແບບຮ່າງຢູ່. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."
+          : "Your draft is still saving. Please try again.",
+      );
+    const eventId = editingEventId ?? savedDraftId.current;
     if (!termsAccepted) {
       const msg =
         lang === "lo"
@@ -3134,16 +3219,16 @@ export default function CreateEvent() {
       // An admin's edit to a live event is saved as reviewed: keep it on sale
       // instead of sending it back to the review queue.
       const editedStatus = localEvents.find(
-        (event) => String(event.id) === String(editingEventId),
+        (event) => String(event.id) === String(eventId),
       )?.status;
       if (
         user?.role === "admin" &&
-        editingEventId &&
+        eventId &&
         ["published", "sold_out", "active"].includes(String(editedStatus ?? "").toLowerCase())
       )
         delete payload.status;
-      const result = editingEventId
-        ? await api.updateEvent(String(editingEventId), payload)
+      const result = eventId
+        ? await api.updateEvent(String(eventId), payload)
         : await api.createEvent(payload);
       if (!result.ok || !result.data?.event) {
         throw new Error(

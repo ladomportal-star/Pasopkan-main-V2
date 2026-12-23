@@ -137,7 +137,8 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
       onlineInstructions: str(e.onlineInstructions) ?? null,
       bookingSlotCapacities: dateType === "booking" ? e.bookingSlotCapacities ?? {} : {},
       attendeeQuestions: (e.attendeeQuestions ?? []).filter((q: FeEvent) => str(q.label)),
-      ticketSaleWindows: (e.ticketTiers ?? []).filter((t: FeEvent) => t?.name).map((t: FeEvent) => ({
+      // Booking events have no sale dates: buyers may book any day in the rolling window.
+      ticketSaleWindows: dateType === "booking" ? [] : (e.ticketTiers ?? []).filter((t: FeEvent) => t?.name).map((t: FeEvent) => ({
         saleStartDate: t.saleStartDate, saleEndDate: t.saleEndDate,
         saleStartTime: t.saleStartTime, saleEndTime: t.saleEndTime,
       })),
