@@ -70,7 +70,57 @@ export function validateAttendees(
 }
 
 /** Checkout saves these two under their own words, not under a question id. */
-const BUYER_DETAIL_KEYS = ["Gender / ເພດ", "Date of birth / ວັນເດືອນປີເກີດ"];
+const GENDER_KEY = "Gender / ເພດ";
+const DOB_KEY = "Date of birth / ວັນເດືອນປີເກີດ";
+const BUYER_DETAIL_KEYS = [GENDER_KEY, DOB_KEY];
+
+/** A guest's age today in Laos. Birth dates are saved as 2002-12-31 or 31/12/2002. */
+export function ageFrom(birthDate: unknown, now = new Date()): string | null {
+  const text = String(birthDate ?? "");
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  const local = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  const born = iso
+    ? `${iso[1]}-${iso[2]}-${iso[3]}`
+    : local && `${local[3]}-${local[2]}-${local[1]}`;
+  if (!born) return null;
+  const today = new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const age =
+    Number(today.slice(0, 4)) - Number(born.slice(0, 4)) - (today.slice(5) < born.slice(5) ? 1 : 0);
+  return age >= 0 && age <= 120 ? String(age) : null;
+}
+
+/** Standard checkout details the organizer may let gate staff see. Staff get the age, never the
+ *  birth date itself. */
+const STAFF_BUYER_FIELDS = [
+  {
+    id: "gender",
+    asks: "gender",
+    label: GENDER_KEY,
+    valueOf: (given: Record<string, unknown>) => String(given[GENDER_KEY] ?? "") || null,
+  },
+  {
+    id: "age",
+    asks: "dob",
+    label: "Age / ອາຍຸ",
+    valueOf: (given: Record<string, unknown>) => ageFrom(given[DOB_KEY]),
+  },
+] as const;
+
+/** The ones this event asks for, and whether staff see each. No saved choice of what to ask means
+ *  everything is asked. */
+export function staffBuyerFields(event: {
+  buyerFields: unknown;
+  privateDetails: { staffBuyerFields: unknown } | null;
+}) {
+  const { buyerFields } = event;
+  const chosen = event.privateDetails?.staffBuyerFields;
+  return STAFF_BUYER_FIELDS.filter(
+    ({ asks }) => !Array.isArray(buyerFields) || buyerFields.includes(asks),
+  ).map((field) => ({
+    ...field,
+    showToStaff: Array.isArray(chosen) && chosen.includes(field.id),
+  }));
+}
 
 /** A guest's own answers for their ticket page, with each question's words. */
 export function guestAnswers(answers: unknown, questionsValue: unknown) {

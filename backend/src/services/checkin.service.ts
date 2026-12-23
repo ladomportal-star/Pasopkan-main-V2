@@ -5,6 +5,7 @@ import {
   eventDaysSelect,
   isBookedNow,
 } from "./booking-window.service.ts";
+import { staffBuyerFields } from "./event-registration.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import type { CreateCheckinBody } from "../validators/checkin.validator.ts";
 import { attendeeQuestionsSchema } from "../validators/event.validator.ts";
@@ -94,7 +95,10 @@ export const waitingRefundSelect = {
 /** The money was asked back: the ticket stops working until an admin rejects the request. */
 export const refundWaiting = (order: { payments: { id: string }[] }) => order.payments.length > 0;
 
-const questionsSelect = { privateDetails: { select: { attendeeQuestions: true } } } as const;
+const questionsSelect = {
+  buyerFields: true,
+  privateDetails: { select: { attendeeQuestions: true, staffBuyerFields: true } },
+} as const;
 
 /**
  * The answers the organizer chose to show at the gate, under each question's own words. Other
@@ -102,17 +106,24 @@ const questionsSelect = { privateDetails: { select: { attendeeQuestions: true } 
  */
 export function answersForStaff(
   answers: unknown,
-  event: { privateDetails: { attendeeQuestions: unknown } | null },
+  event: {
+    buyerFields: unknown;
+    privateDetails: { attendeeQuestions: unknown; staffBuyerFields: unknown } | null;
+  },
 ) {
   const questions = attendeeQuestionsSchema.safeParse(event.privateDetails?.attendeeQuestions);
   const given = (answers ?? {}) as Record<string, string | string[]>;
   const shown: Record<string, string | string[]> = {};
-  for (const { id, label, showToStaff } of questions.data ?? []) {
-    if (!showToStaff || !label || !given[id]?.length) continue;
+  const show = (label: string, value: string | string[] | null | undefined) => {
+    if (!value?.length) return;
     let key = label;
     for (let n = 2; key in shown; n++) key = `${label} (${n})`;
-    shown[key] = given[id];
-  }
+    shown[key] = value;
+  };
+  for (const { id, label, showToStaff } of questions.data ?? [])
+    if (showToStaff && label) show(label, given[id]);
+  for (const { label, showToStaff, valueOf } of staffBuyerFields(event))
+    if (showToStaff) show(label, valueOf(given));
   return Object.keys(shown).length ? shown : null;
 }
 

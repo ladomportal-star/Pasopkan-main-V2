@@ -9,6 +9,7 @@ import { createApp } from "../src/app.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
 import { db } from "../src/config/database.ts";
+import { ageFrom } from "../src/services/event-registration.ts";
 
 const app = createApp();
 
@@ -432,6 +433,14 @@ describe("check-ins", () => {
     expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
   });
 
+  it("works out a guest's age on today's date in Laos", () => {
+    const now = new Date("2026-12-23T18:00:00Z"); // 24 December, 01:00 in Laos
+    expect(ageFrom("2008-12-24", now)).toBe("18");
+    expect(ageFrom("24/12/2008", now)).toBe("18");
+    expect(ageFrom("2008-12-25", now)).toBe("17");
+    for (const bad of ["", null, "abc", "2030-01-01"]) expect(ageFrom(bad, now)).toBeNull();
+  });
+
   it("shows staff only the answers the organizer chose, in the question's words", async () => {
     const { event, code } = await ticketCode("Free");
     const host = await as("gate-host");
@@ -517,7 +526,7 @@ describe("check-ins", () => {
         .set(who)
         .send({ questionId, showToStaff });
     const changed = await change(host, "1", false);
-    expect(changed.body.questions).toHaveLength(5);
+    expect(changed.body.questions).toHaveLength(7);
     expect(changed.body.questions[0]).toEqual({ id: "1", label: "Shirt size", showToStaff: false });
     expect((await look()).body.ticket.customAnswers).toEqual({ "Shirt size": "M" });
     const listed = await request(app).get(`/api/events/${event.id}/staff`).set(host);
@@ -525,6 +534,35 @@ describe("check-ins", () => {
     const after = await db.event.findUniqueOrThrow({ where: { id: event.id } });
     expect(after.status).toBe(before.status);
     expect((await change(host, "nope", true)).status).toBe(404);
+
+    // Standard details: hidden until turned on, and staff get the age, never the birth date.
+    const standard = { "Gender / ເພດ": "Women", "Date of birth / ວັນເດືອນປີເກີດ": "2001-02-03" };
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { customAnswers: { ...customAnswers, ...standard } },
+    });
+    expect((await look()).body.ticket.customAnswers).toEqual({ "Shirt size": "M" });
+    await change(host, "buyer:gender", true);
+    const withAge = await change(host, "buyer:age", true);
+    expect(withAge.body.questions.slice(5)).toEqual([
+      { id: "buyer:gender", label: "Gender / ເພດ", showToStaff: true },
+      { id: "buyer:age", label: "Age / ອາຍຸ", showToStaff: true },
+    ]);
+    const withStandard = await look();
+    expect(withStandard.body.ticket.customAnswers).toEqual({
+      "Shirt size": "M",
+      "Gender / ເພດ": "Women",
+      "Age / ອາຍຸ": ageFrom("2001-02-03"),
+    });
+    expect(withStandard.text).not.toContain("2001-02-03");
+    // No longer asked: no switch, and nothing shown.
+    await db.event.update({ where: { id: event.id }, data: { buyerFields: ["gender"] } });
+    const fewer = await request(app).get(`/api/events/${event.id}/staff`).set(host);
+    expect(fewer.body.questions.map((x: { id: string }) => x.id)).not.toContain("buyer:age");
+    expect((await look()).body.ticket.customAnswers).not.toHaveProperty("Age / ອາຍຸ");
+    expect((await change(host, "buyer:age", true)).status).toBe(404);
+    await change(host, "buyer:gender", false);
+
     expect((await change(await as("attendee"), "2", true)).status).toBe(403);
     expect((await change(link, "2", true)).status).toBe(401);
 

@@ -1,6 +1,7 @@
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { staffLinkEntry, type Scanner } from "./checkin.service.ts";
+import { staffBuyerFields } from "./event-registration.ts";
 import { refWhere } from "./event.service.ts";
 import type { Prisma } from "../lib/prisma.ts";
 import { attendeeQuestionsSchema } from "../validators/event.validator.ts";
@@ -19,20 +20,43 @@ async function managerFor(tx: Prisma.TransactionClient, eventId: string, uid: st
   return actor;
 }
 
-const questionsForStaff = (value: unknown) =>
-  (attendeeQuestionsSchema.safeParse(value).data ?? [])
-    .filter((q) => q.label)
-    .map(({ id, label, showToStaff }) => ({ id, label, showToStaff: showToStaff === true }));
+const staffAnswersSelect = {
+  buyerFields: true,
+  privateDetails: { select: { attendeeQuestions: true, staffBuyerFields: true } },
+} as const;
 
-/** The event's questions, and which answers its staff may see. */
-export async function listStaffQuestions(eventId: string, uid: string) {
-  await managerFor(db, eventId, uid);
-  const details = await db.eventPrivateDetails.findUnique({ where: { eventId } });
-  return questionsForStaff(details?.attendeeQuestions);
+/** What this event asks its guests, and which answers its staff may see. The standard details use
+ *  ids such as "buyer:age", apart from the ids of the organizer's own questions. */
+async function staffQuestions(tx: Prisma.TransactionClient, eventId: string) {
+  const event = await tx.event.findUniqueOrThrow({
+    where: { id: eventId },
+    select: staffAnswersSelect,
+  });
+  const own = attendeeQuestionsSchema.safeParse(event.privateDetails?.attendeeQuestions).data ?? [];
+  const standard = staffBuyerFields(event).map(({ id, label, showToStaff }) => ({
+    id: `buyer:${id}`,
+    label,
+    showToStaff,
+  }));
+  return {
+    own,
+    standard,
+    list: [
+      ...own
+        .filter((q) => q.label)
+        .map(({ id, label, showToStaff }) => ({ id, label, showToStaff: showToStaff === true })),
+      ...standard,
+    ],
+  };
 }
 
-/** Let staff see one question's answer, or not. Guests see no change, so a live event stays live
- *  and needs no new review. */
+export async function listStaffQuestions(eventId: string, uid: string) {
+  await managerFor(db, eventId, uid);
+  return (await staffQuestions(db, eventId)).list;
+}
+
+/** Let staff see one answer, or not. Guests see no change, so a live event stays live and needs no
+ *  new review. */
 export async function setStaffQuestion(
   eventId: string,
   questionId: string,
@@ -43,13 +67,23 @@ export async function setStaffQuestion(
     const actor = await managerFor(tx, eventId, uid);
     // The same lock an event edit takes, so neither overwrites the other's questions.
     await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId}::uuid FOR UPDATE`;
-    const details = await tx.eventPrivateDetails.findUnique({ where: { eventId } });
-    const questions = attendeeQuestionsSchema.safeParse(details?.attendeeQuestions).data ?? [];
-    if (!questions.some((q) => q.id === questionId)) throw new HttpError(404, "Question not found");
-    const attendeeQuestions = questions.map((q) =>
-      q.id === questionId ? { ...q, showToStaff } : q,
-    );
-    await tx.eventPrivateDetails.update({ where: { eventId }, data: { attendeeQuestions } });
+    const { own, standard } = await staffQuestions(tx, eventId);
+    const change = <T extends { id: string }>(list: T[]) =>
+      list.map((q) => (q.id === questionId ? { ...q, showToStaff } : q));
+    let data;
+    if (standard.some((q) => q.id === questionId))
+      data = {
+        staffBuyerFields: change(standard)
+          .filter((q) => q.showToStaff)
+          .map((q) => q.id.replace("buyer:", "")),
+      };
+    else if (own.some((q) => q.id === questionId)) data = { attendeeQuestions: change(own) };
+    else throw new HttpError(404, "Question not found");
+    await tx.eventPrivateDetails.upsert({
+      where: { eventId },
+      create: { ...data, eventId },
+      update: data,
+    });
     await tx.auditLog.create({
       data: {
         actorId: actor.id,
@@ -59,7 +93,7 @@ export async function setStaffQuestion(
         metadata: { questionId, showToStaff },
       },
     });
-    return questionsForStaff(attendeeQuestions);
+    return (await staffQuestions(tx, eventId)).list;
   });
 }
 
