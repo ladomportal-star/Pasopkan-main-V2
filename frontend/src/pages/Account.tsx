@@ -1,4 +1,5 @@
 import { BankAccountInfo } from "../types";
+import { shownTicketCode } from "../lib/ticketCode";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   User,
@@ -237,15 +238,6 @@ const translations = {
     close: "ປິດ",
   },
 };
-
-/** Display legacy UUID ticket codes in their new compact form. QR codes keep
- * the original stored value, and the backend accepts this compact alias. */
-function compactTicketCode(ticketCode: string): string {
-  return ticketCode.replace(
-    /^(PSK-\d{12}-\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-    "$1",
-  );
-}
 
 export default function Account() {
   const [eventImagePreview, setEventImagePreview] = useState<string | null>(null);
@@ -2294,7 +2286,7 @@ export default function Account() {
                                               <span className="text-[11px] font-mono text-gray-400 dark:text-zinc-500 flex items-center gap-1.5 sm:gap-0">
                                                 Ticket ID:{" "}
                                                 <span className="font-bold text-adv-slate dark:text-white sm:ml-1">
-                                                  {compactTicketCode(att.ticketId || att.id)}
+                                                  {shownTicketCode(att.ticketId || att.id)}
                                                 </span>
                                               </span>
                                             </div>
@@ -3486,8 +3478,8 @@ export default function Account() {
                         onChange={(e) => setManualCode(e.target.value)}
                         placeholder={
                           lang === "lo"
-                            ? "ພິມລະຫັດອໍເດີໃນປີ້"
-                            : "Type the Order ID on the ticket"
+                            ? "ພິມລະຫັດປີ້ ເຊັ່ນ: 48291736-1"
+                            : "Type the ticket ID, e.g. 48291736-1"
                         }
                         className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-950 text-sm font-bold text-adv-slate dark:text-white focus:outline-none focus:border-adv-orange"
                       />
@@ -3895,7 +3887,7 @@ export default function Account() {
                     {lang === "lo" ? "ລະຫັດປີ້" : "Ticket Code"}
                   </span>
                   <span className="font-mono font-bold text-adv-orange">
-                    {checkinConfirmAttendee.ticketId}
+                    {shownTicketCode(checkinConfirmAttendee.ticketId)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">

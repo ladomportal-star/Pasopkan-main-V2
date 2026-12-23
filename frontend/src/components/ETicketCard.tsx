@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { TicketSponsorSettings, resolveTicketAd } from '../lib/siteSettings';
+import { shownTicketCode } from '../lib/ticketCode';
 
 /** Start time of a ticket, e.g. "18:00 - 23:00" or "18:00:00" becomes "18:00". */
 export function formatTicketTime(raw?: string | null): string {
@@ -101,9 +102,13 @@ export function ETicketCard({
           </div>
 
           <div>
-            <p className="text-[11px] font-medium text-gray-400">{lang === 'lo' ? 'ລະຫັດອໍເດີ' : 'Order ID'}</p>
-            <p className="text-sm sm:text-base font-bold text-gray-950 font-mono mt-0.5 truncate" title={orderId}>
-              {orderId}
+            <p className="text-[11px] font-medium text-gray-400">
+              {ticketCode
+                ? lang === 'lo' ? 'ລະຫັດປີ້' : 'Ticket ID'
+                : lang === 'lo' ? 'ລະຫັດອໍເດີ' : 'Order ID'}
+            </p>
+            <p className="text-[13px] leading-5 sm:text-base font-bold text-gray-950 font-mono mt-0.5 break-words">
+              {ticketCode ? shownTicketCode(ticketCode) : orderId}
             </p>
           </div>
         </div>

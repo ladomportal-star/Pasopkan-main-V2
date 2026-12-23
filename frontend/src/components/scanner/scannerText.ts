@@ -18,9 +18,8 @@ export const scannerText = {
     fastMode: 'Fast mode',
     fastHint: 'Valid tickets are checked in at once, with no confirm tap.',
     typeCode: 'Type code',
-    typeCodeTitle: 'Type the ticket code',
-    typeCodeHint:
-      'Type the numbers of the Order ID. For the second ticket of an order add -2, then -3.',
+    typeCodeTitle: 'Type the ticket ID',
+    typeCodeHint: 'Type the numbers of the ticket ID, with the last number too. No need for PSK.',
     guestList: 'Guests',
     settings: 'Settings',
     lastGuest: 'Last guest',
@@ -35,7 +34,7 @@ export const scannerText = {
     checkedInToday: 'In today',
     noCheckins: 'No guests yet. Scan the first ticket.',
     noMatch: 'No guest found',
-    search: 'Search name or ticket code',
+    search: 'Search name or ticket ID',
     showMore: 'Show more',
     answers: 'Answers',
     close: 'Close',
@@ -77,7 +76,7 @@ export const scannerText = {
     fastHint: 'ປີ້ຖືກຕ້ອງຈະເຊັກອິນທັນທີ ໂດຍບໍ່ຕ້ອງກົດຢືນຢັນ.',
     typeCode: 'ພິມລະຫັດ',
     typeCodeTitle: 'ພິມລະຫັດປີ້',
-    typeCodeHint: 'ພິມຕົວເລກຂອງລະຫັດອໍເດີ. ປີ້ໃບທີສອງຂອງອໍເດີໃຫ້ຕໍ່ດ້ວຍ -2, ໃບຕໍ່ໄປ -3.',
+    typeCodeHint: 'ພິມຕົວເລກຂອງລະຫັດປີ້ ລວມທັງເລກສຸດທ້າຍ. ບໍ່ຕ້ອງພິມ PSK.',
     guestList: 'ລູກຄ້າ',
     settings: 'ຕັ້ງຄ່າ',
     lastGuest: 'ລູກຄ້າລ່າສຸດ',
@@ -122,9 +121,8 @@ export const scannerText = {
 export type ScannerText = typeof scannerText.en;
 
 /**
- * A guest's ticket shows its order's number (PSK48291736), not the code in the QR
- * (PSK-48291736-1). Turn the first into the second; without a number it is ticket 1. The digits
- * alone are enough. Older orders have 12 of them.
+ * The ticket ID is PSK-48291736-1, and its digits alone are enough: 48291736-1. The order number
+ * from a message (PSK48291736) works too and means ticket 1. Older orders have 12 digits.
  */
 export function typedTicketCode(text: string): string {
   const order = /^(?:PSK[\s-]*)?(\d{8}|\d{12})(?:[\s-]+(\d+))?$/i.exec(text.trim());

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CheckCircle2, QrCode, XCircle } from 'lucide-react';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../../lib/dateFormat';
+import { shownTicketCode } from '../../lib/ticketCode';
 import { laosDateTime, type ScannerText } from './scannerText';
 
 export type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled';
@@ -116,22 +117,22 @@ export function ScanResult({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">
+        {ticket.attendeeName && (
+          <p className="break-words text-3xl font-black leading-tight">{ticket.attendeeName}</p>
+        )}
+        {/* The same number as on the guest's ticket, so the two can be compared. */}
+        <p className="mt-1 break-all font-mono text-base text-gray-600">
+          {shownTicketCode(ticket.ticketId)}
+        </p>
         {ticket.problem ? (
-          <>
-            {ticket.attendeeName && (
-              <p className="break-words text-3xl font-black leading-tight">{ticket.attendeeName}</p>
-            )}
-            {ticket.ticketType && (
-              <div className={`${tile} mt-3`}>
-                <span className={label}>{t.ticketType}</span>
-                <span className={value}>{ticket.ticketType}</span>
-              </div>
-            )}
-            <p className="mt-3 break-all font-mono text-base first:mt-0">{ticket.ticketId}</p>
-          </>
+          ticket.ticketType && (
+            <div className={`${tile} mt-3`}>
+              <span className={label}>{t.ticketType}</span>
+              <span className={value}>{ticket.ticketType}</span>
+            </div>
+          )
         ) : (
           <>
-            <p className="break-words text-3xl font-black leading-tight">{ticket.attendeeName}</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               {used && usedOn && (
                 <div className={`${tile} col-span-2`}>

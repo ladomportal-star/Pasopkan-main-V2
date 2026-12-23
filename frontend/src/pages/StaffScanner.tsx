@@ -819,7 +819,7 @@ export default function StaffScanner() {
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                placeholder="48291736"
+                placeholder="48291736-1"
                 autoCapitalize="characters"
                 autoComplete="off"
                 autoCorrect="off"

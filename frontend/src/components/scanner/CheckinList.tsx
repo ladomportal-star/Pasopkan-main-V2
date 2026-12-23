@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { shownTicketCode } from '../../lib/ticketCode';
 import { ChevronRight, Search } from 'lucide-react';
 import type { BackendCheckIn } from '../../lib/api';
 import { Sheet } from './Sheet';
@@ -67,9 +68,10 @@ export function CheckinList({
                         {checkin.attendeeName || t.guest}
                       </span>
                       <span className="block break-words text-sm text-gray-600">
-                        {[checkin.ticketType, checkin.ticketCode?.replace(/^PSK-/, '')]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        {checkin.ticketType && `${checkin.ticketType} · `}
+                        <span className="whitespace-nowrap">
+                          {shownTicketCode(checkin.ticketCode || '')}
+                        </span>
                       </span>
                     </span>
                     <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-700">
