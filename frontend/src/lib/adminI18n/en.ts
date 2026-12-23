@@ -304,6 +304,15 @@ export const ADMIN_EN: Record<string, string> = {
   "ອະນຸມັດການຄືນເງິນ": "Approve refund",
   "ໂອນຄືນຜ່ານ PhaJay": "Refund through PhaJay",
   "ປີ້ຖືກໃຊ້ແລ້ວ": "Ticket used",
+  "ມີຍອດຂາຍໃໝ່ {0} ຫຼັງຈາກໂອນແລ້ວ. ຍອດນີ້ຍັງບໍ່ໄດ້ໂອນໃຫ້ຜູ້ຈັດງານ.":
+    "{0} of new sales came in after this payout. The organizer has not been paid for them.",
+  "ຢືນຢັນວ່າໂອນເງິນແລ້ວ?": "Confirm the transfer?",
+  "ຢືນຢັນ: ໂອນແລ້ວ {0}": "Confirm: transferred {0}",
+  "ກິດຈະກຳນີ້ຍັງບໍ່ຈົບ. ຖ້າໝາຍວ່າໂອນແລ້ວ, ຍອດຂາຍຫຼັງຈາກນີ້ຈະບໍ່ລວມ ແລະ ຈະອະນຸມັດຄືນເງິນຂອງກິດຈະກຳນີ້ບໍ່ໄດ້ອີກ.":
+    "This event is not over. Once marked paid, later sales are not included and refunds for this event can no longer be approved.",
+  "ກວດໃຫ້ແນ່ໃຈວ່າຍອດໃນບິນກົງກັນ. ການໝາຍວ່າໂອນແລ້ວ ຍົກເລີກບໍ່ໄດ້.":
+    "Check that the amount on the receipt matches. Marking as paid cannot be undone.",
+  "ບິນການໂອນ": "Transfer receipt",
   "ປີ້ນີ້ຖືກສະແກນເຂົ້າງານແລ້ວ": "This ticket was already scanned at the event",
   "PhaJay ບໍ່ໄດ້ຕອບກັບ. ກວດໃນ PhaJay portal ກ່ອນ: ຖ້າຍັງບໍ່ໄດ້ຄືນເງິນ ໃຫ້ຄືນຢູ່ບ່ອນນັ້ນ, ແລ້ວບັນທຶກເປັນການຄືນເງິນນອກລະບົບ.":
     "PhaJay did not reply. Check the PhaJay portal first: if the money was not refunded, refund it there, then record it as an outside refund.",

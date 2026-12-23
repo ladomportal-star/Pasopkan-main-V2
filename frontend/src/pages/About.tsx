@@ -37,7 +37,7 @@ const translations = {
       { title: 'Fixed dates or bookings', desc: 'Sell tickets for a set date, or let people book a day and time slot that suits them.' },
       { title: 'See sales as they happen', desc: 'Orders, tickets sold and revenue in your dashboard, with WhatsApp alerts if you want them.' },
       { title: 'Fast check-in at the door', desc: 'Scan tickets with your phone camera, or give your staff their own scanner link.' },
-      { title: 'Get paid', desc: 'Request a payout of your ticket sales to your bank account from your dashboard.' },
+      { title: 'Get paid', desc: 'Pasopkan transfers your ticket sales, minus the fee, to your bank account after the event.' },
     ],
 
     stepsTitle: 'How it works',
@@ -88,7 +88,7 @@ const translations = {
       { title: 'ວັນທີແນ່ນອນ ຫຼື ແບບຈອງ', desc: 'ຂາຍປີ້ສຳລັບວັນທີທີ່ກຳນົດ ຫຼື ໃຫ້ລູກຄ້າຈອງວັນ ແລະ ເວລາທີ່ສະດວກ.' },
       { title: 'ເຫັນຍອດຂາຍທັນທີ', desc: 'ຄຳສັ່ງຊື້, ຈຳນວນປີ້ ແລະ ລາຍຮັບໃນໜ້າຈັດການ ພ້ອມແຈ້ງເຕືອນທາງ WhatsApp ຖ້າຕ້ອງການ.' },
       { title: 'ກວດປີ້ໜ້າປະຕູໄດ້ໄວ', desc: 'ສະແກນປີ້ດ້ວຍກ້ອງມືຖື ຫຼື ສົ່ງລິ້ງສະແກນໃຫ້ທີມງານຂອງທ່ານ.' },
-      { title: 'ຮັບເງິນ', desc: 'ຂໍຖອນເງິນຈາກຍອດຂາຍປີ້ເຂົ້າບັນຊີທະນາຄານຂອງທ່ານຈາກໜ້າຈັດການ.' },
+      { title: 'ຮັບເງິນ', desc: 'Pasopkan ໂອນຍອດຂາຍປີ້ (ຫັກຄ່າທຳນຽມແລ້ວ) ເຂົ້າບັນຊີທະນາຄານຂອງທ່ານຫຼັງຈົບງານ.' },
     ],
 
     stepsTitle: 'ວິທີການໃຊ້ງານ',

@@ -44,10 +44,18 @@ router.post(
   requireAdmin,
   validate({
     params: eventParams,
-    body: z.object({ dataUrl: z.string().max(7 * 1024 * 1024) }),
+    body: z.object({
+      dataUrl: z.string().max(7 * 1024 * 1024),
+      expectedPayoutKip: z.number().int().min(0).optional(),
+    }),
   }),
   async (req, res) => {
-    await attachPayoutBill(req.user!.uid, req.params.eventId, req.body.dataUrl);
+    await attachPayoutBill(
+      req.user!.uid,
+      req.params.eventId,
+      req.body.dataUrl,
+      req.body.expectedPayoutKip,
+    );
     res.setHeader("Cache-Control", "private, no-store");
     res.status(201).json({ success: true });
   },

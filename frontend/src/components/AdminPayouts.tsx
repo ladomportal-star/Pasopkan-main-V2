@@ -6,6 +6,7 @@ import {
   Card,
   EmptyState,
   inputClass,
+  Modal,
   SearchInput,
   Segmented,
   Skeleton,
@@ -57,6 +58,8 @@ type Payout = {
   paidAt: string | null;
   /** Refund requests still awaiting a decision; the server refuses the payout until 0. */
   pendingRefunds?: number;
+  /** Net sales made after this event was paid out; no payout covers them. */
+  salesAfterPayoutKip?: number;
 };
 
 type Filter = "all" | "pending" | "paid";
@@ -101,7 +104,9 @@ export default function AdminPayouts({ token }: { token: string | null }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [feeDraft, setFeeDraft] = useState("");
   const fileInput = useRef<HTMLInputElement | null>(null);
-  const uploadTarget = useRef<string | null>(null);
+  const uploadTarget = useRef<Payout | null>(null);
+  /** A receipt chosen for a first payment, waiting for the admin to confirm the amount. */
+  const [confirming, setConfirming] = useState<{ payout: Payout; file: File; preview: string } | null>(null);
 
   const options = useMemo(() => ({ token, throwOnError: true as const }), [token]);
 
@@ -156,7 +161,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     }
   }
 
-  async function uploadBill(eventId: string, file: File) {
+  async function chooseBill(payout: Payout, file: File) {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       setError(tr("ຮອງຮັບສະເພາະຮູບ PNG, JPEG ຫຼື WebP"));
       return;
@@ -165,13 +170,32 @@ export default function AdminPayouts({ token }: { token: string | null }) {
       setError(tr("ຮູບຕ້ອງບໍ່ເກີນ 5 MB"));
       return;
     }
+    setError("");
+    if (payout.status === "paid") {
+      await uploadBill(payout, file);
+      return;
+    }
+    try {
+      setConfirming({ payout, file, preview: await readAsDataUrl(file) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not read the image file");
+    }
+  }
+
+  async function uploadBill(payout: Payout, file: File) {
+    const { eventId } = payout;
     setBusyKey(`bill:${eventId}`);
     setError("");
+    setMessage("");
     try {
       const dataUrl = await readAsDataUrl(file);
-      await api.post(`/admin/payouts/${eventId}/bill`, { dataUrl }, options);
-      setMessage(tr("ອັບໂຫຼດບິນແລ້ວ — ສະຖານະເປັນ ຈ່າຍແລ້ວ"));
+      await api.post(
+        `/admin/payouts/${eventId}/bill`,
+        { dataUrl, ...(payout.status === "paid" ? {} : { expectedPayoutKip: payout.payoutKip }) },
+        options,
+      );
       await load();
+      setMessage(tr("ອັບໂຫຼດບິນແລ້ວ — ສະຖານະເປັນ ຈ່າຍແລ້ວ"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bill upload failed");
     } finally {
@@ -246,7 +270,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
           const file = event.target.files?.[0];
           const target = uploadTarget.current;
           event.target.value = "";
-          if (file && target) void uploadBill(target, file);
+          if (file && target) void chooseBill(target, file);
         }}
       />
 
@@ -434,12 +458,17 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                         {tr("ມີຄຳຂໍຄືນເງິນ {0} ລາຍການລໍຖ້າຢູ່. ອະນຸມັດ ຫຼື ປະຕິເສດກ່ອນ ຈຶ່ງໂອນເງິນໃຫ້ຜູ້ຈັດງານໄດ້.", payout.pendingRefunds)}
                       </Alert>
                     )}
+                    {paid && (payout.salesAfterPayoutKip ?? 0) > 0 && (
+                      <Alert tone="warning">
+                        {tr("ມີຍອດຂາຍໃໝ່ {0} ຫຼັງຈາກໂອນແລ້ວ. ຍອດນີ້ຍັງບໍ່ໄດ້ໂອນໃຫ້ຜູ້ຈັດງານ.", kip(payout.salesAfterPayoutKip ?? 0))}
+                      </Alert>
+                    )}
                     <div className="mt-auto flex flex-wrap gap-2">
                       <Button
                         size="sm"
                         variant={paid ? "secondary" : "primary"}
                         onClick={() => {
-                          uploadTarget.current = payout.eventId;
+                          uploadTarget.current = payout;
                           fileInput.current?.click();
                         }}
                         disabled={busyKey === `bill:${payout.eventId}` || (!paid && (payout.pendingRefunds ?? 0) > 0)}
@@ -465,6 +494,49 @@ export default function AdminPayouts({ token }: { token: string | null }) {
           </ul>
         )}
       </Card>
+
+      {confirming && (
+        <Modal
+          title={tr("ຢືນຢັນວ່າໂອນເງິນແລ້ວ?")}
+          subtitle={confirming.payout.eventTitle}
+          icon={<Banknote />}
+          onClose={() => setConfirming(null)}
+          footer={
+            <>
+              <Button onClick={() => setConfirming(null)}>{tr("ຍົກເລີກ")}</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const { payout, file } = confirming;
+                  setConfirming(null);
+                  void uploadBill(payout, file);
+                }}
+              >
+                {tr("ຢືນຢັນ: ໂອນແລ້ວ {0}", kip(confirming.payout.payoutKip))}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4 p-5 text-sm">
+            <div>
+              <p className="text-xs text-slate-500">{tr("ຍອດໂອນ")}</p>
+              <p className="text-xl font-semibold tabular-nums text-emerald-700">{kip(confirming.payout.payoutKip)}</p>
+              <p className="mt-1 text-slate-700">
+                {confirming.payout.organizer.accountNumber
+                  ? `${confirming.payout.organizer.accountHolder || confirming.payout.organizer.name} · ${confirming.payout.organizer.bankName ?? ""} ${confirming.payout.organizer.accountNumber}`
+                  : tr("ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ")}
+              </p>
+            </div>
+            {!(confirming.payout.eventDateType !== "booking" && eventOver(confirming.payout)) && (
+              <Alert tone="warning">
+                {tr("ກິດຈະກຳນີ້ຍັງບໍ່ຈົບ. ຖ້າໝາຍວ່າໂອນແລ້ວ, ຍອດຂາຍຫຼັງຈາກນີ້ຈະບໍ່ລວມ ແລະ ຈະອະນຸມັດຄືນເງິນຂອງກິດຈະກຳນີ້ບໍ່ໄດ້ອີກ.")}
+              </Alert>
+            )}
+            <p className="text-slate-500">{tr("ກວດໃຫ້ແນ່ໃຈວ່າຍອດໃນບິນກົງກັນ. ການໝາຍວ່າໂອນແລ້ວ ຍົກເລີກບໍ່ໄດ້.")}</p>
+            <img src={confirming.preview} alt={tr("ບິນການໂອນ")} className="max-h-72 w-full rounded-lg border border-slate-200 object-contain" />
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -58,16 +58,20 @@ type PayoutRow = {
   paidAt: string | null;
   /** Refund requests still awaiting a decision; the payout cannot be marked paid until 0. */
   pendingRefunds: number;
+  /** Net sales made after this event was paid out. They are not part of any payout yet. */
+  salesAfterPayoutKip: number;
 };
 
 type Client = Pick<typeof db, "$queryRaw">;
 
 /**
- * Net sales per event: provider-verified payments minus refunds that are approved,
- * in progress or completed. Order totals are not used: an order can be marked
- * confirmed without money ever arriving, and refunds reduce what is owed.
+ * Net sales per event: provider-verified payments of confirmed orders, minus refunds that are
+ * approved, in progress or completed. Order totals are not used: an order can be marked
+ * confirmed without money ever arriving. Orders that are not confirmed never count: a late
+ * payment gave no ticket, and an approved refund stays owed to the buyer even while PhaJay
+ * reports it as failed.
  */
-async function netSalesByEvent(eventIds?: string[], client: Client = db) {
+export async function netSalesByEvent(eventIds?: string[], client: Client = db) {
   const ids = eventIds ?? null;
   const rows = await client.$queryRaw<Array<{ eventId: string; netKip: bigint }>>`
     SELECT o."eventId" AS "eventId",
@@ -79,6 +83,7 @@ async function netSalesByEvent(eventIds?: string[], client: Client = db) {
       WHERE r0."paymentId" = p.id AND r0.status IN ('approved', 'processing', 'succeeded')
     ) r ON true
     WHERE p.state = 'completed' AND p."verifiedAt" IS NOT NULL
+      AND o.status = 'confirmed'
       AND (${ids}::uuid[] IS NULL OR o."eventId" = ANY(${ids}::uuid[]))
     GROUP BY o."eventId"
   `;
@@ -87,10 +92,24 @@ async function netSalesByEvent(eventIds?: string[], client: Client = db) {
 
 export async function listPayouts(): Promise<PayoutRow[]> {
   const gross = await netSalesByEvent();
-  const eventIds = [...gross.entries()].filter(([, total]) => total > 0).map(([id]) => id);
+  // Paid payouts stay listed whatever happens to the event later: they are the payment record.
+  const paidPayouts = await db.eventPayout.findMany({
+    where: { status: "paid" },
+    select: { eventId: true },
+  });
+  const paidIds = paidPayouts.map((row) => row.eventId);
+  const eventIds = [
+    ...new Set([
+      ...[...gross.entries()].filter(([, total]) => total > 0).map(([id]) => id),
+      ...paidIds,
+    ]),
+  ];
   if (eventIds.length === 0) return [];
   const events = await db.event.findMany({
-    where: { id: { in: eventIds }, status: { in: [...PAYABLE_EVENT_STATUSES] } },
+    where: {
+      id: { in: eventIds },
+      OR: [{ status: { in: [...PAYABLE_EVENT_STATUSES] } }, { id: { in: paidIds } }],
+    },
     orderBy: { updatedAt: "desc" },
     select: {
       id: true,
@@ -138,11 +157,14 @@ export async function listPayouts(): Promise<PayoutRow[]> {
     GROUP BY o."eventId"
   `;
   const refunded = await db.$queryRaw<Array<{ eventId: string; refundedKip: bigint }>>`
-    SELECT o."eventId" AS "eventId", SUM(r."amountKip")::bigint AS "refundedKip"
-    FROM "Refund" r
-    JOIN "Payment" p ON p.id = r."paymentId"
+    SELECT o."eventId" AS "eventId", SUM(p."amountKip")::bigint AS "refundedKip"
+    FROM "Payment" p
     JOIN "Order" o ON o.id = p."orderId"
-    WHERE r.status IN ('approved', 'processing', 'succeeded')
+    WHERE EXISTS (
+        SELECT 1 FROM "Refund" r
+        WHERE r."paymentId" = p.id
+          AND r.status IN ('approved', 'processing', 'succeeded', 'failed')
+      )
       AND o."eventId" = ANY(${eventIds}::uuid[])
     GROUP BY o."eventId"
   `;
@@ -156,7 +178,10 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       : null;
   const day = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : null);
   const waiting = await db.refund.findMany({
-    where: { status: "pending_approval", payment: { order: { eventId: { in: eventIds } } } },
+    where: {
+      status: "pending_approval",
+      payment: { order: { eventId: { in: eventIds }, status: "confirmed" } },
+    },
     select: { payment: { select: { order: { select: { eventId: true } } } } },
   });
   const pendingByEvent = new Map<string, number>();
@@ -207,6 +232,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       hasBill: Boolean(event.payout?.billImageRef),
       paidAt: event.payout?.paidAt?.toISOString() ?? null,
       pendingRefunds: pendingByEvent.get(event.id) ?? 0,
+      salesAfterPayoutKip: paid ? Math.max(0, liveGross - grossKip) : 0,
     };
   });
 }
@@ -257,13 +283,23 @@ export async function updatePayoutFee(adminUid: string, eventId: string, feePerc
  * Attaches a proof-of-transfer bill. The first bill marks the payout as paid and
  * freezes gross/fee/payout; later uploads only replace the bill image.
  */
-export async function attachPayoutBill(adminUid: string, eventId: string, dataUrl: string) {
+export async function attachPayoutBill(
+  adminUid: string,
+  eventId: string,
+  dataUrl: string,
+  /** The amount the admin saw and transferred; a sale or refund since then changes it. */
+  expectedPayoutKip?: number,
+) {
   if (env.payment.credentialsComplete && env.payment.payoutMode === "split_payment")
     throw new HttpError(
       409,
       "This payout is managed by PhaJay Split Payment; do not record a second manual transfer",
     );
-  await requirePayableEvent(eventId);
+  const current = await db.eventPayout.findUnique({
+    where: { eventId },
+    select: { status: true },
+  });
+  if (current?.status !== "paid") await requirePayableEvent(eventId);
   const reference = await uploadImage(adminUid, dataUrl, "private");
   await db.$transaction(async (tx) => {
     // Same lock refund approval takes, so a refund cannot slip in between
@@ -275,10 +311,14 @@ export async function attachPayoutBill(adminUid: string, eventId: string, dataUr
     ]);
     if (!actor || actor.role !== "admin") throw new HttpError(403, "Admins only");
     const firstPayment = existing?.status !== "paid";
-    const gross = await requirePayableEvent(eventId, tx);
+    // Replacing a receipt never recalculates: the amounts were frozen when it was paid.
+    const gross = firstPayment ? await requirePayableEvent(eventId, tx) : (existing?.grossKip ?? 0);
     if (firstPayment) {
       const pendingRefunds = await tx.refund.count({
-        where: { status: "pending_approval", payment: { order: { eventId } } },
+        where: {
+          status: "pending_approval",
+          payment: { order: { eventId, status: "confirmed" } },
+        },
       });
       if (pendingRefunds > 0)
         throw new HttpError(
@@ -288,6 +328,17 @@ export async function attachPayoutBill(adminUid: string, eventId: string, dataUr
     }
     const feePercent = existing?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
     const amounts = computePayout(gross, feePercent);
+    if (firstPayment && expectedPayoutKip !== undefined && expectedPayoutKip !== amounts.payoutKip)
+      throw new HttpError(
+        409,
+        `The payout amount changed to ${amounts.payoutKip.toLocaleString("en-US")} LAK because of a new sale, refund or fee change. Nothing was saved. Reload and check the amount.`,
+      );
+    const bank = await tx.event.findUniqueOrThrow({
+      where: { id: eventId },
+      select: {
+        organizer: { select: { bankName: true, accountNumber: true, accountHolder: true } },
+      },
+    });
     await tx.eventPayout.upsert({
       where: { eventId },
       create: {
@@ -319,7 +370,13 @@ export async function attachPayoutBill(adminUid: string, eventId: string, dataUr
         action: firstPayment ? "payout.marked_paid" : "payout.bill_replaced",
         entityType: "Event",
         entityId: eventId,
-        metadata: { feePercent, grossKip: gross, payoutKip: amounts.payoutKip },
+        metadata: {
+          feePercent,
+          grossKip: gross,
+          payoutKip: amounts.payoutKip,
+          // The organizer can change bank later; keep which account this transfer was for.
+          ...(firstPayment ? { bank: bank.organizer } : {}),
+        },
       },
     });
     if (firstPayment) {
