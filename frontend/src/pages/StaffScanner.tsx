@@ -669,10 +669,9 @@ export default function StaffScanner() {
               <img
                 src={selectedEvent.image}
                 alt=""
-                className="hidden h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover min-[360px]:block"
+                className="h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover"
               />
             )}
-            {languageButton}
           </div>
           <p className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-gray-600">
             <span className="text-2xl font-black leading-none tabular-nums text-emerald-700">
@@ -875,6 +874,29 @@ export default function StaffScanner() {
                 </span>
               </button>
             ))}
+            <div className="flex min-h-20 items-center justify-between gap-4 py-3">
+              <span className="text-lg font-black">{t.language}</span>
+              <div
+                role="group"
+                aria-label={t.language}
+                className="flex shrink-0 rounded-xl bg-gray-100 p-1"
+              >
+                {(['lo', 'en'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    lang={code}
+                    aria-pressed={lang === code}
+                    onClick={() => lang !== code && toggleLanguage()}
+                    className={`h-11 cursor-pointer rounded-lg px-4 text-sm font-bold ${
+                      lang === code ? 'bg-adv-slate text-white' : 'text-gray-700'
+                    }`}
+                  >
+                    {code === 'lo' ? 'ລາວ' : 'English'}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </Sheet>
       )}
