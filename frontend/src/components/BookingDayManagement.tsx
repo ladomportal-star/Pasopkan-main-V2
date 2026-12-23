@@ -30,6 +30,8 @@ export interface BookingAttendee {
   isCheckedIn: boolean;
   checkedInTime?: string;
   staffLabel?: string;
+  /** The guest's refund waits for approval: the ticket cannot be used. */
+  refundWaiting?: boolean;
   customAnswers?: Record<string, unknown>;
 }
 
@@ -1429,6 +1431,8 @@ export default function BookingDayManagement({
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>{currentLang.checkedInAt} {att.checkedInTime || 'Today'}</span>
                           </div>
+                        ) : att.refundWaiting ? (
+                          <span className="text-xs font-semibold text-gray-600 dark:text-zinc-300">{lang === 'lo' ? 'ຂໍຄືນເງິນແລ້ວ' : 'Refund requested'}</span>
                         ) : !canCheckIn(att) ? (
                           <span className="text-xs font-semibold text-gray-600 dark:text-zinc-300">{notTodayLabel}</span>
                         ) : (
@@ -1529,6 +1533,8 @@ export default function BookingDayManagement({
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{currentLang.checkedInStatus}</span>
                       </span>
+                    ) : att.refundWaiting ? (
+                      <span className="text-xs font-semibold text-gray-600 dark:text-zinc-300">{lang === 'lo' ? 'ຂໍຄືນເງິນແລ້ວ' : 'Refund requested'}</span>
                     ) : !canCheckIn(att) ? (
                       <span className="text-xs font-semibold text-gray-600 dark:text-zinc-300">{notTodayLabel}</span>
                     ) : (

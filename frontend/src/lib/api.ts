@@ -127,6 +127,7 @@ export interface OrganizerAttendeeRow {
   checkedInAt: string | null;
   gate: string | null;
   checkedInBy?: string | null;
+  refundWaiting?: boolean;
   orderNumber: string;
 }
 
@@ -743,6 +744,8 @@ export const api = {
         customAnswers: Record<string, string | string[]> | null;
         selectedDate?: string | null;
         selectedTime?: string | null;
+        /** A refund waits for approval: the server refuses to check it in. */
+        refundWaiting?: boolean;
         /** A booking for another day: the server refuses to check it in. */
         wrongDay?: boolean;
         /** First day of a standard event while check-in is still closed: the server refuses. */

@@ -300,20 +300,39 @@ describe("admin: refunds", () => {
       .send({});
     expect(asked.status).toBe(200);
     const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
-    // The event day comes while the request is still waiting.
+    // The event day comes while the request is still waiting: a kept screenshot does not work.
     await db.event.update({ where: { id: event.id }, data: { startDate: new Date() } });
-    const scan = await request(app)
-      .post("/api/checkins")
-      .set(host)
-      .send({ eventId: event.id, ticketCode: item.ticketCode });
-    expect(scan.status).toBe(201);
+    const scan = () =>
+      request(app)
+        .post("/api/checkins")
+        .set(host)
+        .send({ eventId: event.id, ticketCode: item.ticketCode });
+    const waiting = async () => [
+      (await request(app).get(`/api/checkins/lookup/${item.ticketCode}`).set(host)).body.ticket
+        .refundWaiting,
+      (
+        await request(app).get(`/api/organizer/events/${event.id}/attendees`).set(host)
+      ).body.attendees.find((a: { ticketCode: string }) => a.ticketCode === item.ticketCode)
+        .refundWaiting,
+    ];
+    expect(await waiting()).toEqual([true, true]);
+    const refused = await scan();
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatch(/refund was requested/i);
+    expect(await db.checkIn.count({ where: { orderItemId: item.id } })).toBe(0);
 
     const review = (id: string, action: string) =>
       request(app).post(`/api/admin/refunds/${id}/${action}`).set(adminAuth);
+    // A ticket that was used while its request waited, before scanning was stopped.
+    await db.orderItem.update({ where: { id: item.id }, data: { status: "checked_in" } });
     const approve = await review(asked.body.refund.id, "approve");
     expect(approve.status).toBe(409);
     expect(approve.body.error).toMatch(/already used/);
+    await db.orderItem.update({ where: { id: item.id }, data: { status: "valid" } });
     expect((await review(asked.body.refund.id, "reject")).status).toBe(200);
+    // Rejected: the ticket works again.
+    expect(await waiting()).toEqual([false, false]);
+    expect((await scan()).status).toBe(201);
 
     const goodwill = await request(app)
       .post("/api/admin/refunds")

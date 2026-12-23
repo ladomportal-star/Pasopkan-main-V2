@@ -85,8 +85,16 @@ function isWrongDay(order: Parameters<typeof bookedFor>[0]) {
   const { selectedDate, selectedTime } = bookedFor(order);
   return selectedDate !== null && !isBookedNow(selectedDate, selectedTime);
 }
+/** Loads a refund that still waits for an admin, for `refundWaiting`. */
+export const waitingRefundSelect = {
+  where: { refunds: { some: { status: "pending_approval" } } },
+  select: { id: true },
+} as const;
+/** The money was asked back: the ticket stops working until an admin rejects the request. */
+export const refundWaiting = (order: { payments: { id: string }[] }) => order.payments.length > 0;
+
 const include = {
-  order: { include: { event: { select: eventDaysSelect } } },
+  order: { include: { event: { select: eventDaysSelect }, payments: waitingRefundSelect } },
   checkIn: { include: checkedInBySelect },
 } as const;
 type TicketFinder = Pick<Prisma.TransactionClient, "orderItem">;
@@ -163,6 +171,8 @@ export async function scanTicket(body: CreateCheckinBody, who: Scanner) {
         checkIn: checkinApi(existing, current, who),
       };
     if (current.status !== "valid") throw new HttpError(409, "Ticket has already been used");
+    if (refundWaiting(current.order))
+      throw new HttpError(409, "A refund was requested for this ticket, so it cannot be used");
     if (isWrongDay(current.order))
       throw new HttpError(
         409,
@@ -230,6 +240,7 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
     alreadyCheckedIn: !!item.checkIn,
     checkedInAt: item.checkIn?.checkedInAt ?? null,
     ...bookedFor(item.order),
+    refundWaiting: refundWaiting(item.order),
     wrongDay: isWrongDay(item.order),
     opensOn: checkInOpensOn(item.order.event),
     endedOn: checkInEndedOn(item.order.event),

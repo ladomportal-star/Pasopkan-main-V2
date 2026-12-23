@@ -608,6 +608,7 @@ export default function Account() {
         ? formatTimeToHHMM(row.checkedInAt)
         : undefined,
       staffLabel: row.checkedInBy || row.gate || undefined,
+      refundWaiting: Boolean(row.refundWaiting),
       customAnswers: (row.customAnswers as Record<string, unknown>) || undefined,
     }));
   }, [attendeeRows, selectedEventId, lang]);
@@ -919,6 +920,13 @@ export default function Account() {
           lang === "lo"
             ? "ປີ້ນີ້ໃຊ້ເຂົ້າງານບໍ່ໄດ້ (ຖືກຍົກເລີກແລ້ວ)"
             : "This ticket is not valid for entry (cancelled)",
+        );
+      }
+      if (ticket.refundWaiting && !ticket.alreadyCheckedIn) {
+        throw new Error(
+          lang === "lo"
+            ? "ປີ້ນີ້ຂໍຄືນເງິນແລ້ວ, ໃຊ້ເຂົ້າງານບໍ່ໄດ້"
+            : "A refund was requested for this ticket, so it cannot be used",
         );
       }
       setScanResult({
@@ -2355,6 +2363,10 @@ export default function Account() {
                                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                                   <span>{t.checkedIn}</span>
                                                 </div>
+                                              ) : att.refundWaiting ? (
+                                                <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
+                                                  {lang === "lo" ? "ຂໍຄືນເງິນແລ້ວ" : "Refund requested"}
+                                                </span>
                                               ) : checkInEndedOn ? (
                                                 <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
                                                   {lang === "lo" ? "ງານຈົບແລ້ວ" : "Event is over"}

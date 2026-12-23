@@ -270,8 +270,8 @@ export async function approveRefund(uid: string, id: string) {
         409,
         "The organizer has already been paid out for this event, and its unpaid sales do not cover this refund. Recover the amount from the organizer before approving this refund.",
       );
-    // A buyer can ask for a refund and still attend while the request waits. An admin who wants
-    // to refund a used ticket anyway creates that refund themselves.
+    // Asking for a refund stops the ticket, but one may have been used before that rule. An admin
+    // who wants to refund a used ticket anyway creates that refund themselves.
     if (
       refund.payment.order.event.status !== "cancelled" &&
       refund.payment.order.items.some((item) => item.status === "checked_in")
