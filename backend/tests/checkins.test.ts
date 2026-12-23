@@ -1,4 +1,8 @@
-import { checkInOpensOn, isBookedNow } from "../src/services/booking-window.service.ts";
+import {
+  checkInOpensOn,
+  isBookedNow,
+  isTicketOver,
+} from "../src/services/booking-window.service.ts";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
@@ -440,6 +444,60 @@ describe("check-ins", () => {
     expect(opens("2026-12-29T18:29", "00:30")).toBe("2026-12-30");
     expect(opens("2026-12-29T18:30", "00:30")).toBeNull();
     expect(opens("2026-12-01T10:00", "18:00", "booking")).toBeNull();
+  });
+
+  it("shows a guest's ticket as over only when its last day is over", async () => {
+    const at = (lao: string) => new Date(`${lao}:00+07:00`);
+    const over = (lao: string, event = {}, order = {}) =>
+      isTicketOver(
+        {
+          selectedDate: "2026-12-23",
+          selectedTime: null,
+          event: {
+            dateType: "flexible",
+            startDate: new Date("2026-12-23"),
+            startTime: "18:00",
+            endDate: null,
+            endTime: null,
+            dates: [],
+            ...event,
+          },
+          ...order,
+        },
+        at(lao),
+      );
+    expect(over("2026-12-23T23:59")).toBe(false);
+    expect(over("2026-12-24T00:00")).toBe(true);
+    // The date stored on the order is the first day; a longer event lets guests in until its last.
+    const long = { endDate: new Date("2026-12-25"), endTime: "22:00" };
+    expect(over("2026-12-25T21:00", long)).toBe(false);
+    expect(over("2026-12-26T00:00", long)).toBe(true);
+    // A party that ends at 02:00 is still on after midnight.
+    expect(over("2026-12-24T01:59", { endTime: "02:00" })).toBe(false);
+    expect(over("2026-12-24T02:00", { endTime: "02:00" })).toBe(true);
+    // A booking has its own day, whatever the event's dates are.
+    const booking = { dateType: "booking", endDate: new Date("2027-01-20") };
+    expect(over("2026-12-23T23:00", booking)).toBe(false);
+    expect(over("2026-12-24T08:00", booking)).toBe(true);
+    expect(over("2026-12-24T00:30", booking, { selectedTime: "20:00 - 01:00" })).toBe(false);
+    expect(over("2026-12-24T08:00", { startDate: null })).toBe(false);
+
+    const { event } = await ticketCode("Free");
+    const isOver = async () => {
+      const res = await request(app)
+        .get("/api/tickets")
+        .set(await as("attendee"));
+      return res.body.tickets.find((o: { eventId: string }) => o.eventId === event.id);
+    };
+    await db.event.update({
+      where: { id: event.id },
+      data: { startDate: new Date("2026-01-01"), endDate: new Date("2099-01-01") },
+    });
+    expect(await isOver()).toMatchObject({ isOver: false });
+    await db.eventDate.deleteMany({ where: { eventId: event.id } });
+    await db.event.update({ where: { id: event.id }, data: { endDate: new Date("2026-01-02") } });
+    expect(await isOver()).toMatchObject({ isOver: true });
+    expect(await isOver()).not.toHaveProperty("event");
   });
 
   it("keeps a session that runs past midnight open until it ends", () => {

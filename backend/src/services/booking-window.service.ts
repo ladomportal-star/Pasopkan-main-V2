@@ -109,6 +109,38 @@ export function checkInOpensOn(
   const starts = clock ? midnight + (Number(clock[1]) * 60 + Number(clock[2])) * 60_000 : Infinity;
   return now.getTime() < Math.min(midnight, starts - 6 * 3600_000) ? first : null;
 }
+/**
+ * Is a ticket's day over, in Laos? A booking ends with its own day, any other ticket with the
+ * event's last day; a night that runs past midnight ends when it closes.
+ */
+export function isTicketOver(
+  order: {
+    selectedDate: string | null;
+    selectedTime: string | null;
+    event: {
+      dateType: string;
+      startDate: Date | null;
+      startTime: string | null;
+      endDate: Date | null;
+      endTime: string | null;
+      dates: { date: Date }[];
+    };
+  },
+  now = new Date(),
+): boolean {
+  const { event } = order;
+  let last = /^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0];
+  let hours = order.selectedTime;
+  if (event.dateType !== "booking") {
+    const days = [event.startDate, event.endDate, ...event.dates.map((d) => d.date)];
+    last = days
+      .flatMap((d) => (d ? [dayOf(d)] : []))
+      .sort()
+      .at(-1);
+    hours = `${event.startTime} - ${event.endTime}`;
+  }
+  return Boolean(last && last < laosToday(now) && !isBookedNow(last, hours, now));
+}
 /** What checkInOpensOn reads. */
 export const eventDaysSelect = {
   dateType: true,

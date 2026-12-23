@@ -1,4 +1,10 @@
-import { BOOKING_WINDOW_DAYS, laosToday, lastBookableDay } from "./booking-window.service.ts";
+import {
+  BOOKING_WINDOW_DAYS,
+  eventDaysSelect,
+  isTicketOver,
+  laosToday,
+  lastBookableDay,
+} from "./booking-window.service.ts";
 import { randomInt } from "node:crypto";
 import { db } from "../config/database.ts";
 import { env } from "../config/env.ts";
@@ -47,11 +53,12 @@ export async function newOrderNumber(
 }
 
 export async function listOrders(uid: string) {
-  return db.order.findMany({
+  const orders = await db.order.findMany({
     where: { user: { authId: uid } },
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
+      event: { select: { ...eventDaysSelect, endDate: true, endTime: true } },
       payments: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -62,6 +69,10 @@ export async function listOrders(uid: string) {
       },
     },
   });
+  return orders.map(({ event, ...order }) => ({
+    ...order,
+    isOver: isTicketOver({ ...order, event }),
+  }));
 }
 
 /** Buyers can ask for a refund until 48 hours before their event starts. */
