@@ -1279,9 +1279,9 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                     <StatCard label={tr("ປີ້ທີ່ຂາຍໄດ້")} value={pastSummary.tickets.toLocaleString()} icon={<Ticket />} />
                     <StatCard label={tr("ຍອດຂາຍລວມ")} value={money(pastSummary.salesKip, locale)} hint={tr("ກ່ອນຫັກຄ່າທຳນຽມ")} icon={<TrendingUp />} />
                     <StatCard
-                      label={tr("ຍອດໂອນໃຫ້ຜູ້ຈັດງານ")}
+                      label={tr("ຍອດໂອນໂດຍປະມານ")}
                       value={money(pastSummary.payoutKip, locale)}
-                      hint={tr("ຫຼັງຫັກຄ່າທຳນຽມ {0}%", Math.round(PLATFORM_FEE_RATE * 100))}
+                      hint={tr("ກ່ອນສ່ວນຫຼຸດ ແລະ ຄືນເງິນ. ຍອດຈິງຢູ່ໜ້າ ການເບີກຈ່າຍ")}
                       icon={<Banknote />}
                       tone="success"
                     />

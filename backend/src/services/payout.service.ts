@@ -15,6 +15,12 @@ export function computePayout(grossKip: number, feePercent: number) {
   return { feeKip, payoutKip: grossKip - feeKip };
 }
 
+type PayoutBank = {
+  bankName: string | null;
+  accountNumber: string | null;
+  accountHolder: string | null;
+};
+
 type PayoutRow = {
   /** The recorded payout, or null for the sales still waiting to be paid. */
   payoutId: string | null;
@@ -62,6 +68,8 @@ type PayoutRow = {
   pendingRefunds: number;
   /** Net sales this event's recorded payouts already covered. */
   alreadyPaidGrossKip: number;
+  /** The account a recorded payout went to; the organizer may have changed it since. */
+  paidTo: PayoutBank | null;
 };
 
 type Client = Pick<typeof db, "$queryRaw">;
@@ -284,6 +292,14 @@ export async function listPayouts(): Promise<PayoutRow[]> {
     const id = refund.payment.order.eventId;
     pendingByEvent.set(id, (pendingByEvent.get(id) ?? 0) + 1);
   }
+  const paidTo = new Map<string, PayoutBank>();
+  for (const { metadata } of await db.auditLog.findMany({
+    where: { action: "payout.marked_paid", entityType: "Event", entityId: { in: paidIds } },
+    select: { metadata: true },
+  })) {
+    const { payoutId, bank } = (metadata ?? {}) as { payoutId?: string; bank?: PayoutBank };
+    if (payoutId && bank) paidTo.set(payoutId, bank);
+  }
   return events.flatMap((event) => {
     const { alreadyPaidGrossKip, entries } = payoutEntries(
       event.payouts,
@@ -322,6 +338,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       ...amounts,
       pendingRefunds: pendingByEvent.get(event.id) ?? 0,
       alreadyPaidGrossKip,
+      paidTo: (stored && paidTo.get(stored.id)) ?? null,
     }));
   });
 }
@@ -428,6 +445,11 @@ export async function recordPayout(
         },
       },
     });
+    if (!event.organizer.bankName || !event.organizer.accountNumber)
+      throw new HttpError(
+        409,
+        "The organizer has no bank account saved. Add it before recording the payout",
+      );
     const data = {
       feePercent,
       status: "paid" as const,

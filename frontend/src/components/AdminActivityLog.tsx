@@ -186,7 +186,7 @@ function formatActionAndDetails(log: AdminAuditLogItem): {
     case "payout.marked_paid":
       return {
         actionLabel: "Payout marked paid",
-        details: target,
+        details: typeof meta.payoutKip === "number" ? `${target} (${meta.payoutKip.toLocaleString("en-US")} ₭)` : target,
       };
     case "payout.bill_replaced":
       return {

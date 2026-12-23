@@ -77,6 +77,10 @@ async function hostedEvent(hostUid = `host-${randomUUID()}`) {
   const host = await as(hostUid);
   const event = await createEvent(app, host);
   const general = event.tiers.find((tier) => tier.name === "General")!;
+  await db.organizer.updateMany({
+    where: { events: { some: { id: event.id } } },
+    data: { bankName: "BCEL Bank", accountNumber: "0101234567", accountHolder: "HOST" },
+  });
   return { event, general, host, hostUid };
 }
 
@@ -478,6 +482,30 @@ describe("admin: payouts", () => {
       .send({ dataUrl: RECEIPT, payoutId: first.payoutId });
     expect(replace.status).toBe(201);
     expect(await adminRows(adminAuth, event.id)).toHaveLength(2);
+  });
+
+  it("needs a bank account, and remembers which one each payout went to", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const bank = (accountNumber: string | null) =>
+      db.organizer.updateMany({
+        where: { events: { some: { id: event.id } } },
+        data: { accountNumber },
+      });
+    await bank(null);
+    const refused = await pay(adminAuth, event.id, 90000);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatch(/bank account/);
+    expect(await adminRow(adminAuth, event.id)).toMatchObject({ status: "pending", paidTo: null });
+
+    await bank("111");
+    expect((await pay(adminAuth, event.id, 90000)).status).toBe(201);
+    await bank("222");
+    expect(await adminRow(adminAuth, event.id)).toMatchObject({
+      paidTo: { bankName: "BCEL Bank", accountNumber: "111", accountHolder: "HOST" },
+      organizer: { accountNumber: "222" },
+    });
   });
 
   it("records one payout when two admins confirm at the same time", async () => {
