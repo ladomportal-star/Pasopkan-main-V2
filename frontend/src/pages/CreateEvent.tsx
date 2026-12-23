@@ -1611,7 +1611,10 @@ export default function CreateEvent() {
     setEnableCoupons(event.coupons && event.coupons.length > 0 ? true : false);
     setHasSeating(event.hasSeating || false);
     setZoneImage(event.zoneImage || null);
-    setAvailableDates(event.availableDates || []);
+    // A booking event's saved dates come from its weekdays; they are not picked event dates.
+    setAvailableDates(
+      event.dateType === "booking" ? [] : event.availableDates || [],
+    );
     setVerticalImage(event.image || null);
     setHorizontalImage(event.image || null);
     setGalleryImages(event.exampleImages || event.galleryImages || []);
@@ -3059,6 +3062,8 @@ export default function CreateEvent() {
     if (searchParams.get("new") !== "1" || handledNewRequest.current) return;
     handledNewRequest.current = true;
     startNewEvent();
+    // The reset above selects event dates; the "new booking" link asks for a booking.
+    if (searchParams.get("type") === "booking") setDateType("booking");
   }, [searchParams]);
 
   const handleContinue = async () => {
