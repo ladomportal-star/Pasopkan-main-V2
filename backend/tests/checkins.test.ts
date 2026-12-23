@@ -526,8 +526,8 @@ describe("check-ins", () => {
         .set(who)
         .send({ questionId, showToStaff });
     const changed = await change(host, "1", false);
-    expect(changed.body.questions).toHaveLength(7);
-    expect(changed.body.questions[0]).toEqual({ id: "1", label: "Shirt size", showToStaff: false });
+    expect(changed.body.questions).toHaveLength(10);
+    expect(changed.body.questions[5]).toEqual({ id: "1", label: "Shirt size", showToStaff: false });
     expect((await look()).body.ticket.customAnswers).toEqual({ "Shirt size": "M" });
     const listed = await request(app).get(`/api/events/${event.id}/staff`).set(host);
     expect(listed.body.questions).toEqual(changed.body.questions);
@@ -544,7 +544,10 @@ describe("check-ins", () => {
     expect((await look()).body.ticket.customAnswers).toEqual({ "Shirt size": "M" });
     await change(host, "buyer:gender", true);
     const withAge = await change(host, "buyer:age", true);
-    expect(withAge.body.questions.slice(5)).toEqual([
+    expect(withAge.body.questions.slice(0, 5)).toEqual([
+      { id: "buyer:name", label: "Name / ຊື່", showToStaff: true, locked: true },
+      { id: "buyer:phone", label: "Phone / ເບີໂທ", showToStaff: false },
+      { id: "buyer:email", label: "Email / ອີເມວ", showToStaff: false },
       { id: "buyer:gender", label: "Gender / ເພດ", showToStaff: true },
       { id: "buyer:age", label: "Age / ອາຍຸ", showToStaff: true },
     ]);
@@ -554,11 +557,21 @@ describe("check-ins", () => {
       "Gender / ເພດ": "Women",
       "Age / ອາຍຸ": ageFrom("2001-02-03"),
     });
-    expect(withStandard.text).not.toContain("2001-02-03");
+    expect(withStandard.text).not.toMatch(/2001-02-03|secret|55501234/i);
+    // The organizer may also show the guest's phone and email. The name is always shown.
+    await change(host, "buyer:phone", true);
+    await change(host, "buyer:email", true);
+    expect((await look()).body.ticket.customAnswers).toMatchObject({
+      "Phone / ເບີໂທ": "+8562055501234",
+      "Email / ອີເມວ": "secret@test.local",
+    });
+    expect((await change(host, "buyer:name", false)).status).toBe(404);
+    await change(host, "buyer:phone", false);
     // No longer asked: no switch, and nothing shown.
     await db.event.update({ where: { id: event.id }, data: { buyerFields: ["gender"] } });
     const fewer = await request(app).get(`/api/events/${event.id}/staff`).set(host);
     expect(fewer.body.questions.map((x: { id: string }) => x.id)).not.toContain("buyer:age");
+    expect((await look()).text).not.toMatch(/secret|55501234/i);
     expect((await look()).body.ticket.customAnswers).not.toHaveProperty("Age / ອາຍຸ");
     expect((await change(host, "buyer:age", true)).status).toBe(404);
     await change(host, "buyer:gender", false);

@@ -42,10 +42,12 @@ async function staffQuestions(tx: Prisma.TransactionClient, eventId: string) {
     own,
     standard,
     list: [
+      // Staff always see the name: they check it with the guest.
+      { id: "buyer:name", label: "Name / ຊື່", showToStaff: true, locked: true },
+      ...standard,
       ...own
         .filter((q) => q.label)
         .map(({ id, label, showToStaff }) => ({ id, label, showToStaff: showToStaff === true })),
-      ...standard,
     ],
   };
 }
