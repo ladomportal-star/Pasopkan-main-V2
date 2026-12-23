@@ -526,7 +526,8 @@ export default function Account() {
     if (eventOwnerRef.current !== ownerId) return;
     setEventsLoadError(false);
     // Rejected submissions are not managed here; the rejection notification explains why.
-    const mine = rows.filter((e) => e.status !== "rejected").map((e) => {
+    // Old drafts were never submitted, and drafts are no longer offered.
+    const mine = rows.filter((e) => !["rejected", "draft"].includes(String(e.status))).map((e) => {
       const mapped = fromBackendEvent(e);
       const registered = (mapped.ticketTiers || []).reduce(
         (sum: number, tier: any) => sum + (Number(tier.sold) || 0),

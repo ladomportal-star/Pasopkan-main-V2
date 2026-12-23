@@ -61,6 +61,20 @@ describe("organizer booking day settings", () => {
     expect(JSON.stringify(page.body.event)).not.toContain("Staff holiday");
   });
 
+  it("keeps taking bookings when an old sale end date is stored on the event", async () => {
+    const event = await createEvent(app, await as("old-window-host"), {
+      dateType: "booking",
+      dates: [{ date: D4, timeSlots: ["10:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+      privateDetails: {
+        ticketSaleWindows: [{ saleStartDate: "2020-01-01", saleEndDate: "2020-02-01" }],
+      },
+    });
+    expect(
+      (await order("old-window-buyer", event.id, event.tiers[0].id, D4, "10:00")).status,
+    ).toBe(200);
+  });
+
   it("opens the day again when the organizer reopens it", async () => {
     const owner = await as("reopen-host");
     const event = await createEvent(app, owner, {

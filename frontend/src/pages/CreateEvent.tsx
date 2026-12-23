@@ -98,10 +98,6 @@ const translations = {
     step2: "Time & Tickets",
     step3: "Settings",
     step4: "Payment Info",
-    save: "Save as Draft",
-    saving: "Saving...",
-    saved: "Saved!",
-    lastSaved: "Last saved: ",
     continue: "Continue",
     publish: "Publish Event",
     successTitle: "Event Submitted Successfully!",
@@ -186,7 +182,6 @@ const translations = {
     totalRevenue: "Total Revenue",
     activeEvents: "Active Events",
     pastEvents: "Past Events",
-    draftEvents: "Draft Events",
     status: "Status",
     sales: "Sales",
     revenue: "Revenue",
@@ -283,9 +278,6 @@ const translations = {
     fixedDate: "Fixed Date",
     flexibleDate: "Event Date",
     bookingDate: "Booking",
-    singleDateTypeRule: "Single Schedule Type Rule",
-    singleDateTypeNote:
-      "An event can only have 1 schedule type: either specific Event Dates or Booking. You cannot create or combine both schedule types in the same event.",
     bookingScheduleDisabledNote:
       "Note: Event Dates schedule is currently active. Booking settings are inactive and will not be applied.",
     eventDatesDisabledNote:
@@ -392,10 +384,6 @@ const translations = {
     step2: "ເວລາ & ປີ້",
     step3: "ການຕັ້ງຄ່າ",
     step4: "ຂໍ້ມູນການຈ່າຍເງິນ",
-    save: "ບັນທຶກເປັນຮ່າງ",
-    saving: "ກຳລັງບັນທຶກ...",
-    saved: "ບັນທຶກແລ້ວ!",
-    lastSaved: "ບັນທຶກລ່າສຸດ: ",
     continue: "ສືບຕໍ່",
     publish: "ເຜີຍແຜ່ກິດຈະກຳ",
     successTitle: "ສົ່ງກິດຈະກຳສຳເລັດແລ້ວ!",
@@ -480,7 +468,6 @@ const translations = {
     totalRevenue: "ລາຍຮັບທັງໝົດ",
     activeEvents: "event ທີ່ກຳລັງດຳເນີນ",
     pastEvents: "event ທີ່ຜ່ານມາ",
-    draftEvents: "event ຮ່າງ",
     status: "ສະຖານະ",
     sales: "ຍອດຂາຍ",
     revenue: "ລາຍຮັບ",
@@ -574,9 +561,6 @@ const translations = {
     fixedDate: "ວັນທີຄົງທີ່",
     flexibleDate: "ວັນທີຈັດງານ",
     bookingDate: "ການຈອງ",
-    singleDateTypeRule: "ກົດລະບຽບປະເພດວັນທີ (ເລືອກໄດ້ 1 ປະເພດ)",
-    singleDateTypeNote:
-      "ຜູ້ຈັດງານສາມາດສ້າງວັນທີໄດ້ພຽງ 1 ປະເພດເທົ່ານັ້ນ (ວັນທີຈັດງານ ຫຼື ການຈອງ) ບໍ່ສາມາດສ້າງທັງ 2 ປະເພດພ້ອມກັນໃນ event ດຽວກັນໄດ້.",
     bookingScheduleDisabledNote:
       "ໝາຍເຫດ: ຕາຕະລາງວັນທີຈັດງານກຳລັງເປີດໃຊ້ງານຢູ່. ການຕັ້ງຄ່າການຈອງຈະບໍ່ຖືກນຳໃຊ້.",
     eventDatesDisabledNote:
@@ -1170,6 +1154,9 @@ export default function CreateEvent() {
     }
 
     // --- Step 2: Time & Tickets ---
+    // An admin correcting an existing event keeps its dates, even when the sale has
+    // already started or the event is only days away.
+    const keepsOriginalDates = user?.role === "admin" && Boolean(editingEventId);
     const minAdvanceDate = new Date();
     minAdvanceDate.setHours(0, 0, 0, 0);
     minAdvanceDate.setDate(minAdvanceDate.getDate() + 5);
@@ -1215,7 +1202,7 @@ export default function CreateEvent() {
           dt.setHours(0, 0, 0, 0);
           return dt.getTime() < minAdvanceDate.getTime();
         });
-        if (hasTooEarlyDate) {
+        if (hasTooEarlyDate && !keepsOriginalDates) {
           list.push({
             id: "available-dates-min-5-days",
             step: 2,
@@ -1257,7 +1244,8 @@ export default function CreateEvent() {
             (t) =>
               t.quantity === "" ||
               t.quantity === null ||
-              t.quantity === undefined,
+              t.quantity === undefined ||
+              Number(String(t.quantity).replace(/,/g, "")) === 0,
           )
         ) {
           list.push({
@@ -1265,8 +1253,8 @@ export default function CreateEvent() {
             step: 2,
             stepTitleEn: "Time & Tickets",
             stepTitleLo: "ເວລາ & ບັດເຂົ້າຮ່ວມ",
-            fieldEn: "Ticket Tier Quantity",
-            fieldLo: "ຈຳນວນບັດ",
+            fieldEn: "Ticket Tier Quantity (at least 1)",
+            fieldLo: "ຈຳນວນບັດ (ຢ່າງໜ້ອຍ 1)",
             elementId: "field-ticket-tiers",
           });
         }
@@ -1290,7 +1278,7 @@ export default function CreateEvent() {
               const d = parseDDMMYYYYToDate(t.saleStartDate);
               return d && d.getTime() < today.getTime();
             });
-            if (hasPastStart) {
+            if (hasPastStart && !keepsOriginalDates) {
               list.push({
                 id: "ticket-tier-sale-start-past",
                 step: 2,
@@ -1374,7 +1362,7 @@ export default function CreateEvent() {
             const d = parseDDMMYYYYToDate(c.validFrom);
             return d && d.getTime() < today.getTime();
           });
-          if (hasPastCouponStart) {
+          if (hasPastCouponStart && !keepsOriginalDates) {
             list.push({
               id: "coupon-valid-from-past",
               step: 2,
@@ -1432,6 +1420,44 @@ export default function CreateEvent() {
       }
     }
 
+    // The server refuses these; say so here instead of after the SMS code.
+    if (enableCoupons) {
+      const filled = coupons.filter((c) => String(c.code ?? "").trim());
+      const codes = filled.map((c) => String(c.code).trim().toUpperCase());
+      const amount = (c: any) =>
+        Number(String(c.discount ?? "").replace(/,/g, "")) || 0;
+      const couponIssue = (id: string, fieldEn: string, fieldLo: string) =>
+        list.push({
+          id,
+          step: 2,
+          stepTitleEn: "Time & Tickets",
+          stepTitleLo: "ເວລາ & ບັດເຂົ້າຮ່ວມ",
+          fieldEn,
+          fieldLo,
+          elementId: "field-coupons",
+        });
+      if (filled.length < coupons.length)
+        couponIssue("coupon-code", "Coupon Code", "ລະຫັດຄູປອງ");
+      if (new Set(codes).size < codes.length)
+        couponIssue(
+          "coupon-code-duplicate",
+          "Each coupon needs a different code",
+          "ລະຫັດຄູປອງຕ້ອງບໍ່ຊ້ຳກັນ",
+        );
+      if (filled.some((c) => amount(c) <= 0))
+        couponIssue(
+          "coupon-discount",
+          "Coupon Discount (more than 0)",
+          "ສ່ວນຫຼຸດຄູປອງ (ຫຼາຍກວ່າ 0)",
+        );
+      if (filled.some((c) => c.type !== "fixed" && amount(c) > 100))
+        couponIssue(
+          "coupon-discount-percent",
+          "Coupon percentage cannot be over 100",
+          "ສ່ວນຫຼຸດເປັນເປີເຊັນບໍ່ສາມາດເກີນ 100",
+        );
+    }
+
     return list;
   };
 
@@ -1476,7 +1502,8 @@ export default function CreateEvent() {
     setVenueName(event.venue || "");
     setProvince(event.province || "");
     setDistrict(event.district || "");
-    setStreetAddress(event.location || "");
+    // `location` is the display text (venue, district, province); keep the typed address.
+    setStreetAddress(event.addressText || "");
     setLatitude(event.latitude);
     setLongitude(event.longitude);
     setGoogleMapsLink(event.googleMapUrl || "");
@@ -1518,6 +1545,17 @@ export default function CreateEvent() {
     setDurationLo(event.durationLo || "");
     setSelectedLanguages(event.languages || ["Lao", "English"]);
     const todayStr = getTodayDateStr();
+    // An organizer's rejected event may be reopened days later: a sale start that
+    // has passed becomes today, or it would block submitting.
+    const reopened = user?.role !== "admin" && event.status === "rejected";
+    const currentStart = (value?: string) => {
+      const start = value ? parseDDMMYYYYToDate(value) : null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return reopened && start && start.getTime() < today.getTime()
+        ? todayStr
+        : value || todayStr;
+    };
     const evEnd =
       event.endDate ||
       event.availableDates?.[event.availableDates.length - 1]?.date ||
@@ -1534,7 +1572,7 @@ export default function CreateEvent() {
                 : t.available !== undefined
                   ? String(t.available)
                   : "",
-            saleStartDate: t.saleStartDate || todayStr,
+            saleStartDate: currentStart(t.saleStartDate),
             saleEndDate: t.saleEndDate || evEnd || "",
           }))
         : [
@@ -1554,15 +1592,23 @@ export default function CreateEvent() {
       event.coupons && event.coupons.length > 0
         ? event.coupons.map((c: any) => ({
             ...c,
-            validFrom: c.validFrom || (evEnd ? todayStr : ""),
-            validUntil: c.validUntil || evEnd || "",
+            // Booking events have no end date, so their coupons get no default dates.
+            validFrom:
+              c.validFrom || (event.dateType !== "booking" && evEnd)
+                ? currentStart(c.validFrom)
+                : "",
+            validUntil:
+              c.validUntil || (event.dateType === "booking" ? "" : evEnd) || "",
           }))
         : [],
     );
     setEnableCoupons(event.coupons && event.coupons.length > 0 ? true : false);
     setHasSeating(event.hasSeating || false);
     setZoneImage(event.zoneImage || null);
-    setAvailableDates(event.availableDates || []);
+    // A booking event's saved dates come from its weekdays; they are not picked event dates.
+    setAvailableDates(
+      event.dateType === "booking" ? [] : event.availableDates || [],
+    );
     setVerticalImage(event.image || null);
     setHorizontalImage(event.image || null);
     setGalleryImages(event.exampleImages || event.galleryImages || []);
@@ -1581,7 +1627,7 @@ export default function CreateEvent() {
     setEventPrivacy(event.eventPrivacy || "public");
     setAttendeeMessage(event.attendeeMessage || "");
 
-    // Reuse the account's previous acceptance when editing an existing draft.
+    // Reuse the account's previous acceptance when editing an existing event.
     setTermsChecked(false);
     setTermsAccepted(termsAcceptanceStatus === "accepted");
     setTermsGate(termsAcceptanceStatus !== "accepted");
@@ -1625,9 +1671,6 @@ export default function CreateEvent() {
   const [isDraggingHorizontal, setIsDraggingHorizontal] = useState(false);
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
 
-  const [isSavingDraft, setIsSavingDraft] = useState(false);
-  const [draftSaved, setDraftSaved] = useState(false);
-  const [lastSavedTime, setLastSavedTime] = useState<Date | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [smsNotificationStatus, setSmsNotificationStatus] = useState<
     "accepted" | "unavailable" | null
@@ -1672,10 +1715,21 @@ export default function CreateEvent() {
   >([]);
 
   // Automatically ensure ticket tier sale dates and coupon valid dates default to current date and end of event when event date is set
+  const previousEventEnd = useRef("");
   useEffect(() => {
     if (dateType === "booking") return;
     const evEnd = getEventEndDateStr();
     const today = getTodayDateStr();
+    // An end date that was the event's last day moves with it when dates are added or
+    // removed. Otherwise a second date would leave sales closing on the first one.
+    const oldEnd = previousEventEnd.current;
+    previousEventEnd.current = evEnd;
+    const followsEvent = (value?: string) =>
+      !value?.trim() ||
+      (Boolean(oldEnd) &&
+        oldEnd !== evEnd &&
+        parseDDMMYYYYToDate(value)?.getTime() ===
+          parseDDMMYYYYToDate(oldEnd)?.getTime());
 
     if (!evEnd) {
       // If event date is not set, keep sale start/end and coupon validity dates empty
@@ -1716,7 +1770,7 @@ export default function CreateEvent() {
           hasChanges = true;
         }
 
-        if (!newEndDate || !newEndDate.trim()) {
+        if (followsEvent(newEndDate)) {
           newEndDate = evEnd;
           hasChanges = true;
         }
@@ -1745,7 +1799,7 @@ export default function CreateEvent() {
           hasChanges = true;
         }
 
-        if (!newValidUntil || !newValidUntil.trim()) {
+        if (followsEvent(newValidUntil)) {
           newValidUntil = evEnd;
           hasChanges = true;
         }
@@ -2036,7 +2090,7 @@ export default function CreateEvent() {
       document.execCommand("foreColor", false, formattedColor);
     }
 
-    // Sync content state for draft saving and form submission without re-triggering innerHTML reassignment
+    // Sync content state for form submission without re-triggering innerHTML reassignment
     isInternalEditorUpdateRef.current = true;
     setEditorContent(editorRef.current.innerHTML);
   };
@@ -2633,7 +2687,7 @@ export default function CreateEvent() {
   const prevStepRef = useRef(activeStep);
 
   useEffect(() => {
-    // Only synchronize innerHTML from external sources (e.g. initial draft load or step switch),
+    // Only synchronize innerHTML from external sources (e.g. loading an event or step switch),
     // NEVER when the update was triggered internally by typing or formatting!
     if (activeStep === 1 && editorRef.current && editorContent !== null) {
       if (isInternalEditorUpdateRef.current) {
@@ -2650,7 +2704,7 @@ export default function CreateEvent() {
     prevStepRef.current = activeStep;
   }, [activeStep, editorContent]);
 
-  const buildFormEvent = (status: "draft" | "pending_review") => ({
+  const buildFormEvent = (status: "pending_review") => ({
     mediaReferences: localEvents.find((event) => String(event.id) === String(editingEventId))?.mediaReferences,
     title: eventName.trim() || "Untitled event",
     category: eventType === "online" ? "Workshop" : category,
@@ -2714,67 +2768,6 @@ export default function CreateEvent() {
     attendeeQuestions,
     status,
   });
-
-  const draftSaveInFlight = useRef(false);
-  const handleSaveDraft = async () => {
-    if (draftSaveInFlight.current || isLoading || !termsAccepted || !token || eventsLoading) return;
-    if (!editingEventId && !eventName.trim()) return;
-    const existing = localEvents.find(
-      (event) => String(event.id) === String(editingEventId),
-    );
-    if (editingEventId && (!existing || existing.status !== "draft")) return;
-    draftSaveInFlight.current = true;
-    setIsSavingDraft(true);
-    try {
-      const payload = {
-        ...toEventPayload(buildFormEvent("draft")),
-        termsAccepted: true,
-      };
-      const result = editingEventId
-        ? await api.updateEvent(String(editingEventId), payload)
-        : await api.createEvent(payload);
-      if (!result.ok || !result.data?.event)
-        throw new Error(result.error || "Draft save failed");
-      const saved = fromBackendEvent(result.data.event);
-      // Replace local data URLs with the uploaded references returned by the API.
-      setVerticalImage((current) => current === verticalImage ? saved.image || null : current);
-      setHorizontalImage((current) => current === horizontalImage ? saved.image || null : current);
-      setGalleryImages((current) => current === galleryImages ? saved.exampleImages : current);
-      setOrganizerLogo((current) => current === organizerLogo ? saved.organizerLogo || null : current);
-      setZoneImage((current) => current === zoneImage ? saved.zoneImage || null : current);
-      setEditingEventId(saved.id);
-      setLocalEvents((events) => [
-        saved,
-        ...events.filter((event) => String(event.id) !== String(saved.id)),
-      ]);
-      setLastSavedTime(new Date());
-      setDraftSaved(true);
-      setTimeout(() => setDraftSaved(false), 3000);
-    } catch (error) {
-      setValidationError(
-        error instanceof Error ? error.message : "Could not save draft",
-      );
-    } finally {
-      draftSaveInFlight.current = false;
-      setIsSavingDraft(false);
-    }
-  };
-
-  const handleSaveDraftRef = useRef(handleSaveDraft);
-
-  useEffect(() => {
-    handleSaveDraftRef.current = handleSaveDraft;
-  }, [handleSaveDraft]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (activeTab === "createEvent") {
-        handleSaveDraftRef.current();
-      }
-    }, 120000); // 2 minutes
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
 
   const handleDragOver = (
     e: React.DragEvent,
@@ -3063,10 +3056,12 @@ export default function CreateEvent() {
     if (searchParams.get("new") !== "1" || handledNewRequest.current) return;
     handledNewRequest.current = true;
     startNewEvent();
+    // The reset above selects event dates; the "new booking" link asks for a booking.
+    if (searchParams.get("type") === "booking") setDateType("booking");
   }, [searchParams]);
 
   const handleContinue = async () => {
-    if (draftSaveInFlight.current || isLoading) return;
+    if (isLoading) return;
     // If on Step 1..3, just go to next step without validating yet
     if (activeStep < 4) {
       setValidationError(null);
@@ -3107,10 +3102,6 @@ export default function CreateEvent() {
   const completeSubmission = async (
     submissionOtp: { challengeId: string; code: string } | null,
   ): Promise<boolean> => {
-    // If a background draft save is running, wait for it to finish first
-    for (let i = 0; i < 20 && draftSaveInFlight.current; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-    }
     if (!termsAccepted) {
       const msg =
         lang === "lo"
@@ -3125,7 +3116,6 @@ export default function CreateEvent() {
     setValidationError(null);
     setSmsNotificationStatus(null);
     try {
-      // Drafts and submissions share one payload, so all four steps round-trip identically.
       const payload: Record<string, unknown> = {
         ...toEventPayload(buildFormEvent("pending_review")),
         termsAccepted: true,
@@ -3380,25 +3370,6 @@ export default function CreateEvent() {
                   </div>
 
                   <div className="flex items-center gap-3 ml-8 pb-4">
-                    {lastSavedTime && (
-                      <span className="text-xs text-gray-400 mr-2 animate-in fade-in duration-500 font-medium">
-                        {t.lastSaved}{" "}
-                        {lastSavedTime.toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    )}
-                    <button
-                      onClick={handleSaveDraft}
-                      disabled={isLoading || isSavingDraft}
-                      className="flex items-center justify-center gap-2 px-6 py-2 bg-white border border-gray-200 text-adv-slate rounded-lg text-sm font-bold hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed min-w-[140px] shadow-sm"
-                    >
-                      {isSavingDraft ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : null}
-                      {isSavingDraft ? t.saving : draftSaved ? t.saved : t.save}
-                    </button>
                     <button
                       onClick={handleContinue}
                       disabled={isLoading}
@@ -5787,51 +5758,6 @@ export default function CreateEvent() {
                       </AnimatePresence>
 
                       <div className="space-y-6">
-                        {/* Single Schedule Type Rule Info - Only show when organizer has selected data from both types */}
-                        {availableDates.length > 0 &&
-                          (bookingAvailableDays.length > 0 ||
-                            bookingTimeSlots.length > 0) && (
-                            <div className="p-3.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl flex items-start justify-between gap-3 text-amber-900 text-xs shadow-xs animate-in fade-in duration-200">
-                              <div className="flex items-start gap-2.5">
-                                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                                <div className="space-y-1">
-                                  <div className="font-bold text-amber-950 flex items-center gap-1.5">
-                                    <span>{t.singleDateTypeRule}</span>
-                                    <span className="text-[10px] uppercase font-black bg-amber-200/70 text-amber-900 px-2 py-0.5 rounded-full">
-                                      {lang === "en"
-                                        ? "1 Type Only"
-                                        : "ເລືອກໄດ້ 1 ປະເພດ"}
-                                    </span>
-                                  </div>
-                                  <p className="text-amber-800/90 leading-relaxed font-medium">
-                                    {t.singleDateTypeNote}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (dateType === "flexible") {
-                                    setBookingAvailableDays([]);
-                                    setBookingTimeSlots([]);
-                                    setBookingSlotCapacities({});
-                                  } else {
-                                    setAvailableDates([]);
-                                  }
-                                }}
-                                className="shrink-0 text-[11px] font-bold text-amber-800 hover:text-amber-950 underline underline-offset-2 px-2 py-1 hover:bg-amber-100/60 rounded-lg transition-colors"
-                              >
-                                {dateType === "flexible"
-                                  ? lang === "en"
-                                    ? "Clear Inactive Booking Data"
-                                    : "ລຶບຂໍ້ມູນການຈອງທີ່ບໍ່ໃຊ້"
-                                  : lang === "en"
-                                    ? "Clear Inactive Event Dates"
-                                    : "ລຶບວັນທີຈັດງານທີ່ບໍ່ໃຊ້"}
-                              </button>
-                            </div>
-                          )}
-
                         {/* Date Type Selection */}
                         <div>
                           <label className="block text-xs font-bold text-adv-slate mb-2">
@@ -7570,7 +7496,9 @@ export default function CreateEvent() {
                   </p>
                 ) : (
                   <OrganizerEventAnalytics
-                    events={localEvents.filter((event) => event.status !== "rejected")}
+                    events={localEvents.filter(
+                      (event) => !["rejected", "draft"].includes(event.status),
+                    )}
                     lang={lang as "en" | "lo"}
                     currency={currency}
                     onSelectEventForModal={(event) => setSelectedEvent(event)}

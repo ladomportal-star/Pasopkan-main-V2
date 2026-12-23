@@ -64,7 +64,13 @@ export function notificationStyle(notif: AppNotification, lang: Lang): Notificat
     return {
       icon: XCircle,
       ...TONES.red,
-      action: eventId ? accountAction("my-event", "Edit my event", "ແກ້ໄຂກິດຈະກຳ") : null,
+      // Rejected events are not listed under Manage Events, so open the form itself.
+      action: eventId
+        ? {
+            to: `/create?adminEdit=${encodeURIComponent(eventId)}`,
+            label: tr(lang, "Edit and resubmit", "ແກ້ໄຂ ແລະ ສົ່ງໃໝ່"),
+          }
+        : null,
     };
   }
   if (status === "pending") {
