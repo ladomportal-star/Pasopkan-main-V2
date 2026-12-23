@@ -48,6 +48,7 @@ async function assertEventOwnerOrAdmin(eventId: string, uid: string) {
       select: {
         id: true,
         title: true,
+        status: true,
         organizerId: true,
         organizer: { select: { userId: true } },
       },
@@ -226,13 +227,21 @@ export async function rescheduleOrganizerBooking(
 ) {
   const { actor } = await assertEventOwnerOrAdmin(eventId, uid);
   return db.$transaction(async (tx) => {
+    // Check-in locks the ticket too, so it cannot be used and moved at the same moment.
+    await tx.$queryRaw`SELECT o.id FROM "Order" o JOIN "OrderItem" i ON i."orderId" = o.id WHERE i.id = ${itemId}::uuid FOR UPDATE OF o`;
+    await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE "orderId" = (SELECT "orderId" FROM "OrderItem" WHERE id = ${itemId}::uuid) ORDER BY id FOR UPDATE`;
     const item = await tx.orderItem.findUnique({
       where: { id: itemId },
-      include: { order: true },
+      include: { order: { include: { items: { select: { status: true } } } } },
     });
     if (!item || item.order.eventId !== eventId) {
       throw new HttpError(404, "Booking ticket not found for this event");
     }
+    // The date belongs to the whole order, so every ticket in it has to be unused.
+    if (item.order.items.some((ticket) => ticket.status === "checked_in"))
+      throw new HttpError(409, "A ticket in this order was already used, so its day cannot change");
+    if (item.order.status !== "confirmed" || item.status !== "valid")
+      throw new HttpError(409, "This ticket is not active, so its day cannot change");
     const updatedOrder = await tx.order.update({
       where: { id: item.orderId },
       data: {
@@ -272,6 +281,8 @@ export async function createOrganizerWalkinBooking(
   body: CreateWalkinBody,
 ) {
   const { actor, event } = await assertEventOwnerOrAdmin(eventId, uid);
+  if (!["published", "sold_out", "completed"].includes(event.status))
+    throw new HttpError(409, "Walk-in tickets can only be added to a live event");
   return db.$transaction(async (tx) => {
     const tiers = await tx.ticketTier.findMany({
       where: { eventId, isActive: true },
@@ -280,8 +291,12 @@ export async function createOrganizerWalkinBooking(
     if (tiers.length === 0) {
       throw new HttpError(409, "Event has no active ticket tiers");
     }
-    const tier = (body.tierId ? tiers.find((t) => t.id === body.tierId) : tiers[0]) ?? tiers[0];
-    if (tier.quantityTotal != null && tier.quantitySold + body.quantity > tier.quantityTotal) {
+    const tier = body.tierId ? tiers.find((t) => t.id === body.tierId) : tiers[0];
+    if (!tier) throw new HttpError(409, "This ticket type is no longer available");
+    // Reserve in one statement, as online sales do, so two sales cannot take the same last ticket.
+    const reserved =
+      await tx.$executeRaw`UPDATE "TicketTier" SET "quantitySold" = "quantitySold" + ${body.quantity} WHERE id = ${tier.id}::uuid AND ("quantityTotal" IS NULL OR "quantitySold" + ${body.quantity} <= "quantityTotal")`;
+    if (!reserved) {
       throw new HttpError(409, "Selected ticket tier does not have enough remaining capacity");
     }
 
@@ -343,11 +358,6 @@ export async function createOrganizerWalkinBooking(
       }
       createdItems.push(item);
     }
-
-    await tx.ticketTier.update({
-      where: { id: tier.id },
-      data: { quantitySold: { increment: body.quantity } },
-    });
 
     await tx.auditLog.create({
       data: {

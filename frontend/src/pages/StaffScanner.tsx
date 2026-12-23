@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   QrCode,
   Users,
   UserCheck,
@@ -167,7 +166,7 @@ const translations = {
 };
 
 export default function StaffScanner() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { lang, toggleLanguage } = useLanguage();
   const { theme } = useTheme();
   const { user, token, loading: authLoading } = useAuth();
@@ -179,8 +178,8 @@ export default function StaffScanner() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState(false);
   const [eventsAttempt, setEventsAttempt] = useState(0);
-  // The link was for an event this account may not scan.
-  const [linkNotAllowed, setLinkNotAllowed] = useState(false);
+  // Why the scanner did not open: each staff link is for one event and one account.
+  const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'taken' | 'noEvent' | null>(null);
   const staffLabel =
     scannerEvents.find((ev) => ev.id === eventId)?.gateLabel ||
     searchParams.get('staffLabel') ||
@@ -212,20 +211,38 @@ export default function StaffScanner() {
     }
     let active = true;
     setEventsLoading(true);
-    api
-      .listScannerEvents({ token })
-      .then((res) => {
+    const load = async () => {
+      setEventsError(false);
+      setLinkProblem(null);
+      let requested = searchParams.get('eventId') || '';
+      const staffLink = searchParams.get('staff');
+      if (staffLink) {
+        // The first account to open a staff link becomes that staff member.
+        const claim = await api.claimStaffLink(staffLink, { token });
         if (!active) return;
-        setEventsError(!res.ok);
-        if (!res.ok) return;
-        const allowed = res.data?.events ?? [];
-        setScannerEvents(allowed);
-        const requested = searchParams.get('eventId');
-        const match = allowed.find((ev) => ev.id === requested);
-        // Never open another event silently: staff would scan at the wrong gate.
-        setLinkNotAllowed(Boolean(requested) && !match);
-        setEventId(match?.id || (requested ? '' : allowed[0]?.id) || '');
-      })
+        if (claim.status === 409 || claim.status === 404) {
+          setEventId('');
+          setLinkProblem(claim.status === 409 ? 'taken' : 'removed');
+          return;
+        }
+        if (!claim.ok || !claim.data) return setEventsError(true);
+        requested = claim.data.eventId;
+      }
+      const res = await api.listScannerEvents(requested || undefined, { token });
+      if (!active) return;
+      if (!res.ok) return setEventsError(true);
+      const allowed = res.data?.events ?? [];
+      // One scanner is for one event. Never pick one: staff would scan at the wrong gate.
+      const match = requested
+        ? allowed.find((ev) => ev.id === requested)
+        : allowed.length === 1
+          ? allowed[0]
+          : undefined;
+      setScannerEvents(match ? [match] : []);
+      setEventId(match?.id ?? '');
+      if (!match) setLinkProblem(!requested && allowed.length > 1 ? 'noEvent' : 'noAccess');
+    };
+    load()
       .finally(() => {
         if (active) setEventsLoading(false);
       });
@@ -756,29 +773,6 @@ export default function StaffScanner() {
 
       {/* Main Body */}
       <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-3 pb-3 space-y-3.5">
-        {linkNotAllowed && !eventId && scannerEvents.length > 0 && (
-          <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-            {lang === 'lo'
-              ? 'ບັນຊີນີ້ບໍ່ມີສິດສະແກນງານໃນລິ້ງນີ້. ຂໍໃຫ້ຜູ້ຈັດງານເພີ່ມທ່ານ ຫຼື ເລືອກງານອື່ນ:'
-              : 'This account cannot scan the event in this link. Ask the organizer to add you, or choose another event:'}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {scannerEvents.map((ev) => (
-                <button
-                  key={ev.id}
-                  type="button"
-                  onClick={() => {
-                    setEventId(ev.id);
-                    setLinkNotAllowed(false);
-                    setSearchParams({ eventId: ev.id });
-                  }}
-                  className="min-h-11 rounded-xl border border-amber-300 bg-white px-4 text-left font-bold text-adv-slate cursor-pointer"
-                >
-                  {ev.title}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         {eventsError ? (
           <div role="alert" className="rounded-2xl border border-gray-200 bg-white p-8 text-center space-y-4">
             <p className="text-sm font-semibold text-gray-600">
@@ -792,7 +786,7 @@ export default function StaffScanner() {
               {lang === 'lo' ? 'ລອງໃໝ່' : 'Try again'}
             </button>
           </div>
-        ) : linkNotAllowed && !eventId && scannerEvents.length > 0 ? null : scannerEvents.length === 0 ? (
+        ) : scannerEvents.length === 0 ? (
           <div
             className={`p-8 rounded-2xl border text-center space-y-2 ${
               theme === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-gray-200'
@@ -800,12 +794,27 @@ export default function StaffScanner() {
           >
             <ShieldCheck className="w-10 h-10 text-adv-orange mx-auto" />
             <h2 className="text-base font-black">
-              {lang === 'lo' ? 'ຍັງບໍ່ມີກິດຈະກຳທີ່ທ່ານໄດ້ຮັບສິດສະແກນ' : 'No Assigned Events Found'}
+              {lang === 'lo' ? 'ເປີດເຄື່ອງສະແກນບໍ່ໄດ້' : 'The scanner cannot open'}
             </h2>
-            <p className="text-xs text-gray-500 font-medium">
-              {lang === 'lo'
-                ? 'ກະລຸນາໃຫ້ຜູ້ຈັດງານເພີ່ມອີເມວບັນຊີຂອງທ່ານເປັນພະນັກງານສະແກນປີ້ກ່ອນ.'
-                : 'Ask the event organizer to assign your account email as gate staff.'}
+            <p className="text-sm text-gray-600 font-medium">
+              {{
+                noAccess:
+                  lang === 'lo'
+                    ? 'ບັນຊີນີ້ບໍ່ມີສິດສະແກນງານນີ້. ຂໍລິ້ງພະນັກງານຈາກຜູ້ຈັດງານ.'
+                    : 'This account cannot scan this event. Ask the organizer for your staff link.',
+                removed:
+                  lang === 'lo'
+                    ? 'ລິ້ງນີ້ໃຊ້ບໍ່ໄດ້ແລ້ວ. ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
+                    : 'This link no longer works. Ask the organizer for a new one.',
+                taken:
+                  lang === 'lo'
+                    ? 'ລິ້ງນີ້ຖືກໃຊ້ກັບບັນຊີອື່ນແລ້ວ. ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີນັ້ນ ຫຼື ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
+                    : 'Another account already uses this link. Sign in with that account, or ask the organizer for a new link.',
+                noEvent:
+                  lang === 'lo'
+                    ? 'ເປີດເຄື່ອງສະແກນຈາກລິ້ງພະນັກງານຂອງງານນັ້ນ.'
+                    : 'Open the scanner from the staff link of the event.',
+              }[linkProblem ?? 'noAccess']}
             </p>
           </div>
         ) : (
@@ -829,30 +838,9 @@ export default function StaffScanner() {
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  {scannerEvents.length > 1 ? (
-                    <div className="relative inline-block max-w-full">
-                      <select
-                        value={eventId}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
-                          setEventId(nextId);
-                          setSearchParams(nextId ? { eventId: nextId } : {});
-                        }}
-                        className="appearance-none bg-transparent pr-6 text-sm sm:text-base font-black truncate focus:outline-none cursor-pointer max-w-full"
-                      >
-                        {scannerEvents.map((ev) => (
-                          <option key={ev.id} value={ev.id}>
-                            {ev.title}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-adv-orange absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  ) : (
-                    <h2 className="text-sm sm:text-base font-black truncate">
+                  <h2 className="text-sm sm:text-base font-black truncate">
                       {selectedEvent.title}
                     </h2>
-                  )}
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] sm:text-xs text-gray-500 dark:text-zinc-400 font-medium">
                     {selectedEvent.date && (
                       <span className="flex items-center gap-1">

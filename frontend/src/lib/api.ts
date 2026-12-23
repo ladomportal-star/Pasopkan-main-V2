@@ -682,10 +682,18 @@ export const api = {
       opts,
     ),
 
-  listScannerEvents: (opts?: RequestOptions) =>
+  claimStaffLink: (assignmentId: string, opts?: RequestOptions) =>
+    request<{ eventId: string }>(
+      "POST",
+      `/staff-links/${encodeURIComponent(assignmentId)}/claim`,
+      {},
+      opts,
+    ),
+
+  listScannerEvents: (eventId?: string, opts?: RequestOptions) =>
     request<{ events: ScannerEvent[] }>(
       "GET",
-      "/checkins/events",
+      `/checkins/events${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`,
       undefined,
       opts,
     ),

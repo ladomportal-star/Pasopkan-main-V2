@@ -11,9 +11,16 @@ import { listScannerEvents } from "../services/staff.service.ts";
 
 const router = Router();
 
-router.get("/checkins/events", requireAuth, requireRegisteredUser, async (req, res) => {
-  res.json({ events: await listScannerEvents(req.user!.uid) });
-});
+router.get(
+  "/checkins/events",
+  requireAuth,
+  requireRegisteredUser,
+  validate({ query: lookupQuery }),
+  async (req, res) => {
+    const eventId = req.query.eventId as string | undefined;
+    res.json({ events: await listScannerEvents(req.user!.uid, eventId) });
+  },
+);
 router.get(
   "/checkins",
   requireAuth,

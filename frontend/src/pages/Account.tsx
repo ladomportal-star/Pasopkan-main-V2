@@ -192,29 +192,26 @@ const translations = {
     ticketDetails: "Ticket Verification Details",
     staffScannerLinks: "Staff QR Scanner Access Links",
     staffScannerDesc:
-      "Add a staff name now. Scanner access activates after they create or sign into a Pasopkan account.",
-    createStaffLink: "Assign Staff Scanner",
-    staffEmailLabel: "Staff Account Email or Name",
-    staffEmailPlaceholder: "Email or exact account name",
-    staffAccountHint: "Enter a name to add staff before they have an account. If they already have an account, an exact name or email activates scanner access now. Duplicate names require an email.",
-    staffEmailInvalid: "Enter a staff name or account email.",
-    staffAccountMissing: "No active account matches this email. Try the staff member’s name to add them before registration.",
-    staffAccountAmbiguous: "More than one account has that name. Use the staff member’s account email.",
-    staffAlreadyAssigned: "This person already has scanner access for this event.",
-    staffAlreadyAdded: "This staff name has already been added to this event.",
-    staffAddedPending: "Staff name added. They can scan after creating/signing into a Pasopkan account and being activated with the same name.",
+      "Add staff by name and send each person their own link. Each link opens this event only.",
+    createStaffLink: "Add staff",
+    staffEmailLabel: "Staff name",
+    staffEmailPlaceholder: "e.g. Noy",
+    staffAccountHint: "You will get a link for this person. They open it, sign in, and can scan this event only. The first account to open the link keeps it.",
+    staffEmailInvalid: "Enter the staff name.",
+    staffAlreadyAdded: "This name is already added to this event. Use another name, for example “Noy 2”.",
+    staffAddedPending: "Staff added. Send them this link.",
     staffNameLabel: "Gate / Label (Optional)",
     staffNamePlaceholder: "e.g., Gate 1 - Main Entrance",
-    generateLink: "Assign & Copy Link",
+    generateLink: "Add & get link",
     copyLink: "Copy Link",
     linkCopied: "Staff Link Copied to Clipboard!",
     showQrCode: "Show QR Code",
     openScanner: "Open Scanner",
     qrCodeModalDesc:
-      "Scan this QR code on a staff device (signed into the assigned account) to open the scanner portal immediately.",
+      "Send this link, or let this person scan the QR code with their phone. It works for one account and this event only.",
     revoke: "Revoke",
     noStaffLinks:
-      'No staff accounts assigned yet. Click "Assign Staff Scanner" above.',
+      "No staff yet. Tap “Add staff” to add the first person.",
     attendeeDirectory: "Ticket Buyers & Registration Directory",
     attendeeDirectoryDesc:
       "Track all registered ticket holders, check-in status, and their custom questionnaire responses.",
@@ -270,29 +267,26 @@ const translations = {
     ticketDetails: "ລາຍລະອຽດການຢືນຢັນປີ້",
     staffScannerLinks: "ລິ້ງສະແກນປີ້ QR ສຳລັບພະນັກງານ",
     staffScannerDesc:
-      "ເພີ່ມຊື່ພະນັກງານໄດ້ທັນທີ. ສິດສະແກນຈະເປີດໃຊ້ຫຼັງຈາກພະນັກງານສ້າງ ຫຼື ເຂົ້າບັນຊີ Pasopkan.",
-    createStaffLink: "ເພີ່ມພະນັກງານສະແກນປີ້",
-    staffEmailLabel: "ອີເມວ ຫຼື ຊື່ບັນຊີພະນັກງານ",
-    staffEmailPlaceholder: "ອີເມວ ຫຼື ຊື່ບັນຊີ",
-    staffAccountHint: "ພິມຊື່ເພື່ອເພີ່ມພະນັກງານກ່ອນມີບັນຊີໄດ້. ຖ້າມີບັນຊີແລ້ວ ໃຊ້ຊື່ທີ່ກົງກັນ ຫຼື ອີເມວເພື່ອເປີດສິດສະແກນທັນທີ. ຖ້າຊື່ຊ້ຳກັນໃຫ້ໃຊ້ອີເມວ.",
-    staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ ຫຼື ອີເມວບັນຊີ.",
-    staffAccountMissing: "ບໍ່ພົບບັນຊີຕາມອີເມວນີ້. ລອງໃສ່ຊື່ພະນັກງານເພື່ອເພີ່ມກ່ອນລົງທະບຽນ.",
-    staffAccountAmbiguous: "ພົບຫຼາຍກວ່າ 1 ບັນຊີທີ່ໃຊ້ຊື່ນີ້. ກະລຸນາໃຊ້ອີເມວຂອງພະນັກງານ.",
-    staffAlreadyAssigned: "ພະນັກງານຄົນນີ້ມີສິດສະແກນໃນ Event ນີ້ແລ້ວ.",
-    staffAlreadyAdded: "ຊື່ພະນັກງານນີ້ຖືກເພີ່ມໃນ Event ແລ້ວ.",
-    staffAddedPending: "ເພີ່ມຊື່ພະນັກງານແລ້ວ. ພະນັກງານຈະສະແກນໄດ້ຫຼັງສ້າງ/ເຂົ້າບັນຊີ Pasopkan ແລະເປີດສິດດ້ວຍຊື່ເດີມ.",
+      "ເພີ່ມພະນັກງານດ້ວຍຊື່ ແລ້ວສົ່ງລິ້ງໃຫ້ແຕ່ລະຄົນ. ແຕ່ລະລິ້ງໃຊ້ໄດ້ສະເພາະງານນີ້.",
+    createStaffLink: "ເພີ່ມພະນັກງານ",
+    staffEmailLabel: "ຊື່ພະນັກງານ",
+    staffEmailPlaceholder: "ຕົວຢ່າງ: ນ້ອຍ",
+    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງ, ເຂົ້າສູ່ລະບົບ ແລ້ວສະແກນໄດ້ສະເພາະງານນີ້. ບັນຊີທຳອິດທີ່ເປີດລິ້ງຈະເປັນເຈົ້າຂອງລິ້ງ.",
+    staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ.",
+    staffAlreadyAdded: "ຊື່ນີ້ມີໃນງານນີ້ແລ້ວ. ໃຊ້ຊື່ອື່ນ, ຕົວຢ່າງ “ນ້ອຍ 2”.",
+    staffAddedPending: "ເພີ່ມພະນັກງານແລ້ວ. ສົ່ງລິ້ງນີ້ໃຫ້ເຂົາ.",
     staffNameLabel: "ຊື່ປະຕູ / ຈຸດສະແກນ (ຖ້າມີ)",
     staffNamePlaceholder: "ເຊັ່ນ: ປະຕູ 1 - ທາງເຂົ້າຫຼັກ",
-    generateLink: "ເພີ່ມພະນັກງານ & ຄັດລອກລິ້ງ",
+    generateLink: "ເພີ່ມ ແລະ ຮັບລິ້ງ",
     copyLink: "ຄັດລອກລິ້ງ",
     linkCopied: "ຄັດລອກລິ້ງພະນັກງານສຳເລັດແລ້ວ!",
     showQrCode: "ສະແດງ QR Code",
     openScanner: "ເປີດເຄື່ອງສະແກນ",
     qrCodeModalDesc:
-      "ສະແກນ QR code ນີ້ໃນອຸປະກອນພະນັກງານ (ທີ່ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີທີ່ຖືກກຳນົດ) ເພື່ອເປີດໜ້າສະແກນທັນທີ.",
+      "ສົ່ງລິ້ງນີ້ ຫຼື ໃຫ້ຄົນນີ້ສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຊ້ໄດ້ກັບບັນຊີດຽວ ແລະ ງານນີ້ເທົ່ານັ້ນ.",
     revoke: "ຍົກເລີກ",
     noStaffLinks:
-      'ຍັງບໍ່ມີພະນັກງານສະແກນປີ້ເທື່ອ. ກົດ "ເພີ່ມພະນັກງານສະແກນປີ້" ດ້ານເທິງ.',
+      "ຍັງບໍ່ມີພະນັກງານ. ກົດ “ເພີ່ມພະນັກງານ” ເພື່ອເພີ່ມຄົນທຳອິດ.",
     attendeeDirectory: "ລາຍຊື່ຜູ້ຊື້ປີ້ ແລະ ຄຳຕອບແບບສອບຖາມ",
     attendeeDirectoryDesc:
       "ຕິດຕາມຜູ້ຖືປີ້ທັງໝົດ, ສະຖານະການເຊັກອິນ, ແລະ ຄຳຕອບແບບສອບຖາມຂອງພວກເຂົາ.",
@@ -849,16 +843,14 @@ export default function Account() {
   };
 
   // Staff Scanner Assignment Handlers (100% Backend)
-  const buildStaffScannerUrl = (staffLabel: string) => {
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
-    return `${origin}/staff-scanner?eventId=${encodeURIComponent(selectedEventId)}&staffLabel=${encodeURIComponent(staffLabel)}`;
-  };
+  /** The link itself gives access, to this event only, for the first account that opens it. */
+  const buildStaffScannerUrl = (assignmentId: string) =>
+    `${window.location.origin}/staff-scanner?eventId=${encodeURIComponent(selectedEventId)}&staff=${encodeURIComponent(assignmentId)}`;
 
   const handleAssignStaff = async () => {
-    const identifier = newStaffIdentifier.trim();
+    const name = newStaffIdentifier.trim();
     if (!selectedEventId || isAssigningStaff) return;
-    if (!identifier) {
+    if (!name) {
       setStaffFormError(t.staffEmailInvalid);
       return;
     }
@@ -867,68 +859,29 @@ export default function Account() {
     try {
       const res = await api.assignEventStaff(
         selectedEventId,
-        identifier,
+        name,
         { token },
         newStaffGateLabel.trim() || undefined,
       );
       if (!res.ok || !res.data?.staff) {
         setStaffFormError(
-          res.status === 404
-            ? t.staffAccountMissing
-            : res.status === 409
-              ? res.error?.startsWith("More than one account")
-                ? t.staffAccountAmbiguous
-                : res.error?.startsWith("A staff entry")
-                  ? t.staffAlreadyAdded
-                : t.staffAlreadyAssigned
-              : res.status === 400
-                ? t.staffEmailInvalid
-                : (res.error || (lang === "lo" ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້" : "Could not assign staff")),
+          res.status === 409
+            ? t.staffAlreadyAdded
+            : lang === "lo"
+              ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້. ກະລຸນາລອງໃໝ່."
+              : "Could not add this person. Please try again.",
         );
         return;
       }
-      const staffUser = res.data.staff.user;
-      if (!staffUser) {
-        addToast(t.staffAddedPending, "success");
-        setNewStaffIdentifier("");
-        setNewStaffGateLabel("");
-        setStaffFormError("");
-        setShowCreateStaffModal(false);
-        await refreshEventStaff(selectedEventId);
-        return;
-      }
-      const displayName =
-        res.data.staff.gateLabel ||
-        [staffUser.firstName, staffUser.lastName].filter(Boolean).join(" ") ||
-        staffUser.authEmail ||
-        identifier;
-      const url = buildStaffScannerUrl(displayName);
-      let copied = false;
-      try {
-        await copyToClipboard(url);
-        copied = true;
-      } catch {
-        // Keep the assignment even when the browser blocks clipboard access.
-      }
-      addToast(
-        copied
-          ? t.linkCopied
-          : lang === "lo"
-            ? "ເພີ່ມສິດແລ້ວ ແຕ່ຄັດລອກລິ້ງບໍ່ສຳເລັດ. ກົດປຸ່ມຄັດລອກອີກຄັ້ງ."
-            : "Staff assigned, but the link could not be copied. Use the Copy Link button.",
-        copied ? "success" : "warning",
-      );
       setNewStaffIdentifier("");
       setNewStaffGateLabel("");
-      setStaffFormError("");
       setShowCreateStaffModal(false);
+      setActiveStaffQrModal({
+        staffLabel: res.data.staff.staffName || name,
+        url: buildStaffScannerUrl(res.data.staff.id),
+      });
+      addToast(t.staffAddedPending, "success");
       await refreshEventStaff(selectedEventId);
-    } catch (error) {
-      setStaffFormError(
-        error instanceof Error
-          ? error.message
-          : (lang === "lo" ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້" : "Could not assign staff"),
-      );
     } finally {
       setIsAssigningStaff(false);
     }
@@ -2178,7 +2131,7 @@ export default function Account() {
                             : null;
                           const staffDisplayName = staffItem.staffName || accountName || "Gate Staff";
                           const staffUrl =
-                            buildStaffScannerUrl(staffItem.gateLabel || staffDisplayName);
+                            buildStaffScannerUrl(staffItem.id);
                           const assignedDateStr = staffItem.assignedAt
                             ? new Date(
                                 staffItem.assignedAt,
@@ -2207,11 +2160,14 @@ export default function Account() {
                                     · {staffItem.gateLabel}
                                   </span>
                                 )}
-                                {staffItem.user?.authEmail &&
-                                  staffDisplayName !==
-                                    staffItem.user.authEmail && (
-                                    <span className="text-[11px] text-gray-400 truncate">
-                                      ({staffItem.user.authEmail})
+                                {staffItem.userId ? (
+                                    <span className="text-xs font-bold text-emerald-700 truncate dark:text-emerald-400">
+                                      {lang === "lo" ? "ໃຊ້ງານໄດ້" : "Ready"}
+                                      {accountName && accountName !== staffDisplayName ? ` · ${accountName}` : ""}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                                      {lang === "lo" ? "ຍັງບໍ່ໄດ້ເປີດລິ້ງ" : "Link not opened yet"}
                                     </span>
                                   )}
                                 {assignedDateStr && (
@@ -4019,13 +3975,12 @@ export default function Account() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 mb-1.5">
-                    {lang === "lo"
-                      ? "ອີເມວ ຫຼື ຊື່ບັນຊີພະນັກງານ *"
-                      : "Staff Account Email or Name *"}
+                    {t.staffEmailLabel} *
                   </label>
                   <input
                     type="text"
-                    autoComplete="username"
+                    autoComplete="off"
+                    maxLength={100}
                     required
                     value={newStaffIdentifier}
                     onChange={(e) => {
