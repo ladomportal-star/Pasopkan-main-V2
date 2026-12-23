@@ -353,11 +353,35 @@ export async function createOrder(input: CreateOrderInput) {
       if ((starts && starts > new Date()) || (ends && ends < new Date()))
         throw new HttpError(409, "Tickets are outside their sale window");
     }
-    if (
-      (tier.perOrderLimit && qty > tier.perOrderLimit) ||
-      (event.maxTicketsPerOrder && qty > event.maxTicketsPerOrder)
-    )
+    if (tier.perOrderLimit && qty > tier.perOrderLimit)
       throw new HttpError(422, "Per-order ticket limit exceeded");
+    // The organizer's "Max tickets per user" counts every ticket the buyer still holds for
+    // this event, not only this order. Booking events count per visit day, so a regular
+    // guest can come back another day. Cancelled, refunded and expired tickets do not count.
+    // The event row lock above stops two simultaneous orders from both passing.
+    if (event.maxTicketsPerOrder) {
+      const owned = await tx.orderItem.count({
+        where: {
+          status: { in: ["valid", "checked_in", "pending"] },
+          order: {
+            userId: user.id,
+            eventId: event.id,
+            // Walk-in guests are stored under the organizer who added them.
+            orderNumber: { not: { startsWith: "WLK-" } },
+            ...(event.dateType === "booking"
+              ? { selectedDate: { in: [selectedDate!, `${selectedDate}T00:00:00.000Z`] } }
+              : {}),
+            OR: [{ status: "confirmed" }, { status: "pending", expiresAt: { gt: new Date() } }],
+          },
+        },
+      });
+      // Checkout reads both numbers from this message to translate it (Checkout.tsx).
+      if (owned + qty > event.maxTicketsPerOrder)
+        throw new HttpError(
+          422,
+          `The limit is ${event.maxTicketsPerOrder} per person and you already have ${owned}`,
+        );
+    }
     const subtotal = tier.priceKip * qty;
     if (!Number.isSafeInteger(subtotal) || subtotal > 2147483647)
       throw new HttpError(422, "Order amount exceeds supported limit");
