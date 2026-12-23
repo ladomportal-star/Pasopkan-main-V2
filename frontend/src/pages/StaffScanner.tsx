@@ -409,6 +409,7 @@ export default function StaffScanner() {
   const lostReplyFor = useRef('');
   const [cameraError, setCameraError] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
+  const lastListAt = useRef(0);
   const activeEventRef = useRef(eventId);
   activeEventRef.current = eventId;
 
@@ -454,13 +455,27 @@ export default function StaffScanner() {
         setCheckins([]);
         return;
       }
+      lastListAt.current = Date.now();
       const res = await api.listCheckins(targetEventId, auth);
-      if (res.ok && res.data) {
-        setCheckins(res.data.checkIns ?? []);
+      if (res.ok && res.data && activeEventRef.current === targetEventId) {
+        const rows = res.data.checkIns ?? [];
+        const known = new Set(rows.map((row) => row.id));
+        // Keep a check-in made while this list was loading.
+        setCheckins((prev) => [
+          ...prev.filter((row) => row.eventId === targetEventId && !known.has(row.id)),
+          ...rows,
+        ]);
       }
     },
     [auth],
   );
+
+  /** Add one check-in to the list. The whole list, with the other gates, is loaded again at most
+   *  every 30 seconds: at a big event it is too much to download for every guest. */
+  const addCheckin = (row: BackendCheckIn) => {
+    setCheckins((prev) => (prev.some((c) => c.id === row.id) ? prev : [row, ...prev]));
+    if (Date.now() - lastListAt.current > 30_000) void refreshCheckins(eventId);
+  };
 
   useEffect(() => {
     setScannedTicket(null);
@@ -612,7 +627,6 @@ export default function StaffScanner() {
           setFastResult({ name: checked.attendeeName, ticketType: checked.ticketType });
           clearTimeout(fastTimerRef.current);
           fastTimerRef.current = window.setTimeout(() => setFastResult(null), FAST_RESULT_MS);
-          void refreshCheckins(eventId);
           return;
         }
         // Used at another gate a moment ago, or no reply: stop and let staff decide.
@@ -718,6 +732,7 @@ export default function StaffScanner() {
     }
 
     const confirmed = res.data.checkIn;
+    if (activeEventRef.current === eventId) addCheckin(confirmed);
     // The first try did go through, so this guest is not using a ticket twice.
     const isNew =
       res.data.status === 'checked_in' ||
@@ -752,7 +767,6 @@ export default function StaffScanner() {
         result.isNew ? t.checkInSuccess : t.alreadyScanned,
         result.isNew ? 'success' : 'warning',
       );
-      await refreshCheckins(eventId);
     } finally {
       setBusy(false);
     }

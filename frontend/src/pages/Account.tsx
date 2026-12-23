@@ -845,7 +845,7 @@ export default function Account() {
   };
 
   // Staff Scanner Assignment Handlers (100% Backend)
-  /** The link itself gives access, to this event only, for the first account that opens it. */
+  /** The link itself gives access, to this event only. No account is needed. */
   const buildStaffScannerUrl = (assignmentId: string) =>
     `${window.location.origin}${scannerPath(selectedEvent ?? { id: selectedEventId })}?k=${toStaffKey(assignmentId)}`;
 
@@ -1115,7 +1115,9 @@ export default function Account() {
         email: ticket.attendeeEmail || undefined,
         phone: ticket.attendeePhone || undefined,
       });
-      if ("vibrate" in navigator) navigator.vibrate([100, 50, 100]);
+      const good =
+        !ticket.wrongDay && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
+      if ("vibrate" in navigator) navigator.vibrate(good ? [100, 50, 100] : [300, 100, 300]);
     } catch (error) {
       addToast(
         error instanceof Error ? error.message : t.invalidTicket,
@@ -1131,6 +1133,7 @@ export default function Account() {
     if (
       !scanResult ||
       scanResult.alreadyScanned ||
+      scanResult.wrongDay ||
       !selectedEventId ||
       isConfirmingEntry
     ) {

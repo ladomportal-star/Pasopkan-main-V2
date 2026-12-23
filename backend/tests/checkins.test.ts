@@ -333,6 +333,52 @@ describe("check-ins", () => {
     expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
   });
 
+  it("tells the guest when the organizer moves a booking, and refuses days that are over", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
+    const item = await db.orderItem.findUniqueOrThrow({
+      where: { ticketCode: code },
+      include: { order: true },
+    });
+    const move = async (selectedDate: string) =>
+      (
+        await request(app)
+          .patch(`/api/organizer/events/${event.id}/attendees/${item.id}/schedule`)
+          .set(host)
+          .send({ selectedDate, selectedTime: "09:00 - 11:00" })
+      ).status;
+    const told = () =>
+      db.notification.findMany({
+        where: {
+          title: "Your booking was moved",
+          data: { path: ["orderId"], equals: item.orderId },
+        },
+      });
+    expect(await move(day(-1))).toBe(422);
+    expect(await move("tomorrow")).toBe(400);
+    expect(await told()).toHaveLength(0);
+    expect(await move(day(2))).toBe(200);
+    expect(await move(day(2))).toBe(200); // saved again without a change
+    const notes = await told();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].message).toContain(day(2).split("-").reverse().join("/"));
+
+    const late = await request(app)
+      .post(`/api/organizer/events/${event.id}/walkin`)
+      .set(host)
+      .send({ attendeeName: "Late", quantity: 1, selectedDate: day(-1), markCheckedIn: true });
+    expect(late.status).toBe(422);
+  });
+
+  it("gives scanning its own request allowance", async () => {
+    const limitOf = async (path: string) =>
+      Number(/limit=(\d+)/.exec((await request(app).get(path)).headers.ratelimit ?? "")?.[1]);
+    expect(await limitOf("/api/checkins/events")).toBe(5 * (await limitOf("/api/health")));
+  });
+
   it("keeps a session that runs past midnight open until it ends", () => {
     const at = (lao: string) => new Date(`${lao}:00+07:00`);
     const late = "20:00 - 01:00";

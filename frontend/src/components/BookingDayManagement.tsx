@@ -1788,6 +1788,7 @@ export default function BookingDayManagement({
                   <label className="block text-xs font-bold mb-1">{currentLang.newDate}</label>
                   <input
                     type="date"
+                    min={todayStr}
                     value={rescheduleDate}
                     onChange={(e) => setRescheduleDate(e.target.value)}
                     className={`w-full px-3.5 py-2 rounded-xl text-sm border outline-none font-medium ${

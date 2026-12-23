@@ -1,4 +1,4 @@
-import { isBookedNow } from "./booking-window.service.ts";
+import { isBookedNow, laosToday } from "./booking-window.service.ts";
 import { checkedInBy, checkedInBySelect } from "./checkin.service.ts";
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
@@ -221,6 +221,12 @@ export async function listOrganizerAttendees(
   };
 }
 
+/** A ticket for a day that is over could never be used. */
+function assertDayNotOver(day: string, time?: string | null) {
+  if (day < laosToday(new Date()) && !isBookedNow(day, time))
+    throw new HttpError(422, "This day is over. Choose today or a later day");
+}
+
 export async function rescheduleOrganizerBooking(
   eventId: string,
   itemId: string,
@@ -228,13 +234,18 @@ export async function rescheduleOrganizerBooking(
   body: RescheduleAttendeeBody,
 ) {
   const { actor } = await assertEventOwnerOrAdmin(eventId, uid);
+  assertDayNotOver(body.selectedDate, body.selectedTime);
   return db.$transaction(async (tx) => {
     // Check-in locks the ticket too, so it cannot be used and moved at the same moment.
     await tx.$queryRaw`SELECT o.id FROM "Order" o JOIN "OrderItem" i ON i."orderId" = o.id WHERE i.id = ${itemId}::uuid FOR UPDATE OF o`;
     await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE "orderId" = (SELECT "orderId" FROM "OrderItem" WHERE id = ${itemId}::uuid) ORDER BY id FOR UPDATE`;
     const item = await tx.orderItem.findUnique({
       where: { id: itemId },
-      include: { order: { include: { items: { select: { status: true } } } } },
+      include: {
+        order: {
+          include: { items: { select: { status: true } }, user: { select: { authId: true } } },
+        },
+      },
     });
     if (!item || item.order.eventId !== eventId) {
       throw new HttpError(404, "Booking ticket not found for this event");
@@ -273,6 +284,31 @@ export async function rescheduleOrganizerBooking(
         },
       },
     });
+    // The gate refuses the old day from now on, so the guest has to know. Walk-in orders belong to
+    // the organizer's own account.
+    const { order } = item;
+    if (
+      order.userId !== actor.id &&
+      !order.orderNumber.startsWith("WLK-") &&
+      (order.selectedDate?.slice(0, 10) !== body.selectedDate ||
+        (order.selectedTime ?? null) !== (body.selectedTime ?? null))
+    ) {
+      const when = [body.selectedDate.split("-").reverse().join("/"), body.selectedTime]
+        .filter(Boolean)
+        .join(" · ");
+      await createNotification(
+        order.user.authId,
+        {
+          type: "ticket",
+          title: "Your booking was moved",
+          titleLo: "ວັນຈອງຂອງທ່ານຖືກປ່ຽນ",
+          message: `The organizer moved your booking for ${order.eventTitle} (${order.orderNumber}) to ${when}. Your ticket works only on that day.`,
+          messageLo: `ຜູ້ຈັດງານໄດ້ປ່ຽນວັນຈອງ ${order.eventTitle} (${order.orderNumber}) ເປັນ ${when}. ປີ້ໃຊ້ໄດ້ສະເພາະວັນນັ້ນ.`,
+          data: { orderId: order.id },
+        },
+        tx,
+      );
+    }
     return { booking: updatedOrder };
   });
 }
@@ -285,6 +321,7 @@ export async function createOrganizerWalkinBooking(
   const { actor, event } = await assertEventOwnerOrAdmin(eventId, uid);
   if (!["published", "sold_out", "completed"].includes(event.status))
     throw new HttpError(409, "Walk-in tickets can only be added to a live event");
+  if (event.dateType === "booking") assertDayNotOver(body.selectedDate, body.selectedTime);
   return db.$transaction(async (tx) => {
     const tiers = await tx.ticketTier.findMany({
       where: { eventId, isActive: true },

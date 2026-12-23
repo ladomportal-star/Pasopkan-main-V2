@@ -14,7 +14,7 @@ export const organizerAttendeeItemParams = z.object({
 });
 
 export const rescheduleAttendeeBody = z.object({
-  selectedDate: z.string().trim().min(1).max(40),
+  selectedDate: z.string().trim().pipe(z.iso.date()),
   selectedTime: z.string().trim().max(80).optional().nullable(),
 });
 
@@ -22,7 +22,7 @@ export const createWalkinBody = z.object({
   attendeeName: z.string().trim().min(1).max(160),
   attendeePhone: z.string().trim().max(40).optional().nullable(),
   attendeeEmail: z.string().trim().email().max(254).optional().nullable().or(z.literal("")),
-  selectedDate: z.string().trim().min(1).max(40),
+  selectedDate: z.string().trim().pipe(z.iso.date()),
   selectedTime: z.string().trim().max(80).optional().nullable(),
   tierId: z.string().uuid().optional(),
   quantity: z.coerce.number().int().min(1).max(20).default(1),
@@ -52,14 +52,22 @@ export const slotRequestBody = z.object({
   slots: z
     .array(
       z.object({
-        time: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:30"),
+        time: z
+          .string()
+          .trim()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:30"),
         capacity: z.coerce.number().int().min(1).max(100000),
       }),
     )
     .max(24)
     .default([]),
   removeSlots: z
-    .array(z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:30"))
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:30"),
+    )
     .max(24)
     .default([]),
 });
