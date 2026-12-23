@@ -447,7 +447,10 @@ export default function Account() {
   const [showBankConfirmModal, setShowBankConfirmModal] = useState(false);
   const [isSavingBank, setIsSavingBank] = useState(false);
   const [payoutRows, setPayoutRows] = useState<OrganizerPayoutRow[]>([]);
-  const [payoutsLoading, setPayoutsLoading] = useState(false);
+  // "ready" once loaded; a failed refresh later keeps the last figures on screen.
+  const [payoutsState, setPayoutsState] = useState<
+    "loading" | "error" | "ready"
+  >("loading");
   const [payoutImagePreview, setPayoutImagePreview] = useState<string | null>(
     null,
   );
@@ -592,23 +595,15 @@ export default function Account() {
 
   const refreshPayouts = useCallback(async () => {
     if (!organizerAccess || !token) return;
-    setPayoutsLoading(true);
-    try {
-      const res = await api.getOrganizerPayouts({ token });
-      if (res.ok && res.data) {
-        setBankAccount(res.data.bankAccount);
-        if (res.data.bankAccount) {
-          setBankFormData({
-            bankName: res.data.bankAccount.bankName,
-            accountName: res.data.bankAccount.accountName,
-            accountNumber: res.data.bankAccount.accountNumber,
-          });
-        }
-        setPayoutRows(res.data.payouts || []);
-      }
-    } finally {
-      setPayoutsLoading(false);
+    setPayoutsState((prev) => (prev === "ready" ? prev : "loading"));
+    const res = await api.getOrganizerPayouts({ token });
+    if (!res.ok || !res.data) {
+      setPayoutsState((prev) => (prev === "ready" ? prev : "error"));
+      return;
     }
+    setBankAccount(res.data.bankAccount);
+    setPayoutRows(res.data.payouts || []);
+    setPayoutsState("ready");
   }, [organizerAccess, token]);
 
   useEffect(() => {
@@ -3155,7 +3150,36 @@ export default function Account() {
                 </p>
               </div>
 
-              {/* Claimable Event Revenue Card */}
+              {payoutsState !== "ready" ? (
+                <div
+                  className={`rounded-3xl border py-12 px-6 text-center ${
+                    theme === "dark"
+                      ? "bg-zinc-900 border-zinc-800"
+                      : "bg-white border-gray-100"
+                  }`}
+                >
+                  {payoutsState === "loading" ? (
+                    <Loader2 className="w-7 h-7 animate-spin text-adv-orange mx-auto" />
+                  ) : (
+                    <div role="alert">
+                      <p className="text-sm font-bold text-gray-600 dark:text-zinc-300">
+                        {lang === "lo"
+                          ? "ໂຫຼດຂໍ້ມູນການໂອນເງິນບໍ່ໄດ້. ກະລຸນາລອງໃໝ່."
+                          : "Could not load your payouts. Please try again."}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void refreshPayouts()}
+                        className="mt-4 px-5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 text-white text-sm font-bold transition-colors cursor-pointer"
+                      >
+                        {lang === "lo" ? "ລອງໃໝ່" : "Try again"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+              <>
+              {/* Revenue waiting to be transferred */}
               <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-gray-50 to-slate-100 text-adv-slate p-6 sm:p-8 shadow-sm border border-gray-200">
                 <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-adv-orange/10 blur-3xl pointer-events-none" />
                 <div className="relative z-10">
@@ -3165,7 +3189,7 @@ export default function Account() {
                         <DollarSign className="w-3.5 h-3.5" />
                         {lang === "lo"
                           ? "ຍອດເງິນລໍຖ້າໂອນເຂົ້າບັນຊີ"
-                          : "Claimable Event Revenue"}
+                          : "Waiting for payout"}
                       </div>
                       <div className="text-3xl sm:text-4xl font-black tracking-tight">
                         {unclaimedRevenue.toLocaleString()}{" "}
@@ -3176,7 +3200,7 @@ export default function Account() {
                       <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
                         {lang === "lo"
                           ? `ຈາກ ${pendingPayoutEvents.length} ກິດຈະກຳທີ່ມີຍອດຂາຍລໍຖ້າໂອນ`
-                          : `Across ${pendingPayoutEvents.length} event(s) with pending settlement`}
+                          : `From ${pendingPayoutEvents.length} ${pendingPayoutEvents.length === 1 ? "event" : "events"} with sales not paid out yet`}
                       </p>
                     </div>
 
@@ -3208,8 +3232,8 @@ export default function Account() {
                                 : "-"}{" "}
                               •{" "}
                               {lang === "lo"
-                                ? `ຂາຍແລ້ວ ${ev.ticketsSold} ປີ້`
-                                : `${ev.ticketsSold} tickets sold`}
+                                ? `ຂາຍແລ້ວທັງໝົດ ${ev.ticketsSold} ປີ້`
+                                : `${ev.ticketsSold} tickets sold in total`}
                             </p>
                           </div>
                           <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
@@ -3225,6 +3249,14 @@ export default function Account() {
                     </div>
                   )}
 
+                  {!bankAccount && unclaimedRevenue > 0 && (
+                    <div className="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm font-bold text-amber-800">
+                      {lang === "lo"
+                        ? "ເພີ່ມບັນຊີທະນາຄານຂອງທ່ານຢູ່ລຸ່ມນີ້ ເພື່ອໃຫ້ Pasopkan ໂອນເງິນໃຫ້ໄດ້."
+                        : "Add your bank account below so Pasopkan can transfer this money to you."}
+                    </div>
+                  )}
+
                   {/* A recently changed payout bank is confirmed before the next transfer */}
                   {isBankRecentlyChanged && (
                     <div className="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
@@ -3232,13 +3264,13 @@ export default function Account() {
                       <div className="text-xs sm:text-sm text-amber-900 leading-relaxed">
                         <p className="font-bold text-amber-800 mb-0.5">
                           {lang === "lo"
-                            ? `ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອ ${bankChangedOn}`
-                            : `Bank account changed on ${bankChangedOn}`}
+                            ? `ບັນທຶກຂໍ້ມູນບັນຊີທະນາຄານເມື່ອ ${bankChangedOn}`
+                            : `Bank details saved on ${bankChangedOn}`}
                         </p>
                         <p className="text-amber-800/80 text-xs">
                           {lang === "lo"
-                            ? "ເພື່ອຄວາມປອດໄພ, Pasopkan ຈະຢືນຢັນການປ່ຽນແປງນີ້ກັບທ່ານກ່ອນການໂອນເງິນຄັ້ງຕໍ່ໄປ. ຖ້າທ່ານບໍ່ໄດ້ປ່ຽນ, ກະລຸນາຕິດຕໍ່ Pasopkan ທັນທີ."
-                            : "For your security, Pasopkan will confirm this change with you before the next transfer. If you didn't make this change, contact Pasopkan immediately."}
+                            ? "ເພື່ອຄວາມປອດໄພ, Pasopkan ອາດຢືນຢັນບັນຊີນີ້ກັບທ່ານກ່ອນການໂອນເງິນຄັ້ງຕໍ່ໄປ. ຖ້າທ່ານບໍ່ໄດ້ບັນທຶກເອງ, ກະລຸນາຕິດຕໍ່ Pasopkan ທັນທີ."
+                            : "For your security, Pasopkan may confirm this account with you before the next transfer. If you didn't save it, contact Pasopkan immediately."}
                         </p>
                       </div>
                     </div>
@@ -3342,6 +3374,15 @@ export default function Account() {
                                 ? "-- ເລືອກທະນາຄານ --"
                                 : "-- Choose Bank --"}
                             </option>
+                            {/* An admin can save any bank name; keep it selectable. */}
+                            {bankFormData.bankName &&
+                              !LAO_BANKS.some(
+                                (bank) => bank.name === bankFormData.bankName,
+                              ) && (
+                                <option value={bankFormData.bankName}>
+                                  {bankFormData.bankName}
+                                </option>
+                              )}
                             {LAO_BANKS.map((bank) => (
                               <option key={bank.id} value={bank.name}>
                                 {bank.name} ({bank.label})
@@ -3500,22 +3541,13 @@ export default function Account() {
                     </h3>
                     <p className="text-xs text-gray-500 dark:text-zinc-400 font-medium mt-0.5">
                       {lang === "lo"
-                        ? "ລາຍການສະຫຼຸບຍອດຂາຍ, ຄ່າທຳນຽມ, ແລະ ໃບບິນໂອນເງິນຂອງແຕ່ລະກິດຈະກຳ"
-                        : "Per-event gross sales, platform fee, net payout, and transfer slip"}
+                        ? "ຍອດຂາຍ, ຄ່າທຳນຽມ, ຍອດຮັບສຸດທິ ແລະ ໃບບິນຂອງການໂອນແຕ່ລະຄັ້ງ"
+                        : "Sales, platform fee, net payout and receipt for each transfer"}
                     </p>
                   </div>
                 </div>
 
-                {payoutsLoading ? (
-                  <div className="py-12 flex flex-col items-center justify-center text-gray-400">
-                    <Loader2 className="w-7 h-7 animate-spin text-adv-orange mb-2" />
-                    <span className="text-xs font-bold">
-                      {lang === "lo"
-                        ? "ກຳລັງໂຫຼດຂໍ້ມູນການເບີກຈ່າຍ..."
-                        : "Loading payout history..."}
-                    </span>
-                  </div>
-                ) : payoutRows.length === 0 ? (
+                {payoutRows.length === 0 ? (
                   <div className="py-12 text-center">
                     <FileText className="w-10 h-10 text-gray-300 dark:text-zinc-700 mx-auto mb-3" />
                     <p className="text-sm font-bold text-gray-500 dark:text-zinc-400">
@@ -3563,8 +3595,9 @@ export default function Account() {
                                       ? "ລໍຖ້າໂອນ"
                                       : "Pending"}
                                 </span>
-                                {bankAccount && (
-                                  <div className="relative">
+                                {/* A past transfer may have gone to an earlier account; its receipt shows which. */}
+                                {!isCompleted && bankAccount && (
+                                  <div className="relative flex">
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -3600,21 +3633,17 @@ export default function Account() {
                               <p className="text-xs text-gray-500 dark:text-zinc-400 font-medium">
                                 {row.eventDate
                                   ? formatEventDateDDMMYYYY(row.eventDate)
-                                  : "-"}{" "}
-                                •{" "}
-                                {lang === "lo"
-                                  ? `ຂາຍໄດ້ ${row.ticketsSold} ປີ້`
-                                  : `${row.ticketsSold} tickets sold`}
+                                  : "-"}
                                 {row.paidAt
-                                  ? ` • ${lang === "lo" ? "ໂອນເມື່ອ" : "Paid"} ${formatEventDateDDMMYYYY(row.paidAt)}`
+                                  ? ` • ${lang === "lo" ? "ໂອນເມື່ອ" : "Paid"} ${new Date(row.paidAt).toLocaleDateString("en-GB")}`
                                   : ""}
                               </p>
                             </div>
 
-                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between lg:justify-end gap-4 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-200/60 dark:border-zinc-800">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between lg:justify-end gap-4 sm:gap-6 lg:shrink-0 whitespace-nowrap pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-200/60 dark:border-zinc-800">
                               <div className="text-left sm:text-right">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                  {lang === "lo" ? "ຍອດຂາຍລວມ" : "Gross Sales"}
+                                  {lang === "lo" ? "ຍອດຂາຍ" : "Sales"}
                                 </p>
                                 <p className="text-xs sm:text-sm font-bold text-gray-700 dark:text-zinc-300">
                                   {row.grossKip.toLocaleString()} ₭
@@ -3664,6 +3693,8 @@ export default function Account() {
                   </div>
                 )}
               </div>
+              </>
+              )}
             </div>
           </div>
         )}
