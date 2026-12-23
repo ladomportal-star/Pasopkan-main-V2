@@ -61,12 +61,20 @@ describe("check-ins", () => {
 
   it("rejects a refunded ticket even when its order was previously confirmed", async () => {
     const { event, code } = await ticketCode("Free");
-    await db.orderItem.update({ where: { ticketCode: code }, data: { status: "refunded" } });
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { status: "refunded", attendeeName: "Noy" },
+    });
     const preview = await request(app)
       .get(`/api/checkins/lookup/${code}`)
       .set(await as("gate-host"));
     expect(preview.status).toBe(200);
-    expect(preview.body.ticket.itemStatus).toBe("refunded");
+    // The gate names the guest and ticket type when it turns a cancelled ticket away.
+    expect(preview.body.ticket).toMatchObject({
+      itemStatus: "refunded",
+      attendeeName: "Noy",
+      tierName: "Free",
+    });
     const res = await scan({ ticketCode: code, eventId: event.id });
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/not valid/);

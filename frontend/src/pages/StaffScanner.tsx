@@ -357,13 +357,17 @@ export default function StaffScanner() {
         return;
       }
 
-      const refuse = (problem: TicketProblem, ticketId = code) => {
+      const refuse = (
+        problem: TicketProblem,
+        ticketId = code,
+        guest?: { attendeeName?: string | null; tierName?: string | null },
+      ) => {
         signal('stop');
         setScannedTicket({
           code,
           ticketId,
-          attendeeName: '',
-          ticketType: '',
+          attendeeName: guest?.attendeeName || '',
+          ticketType: guest?.tierName || '',
           problem,
           answers: [],
         });
@@ -373,8 +377,8 @@ export default function StaffScanner() {
       if (ticket.eventId && String(ticket.eventId) !== String(eventId))
         return refuse('otherEvent', ticket.ticketCode);
       if (ticket.itemStatus === 'refunded' || ticket.itemStatus === 'void')
-        return refuse('cancelled', ticket.ticketCode);
-      if (ticket.orderStatus !== 'confirmed') return refuse('unpaid', ticket.ticketCode);
+        return refuse('cancelled', ticket.ticketCode, ticket);
+      if (ticket.orderStatus !== 'confirmed') return refuse('unpaid', ticket.ticketCode, ticket);
 
       const known = checkins.find((c) => c.ticketCode === ticket.ticketCode);
       const scanned: ScannedTicket = {
