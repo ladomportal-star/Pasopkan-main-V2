@@ -42,7 +42,7 @@ import {
   inChatAppBrowser,
   savedStaffPass,
   scannerPath,
-  toStaffKey,
+  staffLinkPath,
 } from '../lib/staffLink';
 import { playScanSound, unlockScanSound } from '../lib/scanSound';
 import { safeStorage } from '../lib/storage';
@@ -55,14 +55,14 @@ const SAME_TICKET_MS = 2500;
 
 export default function StaffScanner() {
   const [searchParams] = useSearchParams();
-  const { eventRef } = useParams();
+  const { eventRef, staffKey } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { lang, toggleLanguage } = useLanguage();
   const { user, token, loading: accountLoading } = useAuth();
   // A staff link is a pass of its own: it works with no account and wins over a signed-in one.
   const [pass] = useState(() => {
-    const key = searchParams.get('k');
+    const key = staffKey || searchParams.get('k');
     const linked = key ? fromStaffKey(key) : searchParams.get('staff');
     const ref = eventRef || searchParams.get('eventId') || '';
     return {
@@ -142,7 +142,7 @@ export default function StaffScanner() {
         if (pass.id) savedStaffPass.set(match.slug || match.id, pass.id);
         // Show only the event name. This also keeps the private key out of the address bar.
         const address =
-          scannerPath(match) + (pass.id && inChatAppBrowser() ? `?k=${toStaffKey(pass.id)}` : '');
+          pass.id && inChatAppBrowser() ? staffLinkPath(pass.id) : scannerPath(match);
         if (address !== location.pathname + location.search) navigate(address, { replace: true });
       }
       if (!match) setLinkProblem(!requested && allowed.length > 1 ? 'noEvent' : 'noAccess');

@@ -2,7 +2,13 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
 import { validate } from "../middlewares/validate.middleware.ts";
-import { assignEventStaff, listEventStaff, revokeEventStaff } from "../services/staff.service.ts";
+import {
+  assignEventStaff,
+  listEventStaff,
+  listStaffQuestions,
+  revokeEventStaff,
+  setStaffQuestion,
+} from "../services/staff.service.ts";
 
 const router = Router();
 const eventParams = z.object({ id: z.string().uuid() });
@@ -18,7 +24,27 @@ router.get(
   requireRegisteredUser,
   validate({ params: eventParams }),
   async (req, res) => {
-    res.json({ staff: await listEventStaff(req.params.id, req.user!.uid) });
+    const [staff, questions] = await Promise.all([
+      listEventStaff(req.params.id, req.user!.uid),
+      listStaffQuestions(req.params.id, req.user!.uid),
+    ]);
+    res.json({ staff, questions });
+  },
+);
+
+router.patch(
+  "/events/:id/staff-questions",
+  requireAuth,
+  requireRegisteredUser,
+  validate({
+    params: eventParams,
+    body: z.object({ questionId: z.string().min(1).max(200), showToStaff: z.boolean() }),
+  }),
+  async (req, res) => {
+    const { questionId, showToStaff } = req.body;
+    res.json({
+      questions: await setStaffQuestion(req.params.id, questionId, showToStaff, req.user!.uid),
+    });
   },
 );
 

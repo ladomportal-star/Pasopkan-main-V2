@@ -18,6 +18,7 @@ Disallow: /payment-methods
 Disallow: /create
 Disallow: /staff-scanner
 Disallow: /staff-scan/
+Disallow: /s/
 Disallow: /PskAdmin
 Disallow: /admin
 Disallow: /login

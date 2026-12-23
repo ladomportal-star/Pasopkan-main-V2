@@ -73,7 +73,7 @@ function AnimatedRoutes() {
   
   // Keep the same key for all layout routes so that the top-level AnimatePresence
   // doesn't unmount the entire layout, allowing the inner AnimatePresence in Layout.tsx to handle it.
-  const isLayoutRoute = !standalonePaths.includes(location.pathname) && !location.pathname.startsWith('/staff-scan/');
+  const isLayoutRoute = !standalonePaths.includes(location.pathname) && !/^\/(staff-scan|s)\//.test(location.pathname);
   const routeKey = isLayoutRoute ? 'layout' : location.pathname;
 
   return (
@@ -129,6 +129,7 @@ function AnimatedRoutes() {
         </Route>
         {/* Gate staff scan with their link and need no account */}
         <Route path="/staff-scan/:eventRef" element={<PageTransition><StaffScanner /></PageTransition>} />
+        <Route path="/s/:staffKey" element={<PageTransition><StaffScanner /></PageTransition>} />
         {/* Staff links sent before the readable address */}
         <Route path="/staff-scanner" element={<PageTransition><StaffScanner /></PageTransition>} />
         <Route path="/login" element={<PageTransition><Login /></PageTransition>} />
