@@ -4,7 +4,7 @@ import { createApp } from "../src/app.ts";
 import { db } from "../src/config/database.ts";
 import { env } from "../src/config/env.ts";
 import { paymentService } from "../src/services/payment.service.ts";
-import type { PaymentProvider } from "../src/services/payment-provider.ts";
+import { ProviderRefusedError, type PaymentProvider } from "../src/services/payment-provider.ts";
 import { releaseExpiredOrders } from "../src/services/ticket.service.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
@@ -20,12 +20,14 @@ const fakeProvider: PaymentProvider = {
   checkTransaction: async (transactionId) => pollResult ?? { outcome: "pending", transactionId },
   refund: async () => {
     refundCalls += 1;
+    if (refundError) throw refundError;
     return { refundId: `R${refundCalls}`, status: refundResult };
   },
   checkRefund: async () => ({ status: checkRefundResult }),
 };
 type RefundState = "succeeded" | "processing" | "failed";
 let refundCalls = 0;
+let refundError: Error | null = null;
 let refundResult: RefundState = "processing";
 let checkRefundResult: RefundState = "processing";
 const providerSlot = paymentService as unknown as { provider: PaymentProvider | null };
@@ -298,6 +300,7 @@ describe("sending refunds to PhaJay", () => {
   afterEach(() => {
     providerSlot.provider = null;
     paymentEnv.provider = "";
+    refundError = null;
   });
 
   /** A paid order with an approved full refund, ready to send to PhaJay. */
@@ -449,6 +452,47 @@ describe("sending refunds to PhaJay", () => {
         where: { user: { authId: "refund-auto" }, title: "Refund sent" },
       }),
     ).toBe(1);
+  });
+
+  it("lets an admin retry after PhaJay clearly refuses the refund", async () => {
+    refundError = new ProviderRefusedError("Insufficient balance");
+    const { refund, admin } = await approvedRefund("refund-refused");
+    const res = await send(refund.id, admin);
+    expect(res.status).toBe(502);
+    expect(res.body.error).toContain("Insufficient balance");
+    expect((await db.refund.findUniqueOrThrow({ where: { id: refund.id } })).status).toBe("failed");
+
+    refundError = null;
+    refundResult = "succeeded";
+    expect((await send(refund.id, admin)).body.refund.status).toBe("succeeded");
+  });
+
+  it("never resends when PhaJay's reply is lost, but lets the admin record the outcome", async () => {
+    refundResult = "failed";
+    const { payment, refund, admin } = await approvedRefund("refund-lost");
+    await send(refund.id, admin);
+
+    // The retry times out. A check on the first attempt's ID must not say this one failed.
+    checkRefundResult = "failed";
+    refundError = new Error("The operation was aborted due to timeout");
+    expect((await send(refund.id, admin)).status).toBe(502);
+    const row = await db.refund.findUniqueOrThrow({ where: { id: refund.id } });
+    expect(row).toMatchObject({ status: "processing", providerRefundId: null });
+    refundError = null;
+    await send(refund.id, admin);
+    expect(refundCalls).toBe(2);
+
+    const mark = () =>
+      request(app)
+        .post(`/api/admin/refunds/${refund.id}/mark-external`)
+        .set(admin)
+        .send({ reference: "PJ-LOST" });
+    expect((await mark()).status).toBe(409); // may still be on its way
+    await db.$executeRaw`UPDATE "Refund" SET "updatedAt" = now() - interval '5 minutes' WHERE id = ${refund.id}::uuid`;
+    expect((await mark()).body.refund.status).toBe("succeeded");
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).state).toBe(
+      "refunded",
+    );
   });
 
   it("does not resend a refund that is still processing", async () => {

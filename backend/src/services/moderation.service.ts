@@ -240,6 +240,8 @@ export async function approveRefund(uid: string, id: string) {
     // Lock order matches cancelEvent and payouts: Event first, then Payment.
     await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${initial.payment.order.eventId}::uuid FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${initial.paymentId}::uuid FOR UPDATE`;
+    // Check-in locks the ticket too, so nobody is let in while their refund is being approved.
+    await tx.$queryRaw`SELECT i.id FROM "OrderItem" i JOIN "Payment" p ON p."orderId" = i."orderId" WHERE p.id = ${initial.paymentId}::uuid ORDER BY i.id FOR UPDATE OF i`;
     const refund = await tx.refund.findUniqueOrThrow({
       where: { id },
       include: {
@@ -259,6 +261,21 @@ export async function approveRefund(uid: string, id: string) {
         409,
         "The organizer has already been paid out for this event. Recover the amount from the organizer before approving this refund.",
       );
+    // A buyer can ask for a refund and still attend while the request waits. An admin who wants
+    // to refund a used ticket anyway creates that refund themselves.
+    if (
+      refund.payment.order.event.status !== "cancelled" &&
+      refund.payment.order.items.some((item) => item.status === "checked_in")
+    ) {
+      const askedByBuyer = await tx.auditLog.count({
+        where: { action: "refund.requested", entityType: "Refund", entityId: id },
+      });
+      if (askedByBuyer > 0)
+        throw new HttpError(
+          409,
+          "This ticket was already used at the event. Reject this request; to refund it anyway, create a refund yourself.",
+        );
+    }
     const reserved = await tx.refund.aggregate({
       where: {
         paymentId: refund.paymentId,
@@ -336,7 +353,13 @@ export async function rejectRefund(uid: string, id: string) {
     const refund = await tx.refund.findUnique({
       where: { id },
       include: {
-        payment: { include: { order: { include: { user: { select: { authId: true } } } } } },
+        payment: {
+          include: {
+            order: {
+              include: { user: { select: { authId: true } }, event: { select: { status: true } } },
+            },
+          },
+        },
       },
     });
     if (!refund) throw new HttpError(404, "Refund not found");
@@ -346,6 +369,8 @@ export async function rejectRefund(uid: string, id: string) {
       data: { status: "rejected", reviewedAt: new Date(), reviewedByUserId: admin.id },
     });
     const { order } = refund.payment;
+    // Late payments and cancelled events leave no usable ticket behind.
+    const ticketValid = order.status === "confirmed" && order.event.status !== "cancelled";
     await createNotification(
       order.user.authId,
       {
@@ -353,8 +378,8 @@ export async function rejectRefund(uid: string, id: string) {
         topic: "refunds",
         title: "Refund request not approved",
         titleLo: "ຄຳຮ້ອງຂໍຄືນເງິນບໍ່ໄດ້ຮັບອະນຸມັດ",
-        message: `Your refund request for ${order.eventTitle} (${order.orderNumber}) was not approved. Your ticket is still valid. Contact Pasopkan if you have questions.`,
-        messageLo: `ຄຳຮ້ອງຂໍຄືນເງິນສຳລັບ ${order.eventTitle} (${order.orderNumber}) ບໍ່ໄດ້ຮັບອະນຸມັດ. ປີ້ຂອງທ່ານຍັງໃຊ້ໄດ້. ຕິດຕໍ່ Pasopkan ຖ້າມີຄຳຖາມ.`,
+        message: `Your refund request for ${order.eventTitle} (${order.orderNumber}) was not approved.${ticketValid ? " Your ticket is still valid." : ""} Contact Pasopkan if you have questions.`,
+        messageLo: `ຄຳຮ້ອງຂໍຄືນເງິນສຳລັບ ${order.eventTitle} (${order.orderNumber}) ບໍ່ໄດ້ຮັບອະນຸມັດ.${ticketValid ? " ປີ້ຂອງທ່ານຍັງໃຊ້ໄດ້." : ""} ຕິດຕໍ່ Pasopkan ຖ້າມີຄຳຖາມ.`,
         data: { orderId: order.id, refundId: id },
       },
       tx,
@@ -389,12 +414,16 @@ export async function createAdminRefund(uid: string, input: { reference: string;
     const reserved = await tx.refund.aggregate({
       where: {
         paymentId: payment.id,
-        status: { in: ["pending_approval", "approved", "processing", "succeeded"] },
+        // A failed refund is retried, never replaced: the retry first checks that it really failed.
+        status: { not: "rejected" },
       },
       _sum: { amountKip: true },
     });
     if ((reserved._sum.amountKip ?? 0) > 0)
-      throw new HttpError(409, "This payment already has a refund requested or approved");
+      throw new HttpError(
+        409,
+        "This payment already has a refund. If it failed, retry that one instead.",
+      );
     // PhaJay refunds whole transactions only.
     const amountKip = payment.amountKip;
     const refund = await tx.refund.create({

@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../middlewares/error.middleware.ts";
-import type {
-  PaymentCheckoutMethod,
-  PaymentProvider,
-  VerifiedPaymentWebhook,
+import {
+  ProviderRefusedError,
+  type PaymentCheckoutMethod,
+  type PaymentProvider,
+  type VerifiedPaymentWebhook,
 } from "./payment-provider.ts";
 
 type Json = Record<string, unknown>;
@@ -46,6 +47,9 @@ function safeDigestMatch(supplied: string, expected: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** 4xx answers that do not prove the request was refused: timeout, conflict, too early, rate limit. */
+const UNCLEAR_CLIENT_ERRORS = new Set([408, 409, 425, 429]);
+
 export class PhajayProvider implements PaymentProvider {
   readonly id = "phajay";
   private readonly config: {
@@ -81,6 +85,12 @@ export class PhajayProvider implements PaymentProvider {
     if (!response.ok) {
       const message =
         asString(payload.message) || asString(payload.error) || "PhaJay request failed";
+      if (
+        response.status >= 400 &&
+        response.status < 500 &&
+        !UNCLEAR_CLIENT_ERRORS.has(response.status)
+      )
+        throw new ProviderRefusedError(message);
       throw new HttpError(502, message);
     }
     return payload;
