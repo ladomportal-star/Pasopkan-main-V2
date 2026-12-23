@@ -222,6 +222,7 @@ model EventPrivateDetails {
   attendeeQuestions Json?
   ticketSaleWindows Json?
   organizerSocialLinks Json?
+  staffBuyerFields Json?
 }
 
 model EventDate {
