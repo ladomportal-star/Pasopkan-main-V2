@@ -62,6 +62,8 @@ type Payout = {
   pendingRefunds?: number;
   /** Net sales this event's recorded payouts already covered. */
   alreadyPaidGrossKip?: number;
+  /** The account a recorded payout went to; the organizer may have changed it since. */
+  paidTo?: Pick<Payout["organizer"], "bankName" | "accountNumber" | "accountHolder"> | null;
 };
 
 type Filter = "all" | "pending" | "paid";
@@ -113,6 +115,9 @@ export default function AdminPayouts({ token }: { token: string | null }) {
   /** A receipt chosen for a first payment, waiting for the admin to confirm the amount. */
   const [confirming, setConfirming] = useState<{ payout: Payout; file: File; preview: string } | null>(null);
 
+  const [viewing, setViewing] = useState<{ payout: Payout; url: string } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const options = useMemo(() => ({ token, throwOnError: true as const }), [token]);
 
   const load = useCallback(async () => {
@@ -121,8 +126,12 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     setError("");
     try {
       const result = await api.get<{ payouts: Payout[] }>("/admin/payouts", options);
-      setPayouts(result.data?.payouts ?? []);
+      // Money still to send comes first; otherwise the server's order is kept.
+      const rank = (payout: Payout) => (payout.status === "pending" ? 0 : 1);
+      setPayouts([...(result.data?.payouts ?? [])].sort((a, b) => rank(a) - rank(b)));
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       setError(err instanceof Error ? err.message : "Could not load payouts");
     } finally {
       setLoading(false);
@@ -148,7 +157,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
 
   async function saveFee(payout: Payout) {
     const feePercent = Number(feeDraft);
-    if (!Number.isInteger(feePercent) || feePercent < 0 || feePercent > 100) {
+    if (!feeDraft.trim() || !Number.isInteger(feePercent) || feePercent < 0 || feePercent > 100) {
       setError(tr("ຄ່າທຳນຽມຕ້ອງເປັນຕົວເລກເຕັມ 0–100"));
       return;
     }
@@ -199,8 +208,10 @@ export default function AdminPayouts({ token }: { token: string | null }) {
         options,
       );
       await load();
-      setMessage(tr("ອັບໂຫຼດບິນແລ້ວ — ສະຖານະເປັນ ຈ່າຍແລ້ວ"));
+      setMessage(payout.payoutId ? tr("ປ່ຽນບິນແລ້ວ") : tr("ອັບໂຫຼດບິນແລ້ວ — ສະຖານະເປັນ ຈ່າຍແລ້ວ"));
     } catch (err) {
+      // The usual refusal is that the amount changed, so show the new one with the reason.
+      await load();
       setError(err instanceof Error ? err.message : "Bill upload failed");
     } finally {
       setBusyKey("");
@@ -213,7 +224,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     try {
       const result = await api.get<{ url: string }>(`/admin/payouts/${payout.eventId}/bill?payoutId=${payout.payoutId}`, options);
       if (!result.data?.url) throw new Error("Bill image is unavailable");
-      window.open(result.data.url, "_blank", "noopener,noreferrer");
+      setViewing({ payout, url: result.data.url });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open the bill");
     } finally {
@@ -222,10 +233,21 @@ export default function AdminPayouts({ token }: { token: string | null }) {
   }
 
   function exportCsv() {
-    const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    // Spreadsheets would run text starting with = + - @ as a formula, and turn account and
+    // phone numbers into rounded numbers; ="…" keeps both exactly as written.
+    const csvCell = (value: unknown) => {
+      const text = String(value ?? "");
+      const literal = typeof value === "string" && (/^[=+\-@\t\r]/.test(text) || /^\d{5,}$/.test(text));
+      return literal ? quote(`=${quote(text)}`) : quote(text);
+    };
+    const laoTime = (iso: string | null) =>
+      iso ? new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Vientiane" }) : "";
     const rows = [
-      ["event", "event_date", "organizer", "owner_name", "owner_id", "owner_phone", "owner_email", "tickets_sold", "paid_orders", "refunded_lak", "bank", "account_holder", "account_number", "gross_lak", "fee_percent", "fee_lak", "payout_lak", "status", "paid_at", "paid_by"],
-      ...visible.map((payout) => [
+      ["event", "event_date", "organizer", "owner_name", "owner_id", "owner_phone", "owner_email", "event_tickets_sold", "event_paid_orders", "event_refunded_lak", "bank", "account_holder", "account_number", "gross_lak", "fee_percent", "fee_lak", "payout_lak", "status", "paid_at", "paid_by"],
+      ...visible.map((payout) => {
+        const bank = payout.status === "paid" ? payout.paidTo : payout.organizer;
+        return [
         payout.eventTitle,
         payout.eventStartDate,
         payout.organizer.name,
@@ -236,21 +258,23 @@ export default function AdminPayouts({ token }: { token: string | null }) {
         payout.ticketsSold,
         payout.paidOrders,
         payout.refundedKip,
-        payout.organizer.bankName,
-        payout.organizer.accountHolder,
-        payout.organizer.accountNumber,
+        bank?.bankName,
+        bank?.accountHolder,
+        bank?.accountNumber,
         payout.grossKip,
         payout.feePercent,
         payout.feeKip,
         payout.payoutKip,
         payout.status,
-        payout.paidAt,
+        laoTime(payout.paidAt),
         payout.paidBy,
-      ]),
+        ];
+      }),
     ];
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
-      new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], {
+      // The byte-order mark makes Excel read Lao text correctly.
+      new Blob(["\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], {
         type: "text/csv;charset=utf-8",
       }),
     );
@@ -259,6 +283,8 @@ export default function AdminPayouts({ token }: { token: string | null }) {
     URL.revokeObjectURL(link.href);
   }
 
+  // Never show 0 ₭ for figures that did not load.
+  const known = (amount: number) => (payouts.length === 0 && (loading || loadFailed) ? "—" : kip(amount));
   const pendingTotal = payouts.filter((p) => p.status === "pending").reduce((sum, p) => sum + p.payoutKip, 0);
   const paidTotal = payouts.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.payoutKip, 0);
   const pendingCount = payouts.filter((p) => p.status === "pending").length;
@@ -282,9 +308,9 @@ export default function AdminPayouts({ token }: { token: string | null }) {
       {message && !error && <Alert tone="success" onDismiss={() => setMessage("")}>{message}</Alert>}
 
       <StatGrid cols={3}>
-        <StatCard label={tr("ລໍຖ້າໂອນ")} value={kip(pendingTotal)} hint={tr("{0} ກິດຈະກຳ", pendingCount)} icon={<Clock />} tone={pendingCount ? "warning" : "neutral"} />
-        <StatCard label={tr("ໂອນແລ້ວ")} value={kip(paidTotal)} icon={<CircleCheck />} tone="success" />
-        <StatCard label={tr("ຄ່າທຳນຽມລະບົບ")} value={kip(totalProfitKip)} hint={tr("ຕາມຕົວກັ່ນຕອງທີ່ເລືອກ")} icon={<DollarSign />} />
+        <StatCard label={tr("ລໍຖ້າໂອນ")} value={known(pendingTotal)} hint={tr("{0} ກິດຈະກຳ", pendingCount)} icon={<Clock />} tone={pendingCount ? "warning" : "neutral"} />
+        <StatCard label={tr("ໂອນແລ້ວ")} value={known(paidTotal)} icon={<CircleCheck />} tone="success" />
+        <StatCard label={tr("ຄ່າທຳນຽມລະບົບ")} value={known(totalProfitKip)} hint={tr("ຕາມຕົວກັ່ນຕອງທີ່ເລືອກ")} icon={<DollarSign />} />
       </StatGrid>
 
       <Card padded={false}>
@@ -313,6 +339,8 @@ export default function AdminPayouts({ token }: { token: string | null }) {
 
         {loading && payouts.length === 0 ? (
           <div className="space-y-3 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>
+        ) : loadFailed && payouts.length === 0 ? (
+          <EmptyState icon={<Banknote />} title={tr("ໂຫຼດລາຍການເບີກຈ່າຍບໍ່ໄດ້")} description={tr("ກົດ ໂຫຼດໃໝ່ ເພື່ອລອງອີກຄັ້ງ.")} />
         ) : visible.length === 0 ? (
           <EmptyState icon={<Banknote />} title={tr("ບໍ່ມີລາຍການເບີກຈ່າຍ")} description={tr("ກິດຈະກຳທີ່ມີຍອດຂາຍຈະປາກົດຢູ່ບ່ອນນີ້.")} />
         ) : (
@@ -320,7 +348,8 @@ export default function AdminPayouts({ token }: { token: string | null }) {
             {visible.map((payout) => {
               const paid = payout.status === "paid";
               const editing = !paid && editingId === payout.eventId;
-              const missingBank = !payout.organizer.bankName || !payout.organizer.accountNumber;
+              const bank = paid ? payout.paidTo : payout.organizer;
+              const missingBank = !bank?.bankName || !bank?.accountNumber;
               return (
                 <li key={rowKey(payout)} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_300px]">
                   <div className="min-w-0">
@@ -442,22 +471,24 @@ export default function AdminPayouts({ token }: { token: string | null }) {
 
                   <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                     <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                      <CreditCard className="h-3.5 w-3.5" />  {tr("ບັນຊີຮັບເງິນ")}
+                      <CreditCard className="h-3.5 w-3.5" />  {paid ? tr("ໂອນເຂົ້າບັນຊີ") : tr("ບັນຊີຮັບເງິນ")}
                     </p>
-                    {missingBank ? (
-                      <Alert tone="warning">{tr("ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ")}</Alert>
+                    {missingBank && paid ? (
+                      <p className="text-sm text-slate-600">{tr("ເບິ່ງບັນຊີໃນບິນ")}</p>
+                    ) : missingBank ? (
+                      <Alert tone="warning">{tr("ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ. ຕ້ອງເພີ່ມບັນຊີກ່ອນ ຈຶ່ງບັນທຶກການໂອນໄດ້.")}</Alert>
                     ) : (
                       <div className="text-sm">
-                        <p className="font-medium text-slate-900">{payout.organizer.accountHolder || "—"}</p>
+                        <p className="font-medium text-slate-900">{bank.accountHolder || "—"}</p>
                         <p className="text-slate-600">
-                          {payout.organizer.bankName} · <span className="font-mono">{payout.organizer.accountNumber}</span>
+                          {bank.bankName} · <span className="font-mono">{bank.accountNumber}</span>
                         </p>
                       </div>
                     )}
                     {!paid && !missingBank && recentBankChangeDays(payout.organizer.bankUpdatedAt) !== null && (
                       <Alert tone="warning">
                         {tr(
-                          "ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອ {0} ວັນກ່ອນ. ໂທຫາຜູ້ຈັດງານເພື່ອຢືນຢັນກ່ອນໂອນເງິນ.",
+                          "ບັນທຶກບັນຊີທະນາຄານເມື່ອ {0} ວັນກ່ອນ. ໂທຫາຜູ້ຈັດງານເພື່ອຢືນຢັນກ່ອນໂອນເງິນ.",
                           recentBankChangeDays(payout.organizer.bankUpdatedAt),
                         )}
                       </Alert>
@@ -475,7 +506,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
                           uploadTarget.current = payout;
                           fileInput.current?.click();
                         }}
-                        disabled={busyKey === `bill:${rowKey(payout)}` || (!paid && (payout.pendingRefunds ?? 0) > 0)}
+                        disabled={busyKey === `bill:${rowKey(payout)}` || (!paid && (missingBank || (payout.pendingRefunds ?? 0) > 0))}
                         icon={<UploadCloud className="h-3.5 w-3.5" />}
                       >
                         {busyKey === `bill:${rowKey(payout)}`
@@ -498,6 +529,19 @@ export default function AdminPayouts({ token }: { token: string | null }) {
           </ul>
         )}
       </Card>
+
+      {viewing && (
+        <Modal
+          title={tr("ບິນການໂອນ")}
+          subtitle={`${viewing.payout.eventTitle} · ${kip(viewing.payout.payoutKip)}`}
+          icon={<Banknote />}
+          onClose={() => setViewing(null)}
+        >
+          <div className="p-5">
+            <img src={viewing.url} alt={tr("ບິນການໂອນ")} className="max-h-[65vh] w-full object-contain" />
+          </div>
+        </Modal>
+      )}
 
       {confirming && (
         <Modal
@@ -526,9 +570,7 @@ export default function AdminPayouts({ token }: { token: string | null }) {
               <p className="text-xs text-slate-500">{tr("ຍອດໂອນ")}</p>
               <p className="text-xl font-semibold tabular-nums text-emerald-700">{kip(confirming.payout.payoutKip)}</p>
               <p className="mt-1 text-slate-700">
-                {confirming.payout.organizer.accountNumber
-                  ? `${confirming.payout.organizer.accountHolder || confirming.payout.organizer.name} · ${confirming.payout.organizer.bankName ?? ""} ${confirming.payout.organizer.accountNumber}`
-                  : tr("ຜູ້ຈັດງານຍັງບໍ່ໄດ້ຕັ້ງບັນຊີທະນາຄານ")}
+                {`${confirming.payout.organizer.accountHolder || confirming.payout.organizer.name} · ${confirming.payout.organizer.bankName} ${confirming.payout.organizer.accountNumber}`}
               </p>
             </div>
             {!(confirming.payout.eventDateType !== "booking" && eventOver(confirming.payout)) && (

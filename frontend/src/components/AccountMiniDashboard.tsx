@@ -129,7 +129,7 @@ export const AccountMiniDashboard: React.FC<AccountMiniDashboardProps> = ({
           </div>
 
           <div className="mt-3 flex items-center justify-between text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-            <span>{lang === 'lo' ? 'ຈາກການຂາຍປີ້' : 'Ticket Sales'}</span>
+            <span>{lang === 'lo' ? 'ຍອດຂາຍປີ້ ກ່ອນຫັກຄ່າທຳນຽມ' : 'Ticket sales before fee'}</span>
             {onNavigateToPayouts && (
               <span className="underline font-bold inline-flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                 {lang === 'lo' ? 'ເບິ່ງໃບບິນ' : 'View Payouts'}

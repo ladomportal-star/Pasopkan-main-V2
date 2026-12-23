@@ -143,12 +143,16 @@ export function toEventPayload(e: FeEvent): Record<string, unknown> {
         saleStartTime: t.saleStartTime, saleEndTime: t.saleEndTime,
       })),
       organizerSocialLinks: {
-        ...(typeof e.organizerSocialLinks === "object" ? e.organizerSocialLinks : {}),
-        ...(e.eventOrganizerName ? { eventOrganizerName: str(e.eventOrganizerName) } : {}),
-        ...(e.eventOrganizerBio ? { eventOrganizerBio: str(e.eventOrganizerBio) } : {}),
-        ...(e.eventOrganizerLogo ? { eventOrganizerLogo: str(canonicalImage(e.eventOrganizerLogo)) } : {}),
-        ...(e.eventOrganizerEmail ? { eventOrganizerEmail: str(e.eventOrganizerEmail) } : {}),
-        ...(e.eventOrganizerPhone ? { eventOrganizerPhone: str(e.eventOrganizerPhone) } : {}),
+        ...(typeof e.organizerSocialLinks === "object" ? withoutDisplayUrls(e.organizerSocialLinks) : {}),
+        // The host shown on this event. Kept with the event, so what the form says is what
+        // appears, and another event's host details never change this one.
+        ...(e.organizer ? {
+          eventOrganizerName: String(e.organizer),
+          eventOrganizerBio: String(e.organizerInfo ?? ""),
+          eventOrganizerLogo: str(canonicalImage(e.organizerLogo)) ?? "",
+          eventOrganizerEmail: str(e.organizerEmail) ?? "",
+          eventOrganizerPhone: str(e.organizerPhone) ?? str(e.organizerContact) ?? "",
+        } : {}),
       },
     },
 
@@ -226,6 +230,11 @@ export function fromBackendCoupon(c: BackendEvent) {
   };
 }
 
+/** Drop the temporary display URLs that loading added; only the stored values are saved. */
+export function withoutDisplayUrls(links: Record<string, any> | null | undefined): Record<string, any> {
+  return Object.fromEntries(Object.entries(links ?? {}).filter(([key]) => !key.endsWith("Display")));
+}
+
 /** Backend `events` row (+ nested tiers/dates/coupons/organizer) -> the page-facing event shape. */
 export function fromBackendEvent(e: BackendEvent): FeEvent {
   const mediaReferences: Record<string, string> = {};
@@ -236,12 +245,16 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
   (e.galleryUrls ?? []).forEach((ref: string, i: number) => remember(ref, e.galleryUrlsDisplay?.[i]));
   const osl = (e.organizerSocialLinks ?? e.privateDetails?.organizerSocialLinks ?? {}) as Record<string, any>;
   remember(osl.eventOrganizerLogo, osl.eventOrganizerLogoDisplay);
+  remember(e.organizer?.logoUrl, e.organizer?.logoUrlDisplay);
 
+  // An empty value saved for this event means "none"; only a missing one uses the account's.
   const eventOrganizerName = osl.eventOrganizerName || e.organizer?.name || "";
-  const eventOrganizerBio = osl.eventOrganizerBio || osl.eventOrganizerInfo || e.organizer?.description || "";
-  const eventOrganizerLogo = osl.eventOrganizerLogoDisplay || osl.eventOrganizerLogo || e.organizer?.logoUrlDisplay || e.organizer?.logoUrl || "";
-  const eventOrganizerEmail = osl.eventOrganizerEmail || e.organizer?.contactEmail || "";
-  const eventOrganizerPhone = osl.eventOrganizerPhone || e.organizer?.contactPhone || "";
+  const eventOrganizerBio = osl.eventOrganizerBio ?? osl.eventOrganizerInfo ?? e.organizer?.description ?? "";
+  const eventOrganizerLogo = osl.eventOrganizerLogo === undefined
+    ? e.organizer?.logoUrlDisplay || e.organizer?.logoUrl || ""
+    : osl.eventOrganizerLogo && (osl.eventOrganizerLogoDisplay || osl.eventOrganizerLogo);
+  const eventOrganizerEmail = osl.eventOrganizerEmail ?? e.organizer?.contactEmail ?? "";
+  const eventOrganizerPhone = osl.eventOrganizerPhone ?? e.organizer?.contactPhone ?? "";
   const availableDates = (e.dates ?? []).map((d: BackendEvent) => ({
     date: day(d.date) ?? "",
     startTime: d.startTime ?? "",
@@ -347,13 +360,13 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
     buyerFields: Array.isArray(e.buyerFields) ? e.buyerFields : null,
     maxTickets: e.maxTicketsPerOrder == null ? "unlimited" : String(e.maxTicketsPerOrder),
 
-    organizer: eventOrganizerName || e.organizer?.name,
-    organizerInfo: eventOrganizerBio || e.organizer?.description,
-    organizerBio: eventOrganizerBio || e.organizer?.description,
-    organizerEmail: eventOrganizerEmail || e.organizer?.contactEmail,
-    organizerPhone: eventOrganizerPhone || e.organizer?.contactPhone,
-    organizerContact: eventOrganizerPhone || e.organizer?.contactPhone,
-    organizerLogo: eventOrganizerLogo || e.organizer?.logoUrlDisplay || e.organizer?.logoUrl,
+    organizer: eventOrganizerName,
+    organizerInfo: eventOrganizerBio,
+    organizerBio: eventOrganizerBio,
+    organizerEmail: eventOrganizerEmail,
+    organizerPhone: eventOrganizerPhone,
+    organizerContact: eventOrganizerPhone,
+    organizerLogo: eventOrganizerLogo,
     organizerId: e.organizerId,
 
     ticketTiers: (e.tiers ?? []).map((t: BackendEvent, index: number) => ({
