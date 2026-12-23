@@ -8,6 +8,9 @@ const ALLOWED = {
   // effect (via prisma -> @prisma/config): ReDoS in Schema.TemplateLiteral. Only the
   // Prisma CLI's config loader uses it, at build/migrate time on trusted input.
   "GHSA-7589-6fvf-x4pw": "prisma CLI config loader only",
+  // mysql2 (via prisma, pinned to 3.24.4): SQL injection under MySQL's NO_BACKSLASH_ESCAPES
+  // mode. Pasopkan uses PostgreSQL only; the MySQL driver is never loaded.
+  "GHSA-f763-mv98-7rv9": "prisma CLI MySQL driver; app uses PostgreSQL",
 };
 
 const SEVERE = new Set(["high", "critical"]);
