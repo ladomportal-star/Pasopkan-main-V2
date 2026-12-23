@@ -641,13 +641,7 @@ export default function StaffScanner() {
       <header className="shrink-0 bg-white">
         <div className="mx-auto w-full max-w-xl px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex items-center gap-3">
-            {selectedEvent.image && (
-              <img
-                src={selectedEvent.image}
-                alt=""
-                className="hidden h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover min-[360px]:block"
-              />
-            )}
+            <img src="/pasopkan_mark.png" alt="Pasopkan" className="h-11 w-auto shrink-0" />
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
               {staffName && (
@@ -671,7 +665,13 @@ export default function StaffScanner() {
                   .join(' · ')}
               </p>
             </div>
-            <img src="/pasopkan_mark.png" alt="Pasopkan" className="h-11 w-auto shrink-0" />
+            {selectedEvent.image && (
+              <img
+                src={selectedEvent.image}
+                alt=""
+                className="hidden h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover min-[360px]:block"
+              />
+            )}
             {languageButton}
           </div>
           <p className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-gray-600">
