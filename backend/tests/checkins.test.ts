@@ -289,4 +289,60 @@ describe("check-ins", () => {
     expect(res.status).toBe(201);
     expect(res.body.checkIn.checkedInBy).toBe("Kham Gate");
   });
+
+  it("tells lost access apart from a ticket for another event", async () => {
+    const { event, code } = await ticketCode("Free");
+    const other = await createEvent(app, await as("gate-host"));
+    const look = async (eventId: string, who: string) =>
+      request(app)
+        .get(`/api/checkins/lookup/${code}?eventId=${eventId}`)
+        .set(await as(who));
+    expect((await look(event.id, "gate-host")).status).toBe(200);
+    expect((await look(other.id, "gate-host")).status).toBe(409);
+    expect((await look(event.id, "attendee")).status).toBe(403);
+  });
+
+  it("finds a walk-in code typed in capitals", async () => {
+    const { code } = await ticketCode("Free");
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { ticketCode: "tk_walk_ab12cd34" },
+    });
+    const res = await request(app)
+      .get("/api/checkins/lookup/TK_WALK_AB12CD34")
+      .set(await as("gate-host"));
+    expect(res.body.ticket.ticketCode).toBe("tk_walk_ab12cd34");
+  });
+
+  it("says whether a repeated check-in was the caller's own", async () => {
+    const { event, code } = await ticketCode("Free");
+    await scan({ ticketCode: code, eventId: event.id });
+    const mine = await scan({ ticketCode: code, eventId: event.id });
+    expect(mine.body).toMatchObject({ status: "already_checked_in", checkedInByYou: true });
+    await db.user.create({
+      data: { authId: "scan-admin", email: "scan-admin@test.local", role: "admin" },
+    });
+    const theirs = await request(app)
+      .post("/api/checkins")
+      .set(await as("scan-admin"))
+      .send({ ticketCode: code, eventId: event.id });
+    expect(theirs.body.checkedInByYou).toBe(false);
+  });
+
+  it("lets only one win when a free ticket is scanned and cancelled together", async () => {
+    for (let i = 0; i < 6; i++) {
+      const { event, code } = await ticketCode("Free");
+      await db.event.update({
+        where: { id: event.id },
+        data: { startDate: new Date(Date.now() + 30 * 86_400_000) },
+      });
+      const { orderId } = await db.orderItem.findUniqueOrThrow({ where: { ticketCode: code } });
+      const attendee = await as("attendee");
+      const [scanned, cancelled] = await Promise.all([
+        scan({ ticketCode: code, eventId: event.id }),
+        request(app).post(`/api/tickets/${orderId}/refund`).set(attendee).send({}),
+      ]);
+      expect([scanned.status === 201, cancelled.status === 200].filter(Boolean)).toHaveLength(1);
+    }
+  });
 });

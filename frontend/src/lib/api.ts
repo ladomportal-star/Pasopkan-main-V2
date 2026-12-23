@@ -670,6 +670,7 @@ export const api = {
   ) =>
     request<{
       status: "checked_in" | "already_checked_in";
+      checkedInByYou?: boolean;
       checkIn: BackendCheckIn;
     }>("POST", "/checkins", scan, opts),
 
@@ -714,7 +715,7 @@ export const api = {
     ),
 
   /** Preview a scanned ticket code against the real order — does NOT check it in. */
-  lookupTicket: (code: string, opts?: RequestOptions) =>
+  lookupTicket: (code: string, eventId: string, opts?: RequestOptions) =>
     request<{
       ticket: {
         ticketCode: string;
@@ -738,7 +739,7 @@ export const api = {
         checkedInBy?: string | null;
         gate?: string | null;
       };
-    }>("GET", `/checkins/lookup/${encodeURIComponent(code)}`, undefined, opts),
+    }>("GET", `/checkins/lookup/${encodeURIComponent(code)}?eventId=${encodeURIComponent(eventId)}`, undefined, opts),
 
   getNotifications: (opts?: RequestOptions) =>
     request<{

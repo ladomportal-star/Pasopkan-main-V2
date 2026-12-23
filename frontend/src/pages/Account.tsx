@@ -1096,9 +1096,9 @@ export default function Account() {
     setScanResult(null);
     setIsLookingUpTicket(true);
     try {
-      const result = await api.lookupTicket(code, { token });
+      const result = await api.lookupTicket(code, selectedEventId, { token });
       const ticket = result.data?.ticket;
-      if (!result.ok && result.status !== 404 && result.status !== 403) {
+      if (!result.ok && result.status !== 404 && result.status !== 409) {
         // A bad connection says nothing about the ticket.
         throw new Error(
           lang === "lo"
@@ -1108,7 +1108,7 @@ export default function Account() {
       }
       if (!result.ok || !ticket) {
         throw new Error(
-          result.status === 403
+          result.status === 409
             ? lang === "lo"
               ? "ປີ້ນີ້ເປັນຂອງງານອື່ນ"
               : "Ticket belongs to another event"

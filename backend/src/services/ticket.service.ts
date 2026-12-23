@@ -92,6 +92,8 @@ export async function requestOrderRefund(uid: string, orderId: string, reason?: 
     // the same order payment settlement uses, so the two cannot deadlock.
     await tx.$queryRaw`SELECT id FROM "Payment" WHERE "orderId" = ${orderId}::uuid ORDER BY id FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId}::uuid FOR UPDATE`;
+    // Check-in locks the ticket, so a ticket cannot be scanned and given back at once.
+    await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE "orderId" = ${orderId}::uuid ORDER BY id FOR UPDATE`;
     const order = await tx.order.findFirst({
       where: { id: orderId, user: { authId: uid } },
       include: {

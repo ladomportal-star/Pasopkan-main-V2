@@ -340,6 +340,8 @@ export default function StaffScanner() {
     visitTime?: string;
     wrongDay?: boolean;
   } | null>(null);
+  // A check-in whose reply was lost: it may have worked on the server.
+  const lostReplyFor = useRef('');
   const [cameraError, setCameraError] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
   const activeEventRef = useRef(eventId);
@@ -369,11 +371,14 @@ export default function StaffScanner() {
     text: string;
     type: 'success' | 'error' | 'warning';
   } | null>(null);
+  const toastTimerRef = useRef<number | undefined>(undefined);
   const lastScanTimeRef = useRef<number>(0);
 
   const showToast = useCallback((text: string, type: 'success' | 'error' | 'warning') => {
     setToastMessage({ text, type });
-    setTimeout(() => {
+    // An older message's timer must not hide this one.
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null);
     }, 5000);
   }, []);
@@ -405,12 +410,21 @@ export default function StaffScanner() {
 
     setBusy(true);
     try {
-      const res = await api.lookupTicket(cleanCode, { token });
+      const res = await api.lookupTicket(cleanCode, eventId, { token });
       if (activeEventRef.current !== eventId) return;
       // A bad connection says nothing about the ticket, so never call it invalid.
-      if (!res.ok && res.status !== 404 && res.status !== 403) {
+      if (!res.ok && res.status !== 404 && res.status !== 409) {
         setScannedTicket(null);
         showToast(
+          res.status === 403
+            ? lang === 'lo'
+              ? 'ທ່ານບໍ່ມີສິດສະແກນງານນີ້ແລ້ວ. ຕິດຕໍ່ຜູ້ຈັດງານ.'
+              : 'You can no longer scan this event. Contact the organizer.'
+            : res.status === 401
+              ? lang === 'lo'
+                ? 'ໝົດເວລາເຂົ້າສູ່ລະບົບ. ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່.'
+                : 'You are signed out. Please sign in again.'
+              :
           lang === 'lo'
             ? 'ກວດສອບປີ້ບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.'
             : 'Could not check this ticket. Check the internet and try again.',
@@ -419,7 +433,7 @@ export default function StaffScanner() {
         return;
       }
       if (!res.ok || !res.data?.ticket) {
-        const problem: TicketProblem = res.status === 403 ? 'otherEvent' : 'unknown';
+        const problem: TicketProblem = res.status === 409 ? 'otherEvent' : 'unknown';
         setScannedTicket({
           ticketId: cleanCode,
           attendeeName: 'Unknown Attendee',
@@ -593,11 +607,12 @@ export default function StaffScanner() {
       );
 
       if (!res.ok || !res.data?.checkIn) {
+        if (res.status === 0) lostReplyFor.current = scannedTicket.ticketId;
         showToast(
           res.status === 0
             ? lang === 'lo'
-              ? 'ເຊັກອິນບໍ່ສຳເລັດ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.'
-              : 'Not checked in. Check the internet and try again.'
+              ? 'ບໍ່ໄດ້ຮັບຄຳຕອບ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວກົດຢືນຢັນອີກຄັ້ງ.'
+              : 'No reply. Check the internet, then press confirm again.'
             : lang === 'lo'
               ? 'ເຊັກອິນບໍ່ສຳເລັດ. ສະແກນປີ້ນີ້ອີກຄັ້ງ.'
               : res.error || 'Check-in failed',
@@ -607,6 +622,11 @@ export default function StaffScanner() {
       }
 
       const confirmed = res.data.checkIn;
+      // The first try did go through, so this guest is not using a ticket twice.
+      const isNew =
+        res.data.status === 'checked_in' ||
+        (lostReplyFor.current === scannedTicket.ticketId && Boolean(res.data.checkedInByYou));
+      lostReplyFor.current = '';
       setScannedTicket((prev) =>
         prev
           ? {
@@ -620,8 +640,8 @@ export default function StaffScanner() {
 
       if ('vibrate' in navigator) navigator.vibrate(200);
       showToast(
-        res.data.status === 'checked_in' ? t.checkInSuccess : t.alreadyScanned,
-        res.data.status === 'checked_in' ? 'success' : 'warning',
+        isNew ? t.checkInSuccess : t.alreadyScanned,
+        isNew ? 'success' : 'warning',
       );
       await refreshCheckins(eventId);
     } finally {

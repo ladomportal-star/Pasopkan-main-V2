@@ -1,7 +1,11 @@
 import { Router } from "express";
 import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
 import { validate } from "../middlewares/validate.middleware.ts";
-import { createCheckinBody, listCheckinsQuery } from "../validators/checkin.validator.ts";
+import {
+  createCheckinBody,
+  listCheckinsQuery,
+  lookupQuery,
+} from "../validators/checkin.validator.ts";
 import { getCheckinLookup, getCheckins, postCheckin } from "../controllers/checkin.controller.ts";
 import { listScannerEvents } from "../services/staff.service.ts";
 
@@ -17,7 +21,13 @@ router.get(
   validate({ query: listCheckinsQuery }),
   getCheckins,
 );
-router.get("/checkins/lookup/:code", requireAuth, requireRegisteredUser, getCheckinLookup);
+router.get(
+  "/checkins/lookup/:code",
+  requireAuth,
+  requireRegisteredUser,
+  validate({ query: lookupQuery }),
+  getCheckinLookup,
+);
 router.post(
   "/checkins",
   requireAuth,

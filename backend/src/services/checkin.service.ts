@@ -49,11 +49,12 @@ async function findTicketItem(exec: TicketFinder, ticketCode: string) {
   const exact = await exec.orderItem.findUnique({ where: { ticketCode }, include });
   if (exact) return exact;
 
-  // Printed codes are upper case; staff often type them in lower case.
+  // Order codes are upper case and walk-in codes lower case; staff may type either.
   const upper = ticketCode.toUpperCase();
-  if (upper !== ticketCode) {
-    const typed = await exec.orderItem.findUnique({ where: { ticketCode: upper }, include });
-    if (typed) return typed;
+  for (const typed of [upper, ticketCode.toLowerCase()]) {
+    if (typed === ticketCode) continue;
+    const match = await exec.orderItem.findUnique({ where: { ticketCode: typed }, include });
+    if (match) return match;
   }
 
   // Older tickets included a UUID after this compact prefix. Keep those QR
@@ -102,7 +103,12 @@ export async function scanTicket(body: CreateCheckinBody, uid: string) {
       include: { staff: true },
     });
     if (existing)
-      return { status: "already_checked_in" as const, checkIn: checkinApi(existing, current) };
+      return {
+        status: "already_checked_in" as const,
+        // Lets the scanner recognise its own check-in when the first reply was lost.
+        checkedInByYou: existing.checkedInByUserId === staff.id,
+        checkIn: checkinApi(existing, current),
+      };
     if (current.status !== "valid") throw new HttpError(409, "Ticket has already been used");
     const row = await tx.checkIn.create({
       data: { orderItemId: item.id, checkedInByUserId: staff.id, gate: body.gate, note: body.note },
@@ -121,10 +127,14 @@ export async function listCheckins(eventId: string, uid: string) {
   });
   return rows.map((row) => checkinApi(row, row.orderItem));
 }
-export async function lookupTicket(ticketCode: string, uid: string) {
+/** Pass the event being scanned so "no access" and "ticket for another event" stay apart. */
+export async function lookupTicket(ticketCode: string, uid: string, eventId?: string) {
+  if (eventId) await staffFor(db, eventId, uid);
   const item = await findTicketItem(db, ticketCode);
   if (!item) return null;
-  await staffFor(db, item.order.eventId, uid);
+  if (eventId && item.order.eventId !== eventId)
+    throw new HttpError(409, "Ticket belongs to another event");
+  if (!eventId) await staffFor(db, item.order.eventId, uid);
   return {
     ticketCode: item.ticketCode,
     itemStatus: item.status,
