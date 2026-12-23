@@ -379,6 +379,8 @@ export default function StaffScanner() {
       if (ticket.itemStatus === 'refunded' || ticket.itemStatus === 'void')
         return refuse('cancelled', ticket.ticketCode, ticket);
       if (ticket.orderStatus !== 'confirmed') return refuse('unpaid', ticket.ticketCode, ticket);
+      if (ticket.refundWaiting && !ticket.alreadyCheckedIn)
+        return refuse('refundWaiting', ticket.ticketCode, ticket);
 
       const known = checkins.find((c) => c.ticketCode === ticket.ticketCode);
       const scanned: ScannedTicket = {

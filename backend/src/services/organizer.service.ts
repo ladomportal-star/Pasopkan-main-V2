@@ -5,7 +5,12 @@ import {
   isBookedNow,
   laosToday,
 } from "./booking-window.service.ts";
-import { checkedInBy, checkedInBySelect } from "./checkin.service.ts";
+import {
+  checkedInBy,
+  checkedInBySelect,
+  refundWaiting,
+  waitingRefundSelect,
+} from "./checkin.service.ts";
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
@@ -177,6 +182,7 @@ export async function listOrganizerAttendees(
             selectedDate: true,
             selectedTime: true,
             paidAt: true,
+            payments: waitingRefundSelect,
           },
         },
       },
@@ -192,6 +198,7 @@ export async function listOrganizerAttendees(
       attendeeEmail: ticket.attendeeEmail ?? order.buyerEmail,
       attendeePhone: ticket.attendeePhone ?? order.buyerPhone,
       orderNumber: order.orderNumber,
+      refundWaiting: refundWaiting(order),
       selectedDate: order.selectedDate,
       selectedTime: order.selectedTime,
       paidAt: order.paidAt,

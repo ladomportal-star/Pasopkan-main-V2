@@ -71,7 +71,7 @@ const translations = {
       manageEvent: 'Manage Item',
       refund: 'Request Refund',
       refundConfirmTitle: 'Request Refund?',
-      refundConfirmDesc: 'Are you sure you want to refund your tickets for {event}? Refunds will be processed 4-5 business days after the event ends.',
+      refundConfirmDesc: 'Are you sure you want to refund your tickets for {event}? Your QR code stops working as soon as you ask. Refunds will be processed 4-5 business days after the event ends.',
       confirmRefund: 'Confirm Refund',
       cancelFree: 'Cancel ticket',
       cancelFreeTitle: 'Cancel your free ticket?',
@@ -82,6 +82,8 @@ const translations = {
       cancel: 'Cancel',
       refundSuccess: 'Refund request submitted successfully!',
       refundInProgress: 'Refund in Progress',
+      refundWaiting: 'Refund waiting for approval',
+      refundWaitingDesc: 'Your ticket cannot be used while we check your request. If it is not approved, your ticket works again.',
       refundStepSubmitted: 'Request Sent',
       refundStepProcessing: 'Bank Review',
       refundStepCompleted: 'Funds Credited',
@@ -157,7 +159,7 @@ const translations = {
       manageEvent: 'ຈັດການກິດຈະກຳ',
       refund: 'ຂໍຄືນເງິນ',
       refundConfirmTitle: 'ຕ້ອງການຄືນເງິນປີ້?',
-      refundConfirmDesc: 'ທ່ານແນ່ໃຈບໍ່ວ່າຕ້ອງການຄືນເງິນປີ້ສຳລັບ {event}? ການຄືນເງິນຈະຖືກປະມວນຜົນພາຍໃນ 4-5 ມື້ລັດຖະການ ຫຼັງຈາກກິດຈະກຳສິ້ນສຸດ.',
+      refundConfirmDesc: 'ທ່ານແນ່ໃຈບໍ່ວ່າຕ້ອງການຄືນເງິນປີ້ສຳລັບ {event}? QR ຈະໃຊ້ບໍ່ໄດ້ທັນທີທີ່ທ່ານຂໍ. ການຄືນເງິນຈະຖືກປະມວນຜົນພາຍໃນ 4-5 ມື້ລັດຖະການ ຫຼັງຈາກກິດຈະກຳສິ້ນສຸດ.',
       confirmRefund: 'ຢືນຢັນການຄືນເງິນ',
       cancelFree: 'ຍົກເລີກປີ້',
       cancelFreeTitle: 'ຍົກເລີກປີ້ຟຣີຂອງທ່ານບໍ?',
@@ -168,6 +170,8 @@ const translations = {
       cancel: 'ຍົກເລີກ',
       refundSuccess: 'ສົ່ງຄຳຮ້ອງຂໍຄືນເງິນສຳເລັດແລ້ວ!',
       refundInProgress: 'ກຳລັງດຳເນີນການຄືນເງິນ',
+      refundWaiting: 'ລໍຖ້າອະນຸມັດຄືນເງິນ',
+      refundWaitingDesc: 'ປີ້ໃຊ້ບໍ່ໄດ້ໃນລະຫວ່າງກວດສອບຄຳຂໍ. ຖ້າບໍ່ໄດ້ຮັບອະນຸມັດ ປີ້ຈະໃຊ້ໄດ້ຄືເກົ່າ.',
       refundStepSubmitted: 'ສົ່ງຄຳຮ້ອງແລ້ວ',
       refundStepProcessing: 'ກວດສອບທະນາຄານ',
       refundStepCompleted: 'ໂອນເງິນສຳເລັດ',
@@ -203,6 +207,8 @@ interface PurchasedTicket {
   scannedCount: number;
   selectedDate?: string;
   selectedTime?: string;
+  /** Asked for a refund that nobody approved yet. The ticket works again if it is rejected. */
+  refundWaiting: boolean;
   /** Nothing was paid, so it is cancelled on the spot instead of refunded. */
   isFree: boolean;
 }
@@ -305,6 +311,7 @@ export default function Dashboard() {
             scannedCount: items.filter((it) => it.status === 'checked_in').length,
             selectedDate: o.selectedDate,
             selectedTime: o.selectedTime,
+            refundWaiting: refundStatus === 'pending_approval' && o.status === 'confirmed' && !isVoid,
             isFree: Number(o.totalKip) === 0,
           };
         });
@@ -429,7 +436,7 @@ export default function Dashboard() {
         ? 'pending_refund'
         : 'refunded';
       setTickets((prev) =>
-        prev.map((t) => (t.id === ticket.id ? { ...t, status: nextStatus } : t)),
+        prev.map((t) => (t.id === ticket.id ? { ...t, status: nextStatus, refundWaiting: nextStatus === 'pending_refund' } : t)),
       );
       setActiveTab('past');
     } catch (err) {
@@ -579,7 +586,7 @@ export default function Dashboard() {
                             {isTicketRefunded(ticket) && (
                               <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5 stroke-[2.5]" />
-                                <span>{ticket.isFree || ticket.status === 'cancelled' ? t.cancelledBadge : ticket.status === 'pending_refund' ? t.refundInProgress : t.refundSuccessBadge}</span>
+                                <span>{ticket.isFree || ticket.status === 'cancelled' ? t.cancelledBadge : ticket.refundWaiting ? t.refundWaiting : ticket.status === 'pending_refund' ? t.refundInProgress : t.refundSuccessBadge}</span>
                               </span>
                             )}
                             {!isTicketPastStatus && !isTicketRefunded(ticket) && ticket.scannedCount > 0 && (
@@ -627,6 +634,11 @@ export default function Dashboard() {
                           </div>
                         </div>
 
+                        {ticket.refundWaiting && (
+                          <p className={`text-xs font-medium ${theme === 'dark' ? 'text-zinc-300' : 'text-gray-600'}`}>
+                            {t.refundWaitingDesc}
+                          </p>
+                        )}
                         {!isTicketRefunded(ticket) && (
                           <div className={`pt-2.5 mt-2 border-t ${theme === 'dark' ? 'border-zinc-800/80' : 'border-gray-100'}`}>
                             {!isTicketPastStatus ? (

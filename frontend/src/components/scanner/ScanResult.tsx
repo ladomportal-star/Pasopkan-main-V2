@@ -4,7 +4,7 @@ import { formatEventDateDDMMYYYY, todayInLaos } from '../../lib/dateFormat';
 import { shownTicketCode } from '../../lib/ticketCode';
 import { laosDateTime, type ScannerText } from './scannerText';
 
-export type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled';
+export type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled' | 'refundWaiting';
 export type Group = { position: number; total: number; checkedIn: number };
 
 export interface ScannedTicket {
