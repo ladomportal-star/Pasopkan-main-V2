@@ -60,7 +60,7 @@ import {
   type EventStaffAssignment,
 } from "../lib/api";
 import { motion, AnimatePresence } from "motion/react";
-import { LaoEvent, Coupon } from "../data/events";
+import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
@@ -1329,15 +1329,19 @@ export default function Account() {
     }
   };
 
+  const fillHostForm = (event: any) => {
+    setEventOrganizerName(event.organizer || "");
+    setEventOrganizerBio(event.organizerInfo || "");
+    setEventOrganizerLogo(event.organizerLogo || "");
+    setEventOrganizerEmail(event.organizerEmail || "");
+    setEventOrganizerPhone(event.organizerPhone || "");
+  };
+
   // Fill the host form when another event is opened. Background refreshes of the same event
   // must not run this: they would erase what the organizer is typing.
   useEffect(() => {
     if (!selectedEvent?.id) return;
-    setEventOrganizerName(selectedEvent.organizer || "");
-    setEventOrganizerBio(selectedEvent.organizerInfo || "");
-    setEventOrganizerLogo(selectedEvent.organizerLogo || "");
-    setEventOrganizerEmail(selectedEvent.organizerEmail || "");
-    setEventOrganizerPhone(selectedEvent.organizerPhone || "");
+    fillHostForm(selectedEvent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEvent?.id]);
 
@@ -1418,12 +1422,7 @@ export default function Account() {
 
       // Show what was stored: a new logo now has its own address and is not uploaded again.
       if (res.data?.event) {
-        const saved = fromBackendEvent(res.data.event);
-        setEventOrganizerName(saved.organizer || "");
-        setEventOrganizerBio(saved.organizerInfo || "");
-        setEventOrganizerLogo(saved.organizerLogo || "");
-        setEventOrganizerEmail(saved.organizerEmail || "");
-        setEventOrganizerPhone(saved.organizerPhone || "");
+        fillHostForm(fromBackendEvent(res.data.event));
       }
       await loadMyEvents();
 
@@ -2823,105 +2822,50 @@ export default function Account() {
             )}
 
             {manageEventSubTab === "owner_profile" && (
-              <div className="space-y-6">
-                {/* Notice / Context card */}
-                <div
-                  className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border flex items-start gap-3.5 transition-colors ${
-                    theme === "dark"
-                      ? "bg-zinc-900/70 border-zinc-800 text-zinc-300"
-                      : "bg-orange-50/60 border-orange-200/70 text-slate-700"
-                  }`}
-                >
-                  <div className="p-2 rounded-xl bg-adv-orange/10 text-adv-orange shrink-0 mt-0.5">
-                    <User className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1 text-xs sm:text-sm leading-relaxed">
-                    <h4 className="font-bold text-adv-slate dark:text-white text-sm sm:text-base">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="px-5 pt-5 sm:px-7 sm:pt-7">
+                    <h3 className="text-lg font-bold text-adv-slate dark:text-white">
+                      {lang === "lo" ? "ໂປຣໄຟລ໌ຜູ້ຈັດງານ" : "Host profile"}
+                    </h3>
+                    <p className="mt-1 text-sm font-medium text-gray-500 dark:text-zinc-400">
                       {lang === "lo"
-                        ? `ໂປຣໄຟລ໌ & Bio ສະເພາະສຳລັບງານ "${selectedEvent.title}"`
-                        : `Personal Profile & Bio for "${selectedEvent.title}"`}
-                    </h4>
-                    <p className="text-gray-500 dark:text-zinc-400">
-                      {lang === "lo"
-                        ? "ທຸກໆງານຂອງທ່ານຈະມີໂປຣໄຟລ໌, ໂລໂກ້ ແລະ Bio ສະເພາະເປັນຂອງຕົນເອງ. ການປັບປຸງຂໍ້ມູນໃນໜ້ານີ້ຈະສະແດງສະເພາະໃນໜ້າລາຍລະອຽດຂອງງານນີ້ເທົ່ານັ້ນ ແລະ ບໍ່ກະທົບກັບງານອື່ນຂອງທ່ານ."
-                        : "Every event has its own host name, logo and bio. Updates made here apply directly to this event's public details page without affecting your other events."}
+                        ? "ສະແດງໃນໜ້າຂອງງານນີ້ເທົ່ານັ້ນ. ງານອື່ນຂອງທ່ານບໍ່ປ່ຽນ."
+                        : "Shown on this event's page only. Your other events do not change."}
                     </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
-                  {/* Left: Edit Form (7 cols) */}
-                  <div
-                    className={`lg:col-span-7 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border shadow-sm space-y-6 transition-all ${
-                      theme === "dark"
-                        ? "bg-zinc-900 border-zinc-800 text-white"
-                        : "bg-white border-gray-150 text-adv-slate"
-                    }`}
-                  >
-                    <div>
-                      <h3 className="text-base sm:text-lg font-bold">
-                        {lang === "lo"
-                          ? "ແກ້ໄຂຂໍ້ມູນໂປຣໄຟລ໌ ແລະ Bio"
-                          : "Edit Event Profile & Bio"}
-                      </h3>
-                      <p className="text-xs text-gray-400 font-medium mt-0.5">
-                        {lang === "lo"
-                          ? "ຂໍ້ມູນນີ້ຈະສະແດງໃນກ່ອງຜູ້ຈັດງານໃນໜ້າລາຍລະອຽດກິດຈະກຳ"
-                          : "This information is publicly presented in the host card on the event page."}
-                      </p>
-                    </div>
-
                     {hostProfileClosed && (
-                      <p className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs font-semibold text-gray-600">
+                      <p className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm font-semibold text-gray-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
                         {lang === "lo"
                           ? "ງານນີ້ຈົບ ຫຼື ຖືກຍົກເລີກແລ້ວ, ຈຶ່ງແກ້ໄຂບໍ່ໄດ້."
                           : "This event is over or cancelled, so its profile can no longer be changed."}
                       </p>
                     )}
-                    <fieldset
-                      disabled={hostProfileClosed || isSavingEventProfile}
-                      className="space-y-6 min-w-0 disabled:opacity-60"
-                    >
-                    {/* Event Organizer / Host Name */}
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
-                        {lang === "lo" ? "ຊື່ຜູ້ຈັດງານ / ຍີ່ຫໍ້ (Host / Brand Name)" : "Host / Organizer Name"}
-                        <span className="text-adv-orange ml-1">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={eventOrganizerName}
-                        onChange={(e) => setEventOrganizerName(e.target.value)}
-                        placeholder={lang === "lo" ? "ຕົວຢ່າງ: Vang Vieng Rock Fest, Chef Somxay..." : "e.g. Vang Vieng Rock Fest, Chef Alex..."}
-                        className={`w-full px-4 py-3 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                          theme === "dark"
-                            ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                            : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                        }`}
-                      />
-                    </div>
+                  </div>
 
-                    {/* Logo / Avatar Upload */}
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
-                        {lang === "lo" ? "ຮູບໂປຣໄຟລ໌ / ໂລໂກ້ງານ (Logo / Avatar)" : "Event Host Logo / Avatar"}
-                      </label>
-                      <div className="flex flex-col sm:flex-row items-center gap-4">
-                        <div className="w-20 h-20 rounded-2xl border-2 border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-zinc-950 shadow-inner relative group">
+                  <fieldset
+                    disabled={hostProfileClosed || isSavingEventProfile}
+                    className="min-w-0 disabled:opacity-60"
+                  >
+                    <div className="space-y-6 px-5 py-6 sm:px-7">
+                      {/* Logo and name belong together, as on the event page */}
+                      <div className="flex items-center gap-4 sm:gap-5">
+                        <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-700">
                           {eventOrganizerLogo ? (
                             <img
                               src={eventOrganizerLogo}
-                              alt="Host Logo"
-                              className="w-full h-full object-cover"
+                              alt={lang === "lo" ? "ໂລໂກ້ຜູ້ຈັດງານ" : "Host logo"}
+                              className="h-full w-full object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full bg-gradient-to-tr from-adv-orange to-amber-500 flex items-center justify-center text-white font-black text-2xl">
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-adv-orange to-amber-500 text-3xl font-black text-white">
                               {(eventOrganizerName || selectedEvent.title || "P").charAt(0).toUpperCase()}
                             </div>
                           )}
                         </div>
-
-                        <div className="flex-1 space-y-2 text-center sm:text-left">
+                        <div className="min-w-0">
+                          <p className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                            {lang === "lo" ? "ໂລໂກ້ ຫຼື ຮູບ" : "Logo or photo"}
+                          </p>
                           <input
                             ref={eventLogoInputRef}
                             type="file"
@@ -2929,180 +2873,207 @@ export default function Account() {
                             onChange={handleEventLogoUpload}
                             className="hidden"
                           />
-                          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               onClick={() => eventLogoInputRef.current?.click()}
                               disabled={eventLogoUploading}
-                              className="px-3.5 py-2 rounded-xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-adv-slate transition-colors hover:border-adv-orange hover:text-adv-orange cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
                             >
                               {eventLogoUploading ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
-                                <Camera className="w-3.5 h-3.5" />
+                                <Camera className="h-4 w-4" />
                               )}
-                              <span>
-                                {eventOrganizerLogo
-                                  ? (lang === "lo" ? "ປ່ຽນຮູບໂລໂກ້" : "Change Logo")
-                                  : (lang === "lo" ? "ອັບໂຫຼດຮູບໂລໂກ້" : "Upload Logo")}
-                              </span>
+                              {eventOrganizerLogo
+                                ? lang === "lo"
+                                  ? "ປ່ຽນ"
+                                  : "Change"
+                                : lang === "lo"
+                                  ? "ອັບໂຫຼດ"
+                                  : "Upload"}
                             </button>
                             {eventOrganizerLogo && (
                               <button
                                 type="button"
                                 onClick={() => setEventOrganizerLogo("")}
-                                className="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-gray-600 dark:text-zinc-300 font-bold text-xs transition-colors cursor-pointer"
+                                className="min-h-11 rounded-xl px-3 text-sm font-bold text-gray-500 transition-colors hover:text-red-600 cursor-pointer disabled:cursor-not-allowed dark:text-zinc-400"
                               >
                                 {lang === "lo" ? "ລຶບຮູບ" : "Remove"}
                               </button>
                             )}
                           </div>
-                          <p className="text-[11px] text-gray-400 font-medium">
-                            {lang === "lo"
-                              ? "ແນະນຳຂະໜາດ 1:1, ຮູບແບບ JPG, PNG, WEBP (ລະບົບຈະປັບຂະໜາດໃຫ້ເໝາະສົມອັດຕະໂນມັດ)"
-                              : "Recommended: Square 1:1 format (JPG, PNG, WEBP). System optimizes image automatically."}
+                          <p className="mt-1.5 text-xs font-medium text-gray-500 dark:text-zinc-400">
+                            {lang === "lo" ? "ຮູບສີ່ຫຼ່ຽມຈັດຕຸລັດ. JPG, PNG ຫຼື WEBP." : "Square image. JPG, PNG or WEBP."}
                           </p>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Bio / Description */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-400">
-                          {lang === "lo" ? "ຄຳອະທິບາຍ Bio ຂອງງານ (Event Bio / Story)" : "Event Host Bio / Description"}
+                      <div>
+                        <label htmlFor="host-name" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                          {lang === "lo" ? "ຊື່ຜູ້ຈັດງານ" : "Host name"}
+                          <span className="ml-1 text-adv-orange" aria-hidden="true">*</span>
                         </label>
-                        <span className="text-[11px] text-gray-400 font-medium">
-                          {eventOrganizerBio.length} {lang === "lo" ? "ຕົວອັກສອນ" : "characters"}
-                        </span>
+                        <input
+                          id="host-name"
+                          type="text"
+                          required
+                          value={eventOrganizerName}
+                          onChange={(e) => setEventOrganizerName(e.target.value)}
+                          placeholder={lang === "lo" ? "ຕົວຢ່າງ: Vang Vieng Rock Fest, Chef Somxay" : "e.g. Vang Vieng Rock Fest, Chef Alex"}
+                          className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                        />
                       </div>
-                      <textarea
-                        rows={4}
-                        value={eventOrganizerBio}
-                        onChange={(e) => setEventOrganizerBio(e.target.value)}
-                        placeholder={
-                          lang === "lo"
-                            ? "ແນະນຳກ່ຽວກັບຜູ້ຈັດງານ, ປະສົບການ, ຄວາມຕັ້ງໃຈ ຫຼື ເລື່ອງລາວຂອງງານນີ້..."
-                            : "Tell attendees about yourself, the team, experience, mission, or history behind this event..."
-                        }
-                        className={`w-full px-4 py-3 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors leading-relaxed ${
-                          theme === "dark"
-                            ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                            : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                        }`}
-                      />
+
+                      <div>
+                        <label htmlFor="host-bio" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                          {lang === "lo" ? "ແນະນຳຕົວ (Bio)" : "Bio"}
+                        </label>
+                        <textarea
+                          id="host-bio"
+                          rows={6}
+                          value={eventOrganizerBio}
+                          onChange={(e) => setEventOrganizerBio(e.target.value)}
+                          aria-describedby="host-bio-hint"
+                          placeholder={
+                            lang === "lo"
+                              ? "ທ່ານແມ່ນໃຜ? ຈັດງານແບບໃດ? ເປັນຫຍັງຄົນຄວນມາຮ່ວມ?"
+                              : "Who are you? What events do you run? Why should people come?"
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white leading-relaxed"
+                        />
+                        <p id="host-bio-hint" className="mt-1.5 text-xs font-medium text-gray-500 dark:text-zinc-400">
+                          {lang === "lo"
+                            ? "ຜູ້ຊື້ເຫັນ 4 ແຖວທຳອິດກ່ອນ, ສ່ວນທີ່ເຫຼືອຢູ່ໃນປຸ່ມ \"ອ່ານຕໍ່\"."
+                            : "Buyers see the first 4 lines. The rest opens with “Read more”."}
+                        </p>
+                      </div>
                     </div>
 
-                    {/* Contact Channels */}
-                    <div className="pt-2 border-t border-gray-100 dark:border-zinc-800">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-                        {lang === "lo" ? "ຊ່ອງທາງຕິດຕໍ່" : "Contact Info"}
+                    {/* Private details look different from the public ones above */}
+                    <div className="border-t border-gray-200 bg-gray-50/80 px-5 py-6 sm:px-7 dark:border-zinc-800 dark:bg-zinc-950/40">
+                      <h4 className="flex items-center gap-2 text-sm font-bold text-adv-slate dark:text-white">
+                        <Lock className="h-4 w-4 text-gray-500" />
+                        {lang === "lo" ? "ຂໍ້ມູນຕິດຕໍ່ (ສ່ວນຕົວ)" : "Private contact"}
                       </h4>
-                      <p className="-mt-2 mb-3 text-xs text-gray-400 font-medium">
+                      <p className="mt-1 text-xs font-medium text-gray-500 dark:text-zinc-400">
                         {lang === "lo"
                           ? "ສຳລັບທີມງານ Pasopkan ເທົ່ານັ້ນ. ຜູ້ຊື້ປີ້ຈະບໍ່ເຫັນ."
                           : "Only for the Pasopkan team. Ticket buyers do not see this."}
                       </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[11px] font-bold text-gray-400 mb-1">
-                            {lang === "lo" ? "ອີເມວຕິດຕໍ່ (Email)" : "Contact Email"}
+                          <label htmlFor="host-email" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                            {lang === "lo" ? "ອີເມວ" : "Email"}
                           </label>
-                          <div className="relative">
-                            <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              type="email"
-                              value={eventOrganizerEmail}
-                              onChange={(e) => setEventOrganizerEmail(e.target.value)}
-                              placeholder="host@example.com"
-                              className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                                theme === "dark"
-                                  ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                  : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                              }`}
-                            />
-                          </div>
+                          <input
+                            id="host-email"
+                            type="email"
+                            value={eventOrganizerEmail}
+                            onChange={(e) => setEventOrganizerEmail(e.target.value)}
+                            placeholder="host@example.com"
+                            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                          />
                         </div>
-
                         <div>
-                          <label className="block text-[11px] font-bold text-gray-400 mb-1">
-                            {lang === "lo" ? "ເບີໂທຕິດຕໍ່ (Phone)" : "Contact Phone"}
+                          <label htmlFor="host-phone" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                            {lang === "lo" ? "ເບີໂທ" : "Phone"}
                           </label>
-                          <div className="relative">
-                            <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              type="text"
-                              value={eventOrganizerPhone}
-                              onChange={(e) => setEventOrganizerPhone(e.target.value)}
-                              placeholder="+856 20 5555 1234"
-                              className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                                theme === "dark"
-                                  ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                  : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                              }`}
-                            />
-                          </div>
+                          <input
+                            id="host-phone"
+                            type="tel"
+                            value={eventOrganizerPhone}
+                            onChange={(e) => setEventOrganizerPhone(e.target.value)}
+                            placeholder="+856 20 5555 1234"
+                            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                          />
                         </div>
                       </div>
                     </div>
+                  </fieldset>
 
-                    </fieldset>
-
-                    {/* Submit Action */}
-                    <div className="pt-3">
-                      {hostProfileDirty && (
-                        <p role="status" className="mb-2 text-center text-xs font-bold text-amber-600">
-                          {lang === "lo" ? "ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ" : "You have unsaved changes"}
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleSaveEventProfile}
-                        disabled={isSavingEventProfile || eventLogoUploading || !hostProfileDirty}
-                        className="w-full py-3.5 px-6 rounded-2xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-sm shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  {!hostProfileClosed && (
+                    <div className="flex flex-col gap-3 border-t border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-zinc-800">
+                      <p
+                        role="status"
+                        className={`text-sm font-semibold ${hostProfileDirty ? "text-amber-700 dark:text-amber-400" : "text-gray-500 dark:text-zinc-400"}`}
                       >
-                        {isSavingEventProfile ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Save className="w-4 h-4" />
+                        {hostProfileDirty
+                          ? lang === "lo"
+                            ? "ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ"
+                            : "You have unsaved changes"
+                          : lang === "lo"
+                            ? "ບັນທຶກຄົບແລ້ວ"
+                            : "All changes saved"}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {hostProfileDirty && !isSavingEventProfile && (
+                          <button
+                            type="button"
+                            onClick={() => fillHostForm(selectedEvent)}
+                            className="min-h-11 rounded-xl px-4 text-sm font-bold text-gray-600 transition-colors hover:bg-gray-100 cursor-pointer dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          >
+                            {lang === "lo" ? "ຍົກເລີກ" : "Undo"}
+                          </button>
                         )}
-                        <span>
-                          {lang === "lo"
-                            ? "ບັນທຶກໂປຣໄຟລ໌ ແລະ Bio ຂອງງານນີ້"
-                            : "Save Event Profile & Bio"}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveEventProfile}
+                          disabled={isSavingEventProfile || eventLogoUploading || !hostProfileDirty}
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-adv-orange px-6 text-sm font-bold text-white transition-colors hover:bg-orange-600 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
+                        >
+                          {isSavingEventProfile ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Save className="h-4 w-4" />
+                          )}
+                          {lang === "lo" ? "ບັນທຶກ" : "Save profile"}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
+                </div>
 
-                  {/* Right: Live Preview (5 cols) */}
-                  <div className="lg:col-span-5 space-y-3 sticky top-24">
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider px-1">
-                      <Eye className="w-3.5 h-3.5 text-adv-orange" />
-                      <span>
-                        {lang === "lo"
-                          ? "ຕົວຢ່າງການສະແດງຜົນໃນໜ້າກິດຈະກຳ"
-                          : "Live Event Details Preview"}
-                      </span>
-                    </div>
-
-                    {/* The same card buyers see on the event page. */}
-                    <HostCard
-                      lang={lang}
-                      event={{
-                        ...selectedEvent,
-                        organizer: eventOrganizerName.trim(),
-                        organizerInfo: eventOrganizerBio,
-                        organizerBio: eventOrganizerBio,
-                        organizerLogo: eventOrganizerLogo,
-                        // WhatsApp is private: the event page never receives it.
-                        organizerSocialLinks: {
-                          ...(selectedEvent.organizerSocialLinks as Record<string, string>),
-                          whatsapp: "",
-                        },
-                      }}
-                    />
+                <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
+                  <div className="flex items-center justify-between gap-3 px-1">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-adv-slate dark:text-white">
+                      <Eye className="h-4 w-4 text-adv-orange" />
+                      {lang === "lo" ? "ຜູ້ຊື້ຈະເຫັນແບບນີ້" : "What buyers see"}
+                    </h3>
+                    {["published", "sold_out", "completed"].includes(String(selectedEvent.status)) && (
+                      <a
+                        href={eventPath(selectedEvent)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-adv-orange hover:underline"
+                      >
+                        {lang === "lo" ? "ເປີດໜ້າງານ" : "Open event page"}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
                   </div>
+                  <HostCard
+                    lang={lang}
+                    event={{
+                      ...selectedEvent,
+                      organizer: eventOrganizerName.trim(),
+                      organizerInfo: eventOrganizerBio,
+                      organizerBio: eventOrganizerBio,
+                      organizerLogo: eventOrganizerLogo,
+                      // WhatsApp is private: the event page never receives it.
+                      organizerSocialLinks: {
+                        ...(selectedEvent.organizerSocialLinks as Record<string, string>),
+                        whatsapp: "",
+                      },
+                    }}
+                  />
+                  {!eventOrganizerBio.trim() && !hostProfileClosed && (
+                    <p className="px-1 text-sm font-medium text-gray-500 dark:text-zinc-400">
+                      {lang === "lo"
+                        ? "ເພີ່ມ Bio ສັ້ນໆ ເພື່ອໃຫ້ຜູ້ຊື້ຮູ້ຈັກຜູ້ຈັດງານ."
+                        : "Add a short bio so buyers know who is hosting."}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
