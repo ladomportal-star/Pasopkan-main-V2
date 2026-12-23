@@ -389,10 +389,11 @@ export default function StaffScanner() {
         alreadyCheckedIn: Boolean(ticket.alreadyCheckedIn || known),
         checkedInAt: ticket.checkedInAt || known?.checkedInAt || undefined,
         checkedInStaff: ticket.checkedInBy || known?.checkedInBy || known?.gate || undefined,
-        visitDate: ticket.selectedDate?.slice(0, 10) || ticket.opensOn || undefined,
+        visitDate: ticket.selectedDate?.slice(0, 10) || ticket.opensOn || ticket.endedOn || undefined,
         visitTime: ticket.selectedTime || undefined,
-        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn || ticket.endedOn),
         opensOn: ticket.opensOn || undefined,
+        endedOn: ticket.endedOn || undefined,
         group: ticket.group,
         answers: answerRows(
           ticket.customAnswers || known?.customAnswers,

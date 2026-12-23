@@ -327,6 +327,7 @@ export default function Account() {
   });
   // First day of a standard event while check-in is still closed.
   const [checkInOpensOn, setCheckInOpensOn] = useState<string | null>(null);
+  const [checkInEndedOn, setCheckInEndedOn] = useState<string | null>(null);
   const [couponRedemptions, setCouponRedemptions] = useState<
     OrganizerCouponRedemption[]
   >([]);
@@ -380,6 +381,7 @@ export default function Account() {
     visitDate?: string;
     wrongDay?: boolean;
     opensOn?: string;
+    endedOn?: string;
     visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
@@ -481,6 +483,7 @@ export default function Account() {
         setAttendeeStats(res.stats);
         setCouponRedemptions(res.couponRedemptions);
         setCheckInOpensOn(res.checkInOpensOn);
+        setCheckInEndedOn(res.checkInEndedOn);
       } catch {
         if (latestAttendeesEventRef.current === evId) setAttendeesLoadError(true);
       } finally {
@@ -923,9 +926,10 @@ export default function Account() {
         valid: true,
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
-        visitDate: ticket.selectedDate || ticket.opensOn || undefined,
-        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        visitDate: ticket.selectedDate || ticket.opensOn || ticket.endedOn || undefined,
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn || ticket.endedOn),
         opensOn: ticket.opensOn || undefined,
+        endedOn: ticket.endedOn || undefined,
         visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
@@ -936,7 +940,7 @@ export default function Account() {
         phone: ticket.attendeePhone || undefined,
       });
       const good =
-        !ticket.wrongDay && !ticket.opensOn && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
+        !ticket.wrongDay && !ticket.opensOn && !ticket.endedOn && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
       if ("vibrate" in navigator) navigator.vibrate(good ? [100, 50, 100] : [300, 100, 300]);
     } catch (error) {
       addToast(
@@ -2351,6 +2355,10 @@ export default function Account() {
                                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                                   <span>{t.checkedIn}</span>
                                                 </div>
+                                              ) : checkInEndedOn ? (
+                                                <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
+                                                  {lang === "lo" ? "ງານຈົບແລ້ວ" : "Event is over"}
+                                                </span>
                                               ) : checkInOpensOn ? (
                                                 <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
                                                   {lang === "lo"
@@ -3541,7 +3549,9 @@ export default function Account() {
                         >
                           <div className="flex justify-between">
                             <span className="opacity-70">
-                              {scanResult.opensOn
+                              {scanResult.endedOn
+                                ? lang === "lo" ? "ວັນສຸດທ້າຍ" : "Last day"
+                                : scanResult.opensOn
                                 ? lang === "lo" ? "ວັນງານ" : "Event day"
                                 : lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
                             </span>
@@ -3556,7 +3566,11 @@ export default function Account() {
                           </div>
                           {scanResult.wrongDay && (
                             <p className="pt-1 text-xs font-bold">
-                              {scanResult.opensOn
+                              {scanResult.endedOn
+                                ? lang === "lo"
+                                  ? "ງານຈົບແລ້ວ. ປິດເຊັກອິນແລ້ວ."
+                                  : "This event is over. Check-in is closed."
+                                : scanResult.opensOn
                                 ? lang === "lo"
                                   ? "ເຊັກອິນໄດ້ໃນວັນງານ."
                                   : "Check-in opens on the event day."

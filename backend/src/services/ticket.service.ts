@@ -1,5 +1,6 @@
 import {
   BOOKING_WINDOW_DAYS,
+  clockOf,
   eventDaysSelect,
   isTicketOver,
   laosToday,
@@ -58,7 +59,7 @@ export async function listOrders(uid: string) {
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
-      event: { select: { ...eventDaysSelect, endDate: true, endTime: true } },
+      event: { select: eventDaysSelect },
       payments: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -77,17 +78,6 @@ export async function listOrders(uid: string) {
 
 /** Buyers can ask for a refund until 48 hours before their event starts. */
 export const REFUND_CUTOFF_MS = 48 * 60 * 60 * 1000;
-
-function clockOf(value: string | null | undefined): string | null {
-  const m = /(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(value ?? "");
-  if (!m) return null;
-  let hour = Number(m[1]);
-  const suffix = m[3]?.toLowerCase();
-  if (suffix === "pm" && hour < 12) hour += 12;
-  if (suffix === "am" && hour === 12) hour = 0;
-  if (hour > 23 || Number(m[2]) > 59) return null;
-  return `${String(hour).padStart(2, "0")}:${m[2]}`;
-}
 
 /**
  * When the order's event (or booked session) starts, read in Asia/Vientiane. A missing

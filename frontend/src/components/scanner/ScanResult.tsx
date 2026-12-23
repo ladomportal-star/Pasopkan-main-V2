@@ -22,6 +22,8 @@ export interface ScannedTicket {
   wrongDay?: boolean;
   /** The event's first day, when it has not come yet. */
   opensOn?: string;
+  /** The event's last day, when it is over. */
+  endedOn?: string;
   group?: Group;
   answers: { label: string; value: string }[];
 }
@@ -30,6 +32,7 @@ function verdictOf(ticket: ScannedTicket, t: ScannerText) {
   if (ticket.problem) return { good: false, title: t[ticket.problem], reason: t.doNotLetIn };
   // The time and the person are listed below, so staff can decide about a guest coming back.
   if (ticket.alreadyCheckedIn) return { good: false, title: t.used, reason: t.usedReason };
+  if (ticket.endedOn) return { good: false, title: t.ended, reason: t.endedReason };
   if (ticket.wrongDay)
     return {
       good: false,
@@ -163,7 +166,7 @@ export function ScanResult({
               )}
               {ticket.visitDate && (
                 <div className={`${tile} ${ticket.wrongDay && !used ? '' : 'col-span-2'}`}>
-                  <span className={label}>{ticket.opensOn ? t.eventDay : t.bookedFor}</span>
+                  <span className={label}>{ticket.endedOn ? t.lastDay : ticket.opensOn ? t.eventDay : t.bookedFor}</span>
                   <span className={value}>
                     {[formatEventDateDDMMYYYY(ticket.visitDate), ticket.visitTime]
                       .filter(Boolean)

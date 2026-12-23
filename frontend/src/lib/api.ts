@@ -412,6 +412,7 @@ export const api = {
       };
       couponRedemptions: OrganizerCouponRedemption[];
       checkInOpensOn?: string | null;
+      checkInEndedOn?: string | null;
       nextCursor: string | null;
     }>(
       "GET",
@@ -746,6 +747,8 @@ export const api = {
         wrongDay?: boolean;
         /** First day of a standard event while check-in is still closed: the server refuses. */
         opensOn?: string | null;
+        /** Last day of a standard event that is over: the server refuses. */
+        endedOn?: string | null;
         group?: { position: number; total: number; checkedIn: number };
         alreadyCheckedIn: boolean;
         checkedInAt: string | null;
@@ -847,11 +850,13 @@ export async function listAllOrganizerAttendees(
   };
   couponRedemptions: OrganizerCouponRedemption[];
   checkInOpensOn: string | null;
+  checkInEndedOn: string | null;
 }> {
   const attendees: OrganizerAttendeeRow[] = [];
   let stats = { totalPaid: 0, checkedIn: 0, notCheckedIn: 0, totalIncomeKip: 0 };
   let couponRedemptions: OrganizerCouponRedemption[] = [];
   let checkInOpensOn: string | null = null;
+  let checkInEndedOn: string | null = null;
   let cursor: string | undefined;
   let isFirstPage = true;
   do {
@@ -868,9 +873,10 @@ export async function listAllOrganizerAttendees(
       stats = res.data.stats;
       couponRedemptions = res.data.couponRedemptions ?? [];
       checkInOpensOn = res.data.checkInOpensOn ?? null;
+      checkInEndedOn = res.data.checkInEndedOn ?? null;
       isFirstPage = false;
     }
     cursor = res.data.nextCursor ?? undefined;
   } while (cursor);
-  return { attendees, stats, couponRedemptions, checkInOpensOn };
+  return { attendees, stats, couponRedemptions, checkInOpensOn, checkInEndedOn };
 }
