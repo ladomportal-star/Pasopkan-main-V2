@@ -6,7 +6,8 @@ import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { bookingOverridesKey, readBookingOverrides } from "./booking-overrides.service.ts";
 import {
   computePayout,
-  DEFAULT_PAYOUT_FEE_PERCENT,
+  nextPayoutFee,
+  payoutEntries,
   getPayoutBillUrl,
   netSalesByEvent,
 } from "./payout.service.ts";
@@ -430,7 +431,7 @@ export async function getOrganizerPayoutsAndBank(uid: string) {
           accountNumber: true,
         },
       },
-      payout: true,
+      payouts: true,
     },
   });
 
@@ -456,44 +457,30 @@ export async function getOrganizerPayoutsAndBank(uid: string) {
     soldMap.set(item.order.eventId, (soldMap.get(item.order.eventId) ?? 0) + 1);
   }
 
-  const payouts = events
-    // A cancelled event's sales go back to the buyers, so it is never waiting for a payout.
-    .filter(
-      (e) =>
-        e.payout?.status === "paid" ||
-        (e.status !== "cancelled" && ((grossMap.get(e.id) ?? 0) > 0 || e.payout != null)),
-    )
-    .map((e) => {
-      const paid = e.payout?.status === "paid";
-      const feePercent = e.payout?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
-      const liveGross = grossMap.get(e.id) ?? 0;
-      const grossKip = paid ? (e.payout?.grossKip ?? liveGross) : liveGross;
-      const computed = computePayout(grossKip, feePercent);
-      return {
+  const payouts = events.flatMap((e) =>
+    // A cancelled event's sales go back to the buyers, so they never wait for a payout.
+    payoutEntries(e.payouts, grossMap.get(e.id) ?? 0, e.status !== "cancelled").entries.map(
+      ({ stored, ...amounts }) => ({
+        payoutId: stored?.id ?? null,
         eventId: e.id,
         eventTitle: e.title,
         eventStatus: e.status,
         eventDate: e.startDate ? e.startDate.toISOString().slice(0, 10) : null,
         ticketsSold: soldMap.get(e.id) ?? 0,
-        grossKip,
-        feePercent,
-        feeKip: paid ? (e.payout?.feeKip ?? computed.feeKip) : computed.feeKip,
-        payoutKip: paid ? (e.payout?.payoutKip ?? computed.payoutKip) : computed.payoutKip,
-        status: (paid ? "paid" : "pending") as "pending" | "paid",
-        hasBill: Boolean(e.payout?.billImageRef),
-        paidAt: e.payout?.paidAt?.toISOString() ?? null,
+        ...amounts,
         bankName: e.organizer.bankName ?? organizer?.bankName ?? null,
         accountName: e.organizer.accountHolder ?? organizer?.accountHolder ?? null,
         accountNumber: e.organizer.accountNumber ?? organizer?.accountNumber ?? null,
-      };
-    });
+      }),
+    ),
+  );
 
   return { bankAccount, payouts };
 }
 
-export async function getOrganizerPayoutBill(uid: string, eventId: string) {
+export async function getOrganizerPayoutBill(uid: string, eventId: string, payoutId?: string) {
   await assertEventOwnerOrAdmin(eventId, uid);
-  return getPayoutBillUrl(eventId);
+  return getPayoutBillUrl(eventId, payoutId);
 }
 
 type BankFields = {
@@ -622,14 +609,7 @@ export async function getOrganizerAnalytics(uid: string) {
           quantitySold: true,
         },
       },
-      payout: {
-        select: {
-          feePercent: true,
-          status: true,
-          grossKip: true,
-          payoutKip: true,
-        },
-      },
+      payouts: { select: { feePercent: true, status: true, paidAt: true } },
     },
   });
 
@@ -784,7 +764,7 @@ export async function getOrganizerAnalytics(uid: string) {
     const sumTierCapacity = ev.tiers.reduce((acc, t) => acc + (t.quantityTotal ?? 0), 0);
     const totalCapacity = Math.max(sumTierCapacity, ticketsSold);
 
-    const feePercent = ev.payout?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
+    const feePercent = nextPayoutFee(ev.payouts);
     const computedPayout = computePayout(grossRevenue, feePercent);
 
     let runningRev = baselineRevenueBeforeWindow;

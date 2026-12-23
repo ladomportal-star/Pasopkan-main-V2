@@ -141,6 +141,8 @@ export interface OrganizerCouponRedemption {
 }
 
 export interface OrganizerPayoutRow {
+  /** The recorded payout, or null for sales still waiting to be paid. */
+  payoutId: string | null;
   eventId: string;
   eventTitle: string;
   eventStatus: string;
@@ -522,10 +524,10 @@ export const api = {
       payouts: OrganizerPayoutRow[];
     }>("GET", "/organizer/payouts", undefined, opts),
 
-  getOrganizerPayoutBillUrl: (eventId: string, opts?: RequestOptions) =>
+  getOrganizerPayoutBillUrl: (eventId: string, payoutId: string, opts?: RequestOptions) =>
     request<{ url: string }>(
       "GET",
-      `/organizer/payouts/${encodeURIComponent(eventId)}/bill`,
+      `/organizer/payouts/${encodeURIComponent(eventId)}/bill?payoutId=${encodeURIComponent(payoutId)}`,
       undefined,
       opts,
     ),

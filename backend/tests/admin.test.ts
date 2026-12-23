@@ -222,7 +222,7 @@ describe("admin: refunds", () => {
     const { event, general } = await hostedEvent();
     const { order } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
     await db.eventPayout.create({
-      data: { eventId: event.id, status: "paid", paidAt: new Date() },
+      data: { eventId: event.id, status: "paid", paidAt: new Date(), grossKip: 200000 },
     });
     const refund = await request(app)
       .post("/api/admin/refunds")
@@ -394,16 +394,18 @@ describe("admin: payouts", () => {
     expect(row.paidBy).toBeNull();
   });
 
-  /** Upload a receipt for an event's payout. */
+  /** Record a transfer to the organizer with its receipt. */
   const pay = (auth: Record<string, string>, eventId: string, expectedPayoutKip?: number) =>
     request(app)
       .post(`/api/admin/payouts/${eventId}/bill`)
       .set(auth)
       .send({ dataUrl: RECEIPT, expectedPayoutKip });
-  const adminRow = async (auth: Record<string, string>, eventId: string) =>
-    (await request(app).get("/api/admin/payouts").set(auth)).body.payouts.find(
+  const adminRows = async (auth: Record<string, string>, eventId: string) =>
+    (await request(app).get("/api/admin/payouts").set(auth)).body.payouts.filter(
       (p: { eventId: string }) => p.eventId === eventId,
     );
+  const adminRow = async (auth: Record<string, string>, eventId: string) =>
+    (await adminRows(auth, eventId))[0];
 
   it("shows the organizer the same amount the admin pays", async () => {
     const adminAuth = await admin();
@@ -427,31 +429,89 @@ describe("admin: payouts", () => {
     ]);
   });
 
-  it("does not record a payout whose amount changed, and flags sales made after it", async () => {
+  it("does not record a payout whose amount changed", async () => {
     const adminAuth = await admin();
     const { event, general } = await hostedEvent();
-    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
-    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 2);
     const stale = await pay(adminAuth, event.id, 90000);
     expect(stale.status).toBe(409);
     expect(stale.body.error).toContain("180,000");
+    // A page loaded before the amount was required must reload, not pay.
+    expect((await pay(adminAuth, event.id)).status).toBe(400);
     expect((await adminRow(adminAuth, event.id)).status).toBe("pending");
+  });
 
-    expect((await pay(adminAuth, event.id, 180000)).status).toBe(201);
+  it("pays an event several times, each time only for the sales not paid yet", async () => {
+    const adminAuth = await admin();
+    const { event, general, host } = await hostedEvent();
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 2);
+    const fee = (feePercent: number) =>
+      request(app).patch(`/api/admin/payouts/${event.id}`).set(adminAuth).send({ feePercent });
+    expect((await fee(5)).status).toBe(200);
+    expect((await pay(adminAuth, event.id, 190000)).status).toBe(201);
+    // Nothing is left, so the same transfer cannot be recorded twice.
+    expect((await pay(adminAuth, event.id, 190000)).status).toBe(409);
+    expect(await adminRows(adminAuth, event.id)).toHaveLength(1);
+
+    // New sales wait for the next payout at the same fee; changing it leaves the first alone.
     await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
     expect(await adminRow(adminAuth, event.id)).toMatchObject({
-      status: "paid",
-      payoutKip: 180000,
-      salesAfterPayoutKip: 100000,
+      payoutId: null,
+      status: "pending",
+      grossKip: 100000,
+      feePercent: 5,
+      alreadyPaidGrossKip: 200000,
     });
+    expect((await fee(20)).status).toBe(200);
+    expect((await pay(adminAuth, event.id, 80000)).status).toBe(201);
 
-    // The record stays, and the receipt can still be replaced, after the event is cancelled.
+    const mine = (await request(app).get("/api/organizer/payouts").set(host)).body.payouts;
+    expect(mine.map((p: { payoutKip: number }) => p.payoutKip)).toEqual([80000, 190000]);
+    expect(mine.every((p: { status: string }) => p.status === "paid")).toBe(true);
+
+    // The records stay, and a receipt can be replaced, after the event is cancelled.
     await db.event.update({ where: { id: event.id }, data: { status: "cancelled" } });
-    expect((await pay(adminAuth, event.id)).status).toBe(201);
-    expect(await adminRow(adminAuth, event.id)).toMatchObject({
-      status: "paid",
-      payoutKip: 180000,
-    });
+    const [, first] = await adminRows(adminAuth, event.id);
+    const replace = await request(app)
+      .post(`/api/admin/payouts/${event.id}/bill`)
+      .set(adminAuth)
+      .send({ dataUrl: RECEIPT, payoutId: first.payoutId });
+    expect(replace.status).toBe(201);
+    expect(await adminRows(adminAuth, event.id)).toHaveLength(2);
+  });
+
+  it("records one payout when two admins confirm at the same time", async () => {
+    const [one, two] = [await admin(), await admin()];
+    const { event, general } = await hostedEvent();
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const results = await Promise.all([pay(one, event.id, 90000), pay(two, event.id, 90000)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await db.eventPayout.count({ where: { eventId: event.id } })).toBe(1);
+  });
+
+  it("takes a refund after a payout from the next one, never below zero", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const first = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    const second = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+    expect((await pay(adminAuth, event.id, 180000)).status).toBe(201);
+    await paidOrder(event.id, general.id, `buyer-${randomUUID()}`, 1);
+
+    const refund = async (orderNumber: string) => {
+      const created = await request(app)
+        .post("/api/admin/refunds")
+        .set(adminAuth)
+        .send({ reference: orderNumber, reason: "x" });
+      return request(app)
+        .post(`/api/admin/refunds/${created.body.refund.id}/approve`)
+        .set(adminAuth);
+    };
+    expect((await refund(first.order.orderNumber)).status).toBe(200);
+    // The new sale is used up: nothing waits, and a second refund is not covered.
+    expect((await adminRow(adminAuth, event.id)).status).toBe("paid");
+    const uncovered = await refund(second.order.orderNumber);
+    expect(uncovered.status).toBe(409);
+    expect(uncovered.body.error).toMatch(/paid out/);
   });
 
   it("can refund a late payment after the organizer was paid", async () => {

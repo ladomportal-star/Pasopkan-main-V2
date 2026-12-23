@@ -16,6 +16,8 @@ export function computePayout(grossKip: number, feePercent: number) {
 }
 
 type PayoutRow = {
+  /** The recorded payout, or null for the sales still waiting to be paid. */
+  payoutId: string | null;
   eventId: string;
   eventTitle: string;
   eventStatus: string;
@@ -58,11 +60,103 @@ type PayoutRow = {
   paidAt: string | null;
   /** Refund requests still awaiting a decision; the payout cannot be marked paid until 0. */
   pendingRefunds: number;
-  /** Net sales made after this event was paid out. They are not part of any payout yet. */
-  salesAfterPayoutKip: number;
+  /** Net sales this event's recorded payouts already covered. */
+  alreadyPaidGrossKip: number;
 };
 
 type Client = Pick<typeof db, "$queryRaw">;
+type SalesClient = Client & Pick<typeof db, "eventPayout">;
+
+type StoredPayout = {
+  id: string;
+  feePercent: number;
+  status: "pending" | "paid";
+  grossKip: number | null;
+  feeKip: number | null;
+  payoutKip: number | null;
+  billImageRef: string | null;
+  paidAt: Date | null;
+};
+
+const paidGross = (payouts: Pick<StoredPayout, "status" | "grossKip">[]) =>
+  payouts.reduce((sum, row) => (row.status === "paid" ? sum + (row.grossKip ?? 0) : sum), 0);
+
+/** The fee for the next payout: the one an admin set for it, else the last one used. */
+export function nextPayoutFee(
+  payouts: Pick<StoredPayout, "status" | "feePercent" | "paidAt">[],
+): number {
+  const open = payouts.find((row) => row.status === "pending");
+  if (open) return open.feePercent;
+  const last = [...payouts].sort(
+    (a, b) => (b.paidAt?.getTime() ?? 0) - (a.paidAt?.getTime() ?? 0),
+  )[0];
+  return last?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
+}
+
+/**
+ * An event's payouts as shown to admins and organizers: the sales still waiting to be paid
+ * first, then each recorded payout with the amounts frozen when it was paid, newest first.
+ */
+export function payoutEntries<T extends StoredPayout>(
+  payouts: T[],
+  netSalesKip: number,
+  payable: boolean,
+) {
+  const alreadyPaidGrossKip = paidGross(payouts);
+  const entries: Array<{
+    stored: T | null;
+    grossKip: number;
+    feePercent: number;
+    feeKip: number;
+    payoutKip: number;
+    status: "pending" | "paid";
+    hasBill: boolean;
+    paidAt: string | null;
+  }> = payouts
+    .filter((row) => row.status === "paid")
+    .sort((a, b) => (b.paidAt?.getTime() ?? 0) - (a.paidAt?.getTime() ?? 0))
+    .map((row) => {
+      const grossKip = row.grossKip ?? 0;
+      const computed = computePayout(grossKip, row.feePercent);
+      return {
+        stored: row,
+        grossKip,
+        feePercent: row.feePercent,
+        feeKip: row.feeKip ?? computed.feeKip,
+        payoutKip: row.payoutKip ?? computed.payoutKip,
+        status: "paid" as const,
+        hasBill: Boolean(row.billImageRef),
+        paidAt: row.paidAt?.toISOString() ?? null,
+      };
+    });
+  const waiting = netSalesKip - alreadyPaidGrossKip;
+  if (payable && waiting > 0) {
+    const feePercent = nextPayoutFee(payouts);
+    entries.unshift({
+      stored: null,
+      grossKip: waiting,
+      feePercent,
+      ...computePayout(waiting, feePercent),
+      status: "pending",
+      hasBill: false,
+      paidAt: null,
+    });
+  }
+  return { alreadyPaidGrossKip, entries };
+}
+
+/** Net sales of an event that no recorded payout covers yet. Lock the Event row first when the
+ *  answer decides whether money moves. */
+export async function unpaidNetSales(eventId: string, client: SalesClient = db) {
+  const [net, payouts] = await Promise.all([
+    netSalesByEvent([eventId], client),
+    client.eventPayout.findMany({
+      where: { eventId, status: "paid" },
+      select: { status: true, grossKip: true },
+    }),
+  ]);
+  return (net.get(eventId) ?? 0) - paidGross(payouts);
+}
 
 /**
  * Net sales per event: provider-verified payments of confirmed orders, minus refunds that are
@@ -95,6 +189,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
   // Paid payouts stay listed whatever happens to the event later: they are the payment record.
   const paidPayouts = await db.eventPayout.findMany({
     where: { status: "paid" },
+    distinct: ["eventId"],
     select: { eventId: true },
   });
   const paidIds = paidPayouts.map((row) => row.eventId);
@@ -134,7 +229,7 @@ export async function listPayouts(): Promise<PayoutRow[]> {
           },
         },
       },
-      payout: {
+      payouts: {
         include: { paidBy: { select: { firstName: true, lastName: true, email: true } } },
       },
     },
@@ -189,14 +284,14 @@ export async function listPayouts(): Promise<PayoutRow[]> {
     const id = refund.payment.order.eventId;
     pendingByEvent.set(id, (pendingByEvent.get(id) ?? 0) + 1);
   }
-  return events.map((event) => {
-    const paid = event.payout?.status === "paid";
-    const feePercent = event.payout?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
-    const liveGross = gross.get(event.id) ?? 0;
-    // Paid payouts keep the amounts frozen at payment time.
-    const grossKip = paid ? (event.payout?.grossKip ?? liveGross) : liveGross;
-    const computed = computePayout(grossKip, feePercent);
-    return {
+  return events.flatMap((event) => {
+    const { alreadyPaidGrossKip, entries } = payoutEntries(
+      event.payouts,
+      gross.get(event.id) ?? 0,
+      (PAYABLE_EVENT_STATUSES as readonly string[]).includes(event.status),
+    );
+    return entries.map(({ stored, ...amounts }) => ({
+      payoutId: stored?.id ?? null,
       eventId: event.id,
       eventTitle: event.title,
       eventStatus: event.status,
@@ -223,188 +318,196 @@ export async function listPayouts(): Promise<PayoutRow[]> {
       paidOrders: salesByEvent.get(event.id)?.paidOrders ?? 0,
       ticketsSold: salesByEvent.get(event.id)?.ticketsSold ?? 0,
       refundedKip: refundedByEvent.get(event.id) ?? 0,
-      paidBy: paid ? personName(event.payout?.paidBy) : null,
-      grossKip,
-      feePercent,
-      feeKip: paid ? (event.payout?.feeKip ?? computed.feeKip) : computed.feeKip,
-      payoutKip: paid ? (event.payout?.payoutKip ?? computed.payoutKip) : computed.payoutKip,
-      status: paid ? "paid" : "pending",
-      hasBill: Boolean(event.payout?.billImageRef),
-      paidAt: event.payout?.paidAt?.toISOString() ?? null,
+      paidBy: personName(stored?.paidBy),
+      ...amounts,
       pendingRefunds: pendingByEvent.get(event.id) ?? 0,
-      salesAfterPayoutKip: paid ? Math.max(0, liveGross - grossKip) : 0,
-    };
+      alreadyPaidGrossKip,
+    }));
   });
 }
 
 async function requirePayableEvent(
   eventId: string,
-  client: Client & Pick<typeof db, "event"> = db,
+  client: SalesClient & Pick<typeof db, "event"> = db,
 ) {
   const event = await client.event.findUnique({
     where: { id: eventId },
     select: { id: true, status: true },
   });
   if (!event) throw new HttpError(404, "Event not found");
-  const gross = (await netSalesByEvent([eventId], client)).get(eventId) ?? 0;
+  const gross = await unpaidNetSales(eventId, client);
   if (!(PAYABLE_EVENT_STATUSES as readonly string[]).includes(event.status) || gross <= 0)
-    throw new HttpError(409, "This event has no payable sales");
+    throw new HttpError(409, "This event has no sales waiting to be paid out");
   return gross;
 }
 
+const lockEvent = (tx: Client, eventId: string) =>
+  tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId}::uuid FOR UPDATE`;
+
+/** Set the fee for the event's next payout. Payouts already recorded keep theirs. */
 export async function updatePayoutFee(adminUid: string, eventId: string, feePercent: number) {
-  await requirePayableEvent(eventId);
   await db.$transaction(async (tx) => {
-    const [actor, existing] = await Promise.all([
-      tx.user.findUnique({ where: { authId: adminUid } }),
-      tx.eventPayout.findUnique({ where: { eventId } }),
-    ]);
+    await lockEvent(tx, eventId);
+    const actor = await tx.user.findUnique({ where: { authId: adminUid } });
     if (!actor || actor.role !== "admin") throw new HttpError(403, "Admins only");
-    if (existing?.status === "paid")
-      throw new HttpError(409, "A paid payout's fee can no longer be changed");
-    await tx.eventPayout.upsert({
-      where: { eventId },
-      create: { eventId, feePercent },
-      update: { feePercent },
-    });
+    await requirePayableEvent(eventId, tx);
+    const payouts = await tx.eventPayout.findMany({ where: { eventId } });
+    const open = payouts.find((row) => row.status === "pending");
+    if (open) await tx.eventPayout.update({ where: { id: open.id }, data: { feePercent } });
+    else await tx.eventPayout.create({ data: { eventId, feePercent } });
     await tx.auditLog.create({
       data: {
         actorId: actor.id,
         action: "payout.fee_updated",
         entityType: "Event",
         entityId: eventId,
-        metadata: { previousFeePercent: existing?.feePercent ?? null, feePercent },
+        metadata: {
+          previousFeePercent: payouts.length > 0 ? nextPayoutFee(payouts) : null,
+          feePercent,
+        },
       },
     });
   });
 }
 
 /**
- * Attaches a proof-of-transfer bill. The first bill marks the payout as paid and
- * freezes gross/fee/payout; later uploads only replace the bill image.
+ * Record a bank transfer to the organizer with its receipt. It covers every net sale no earlier
+ * payout covered, and freezes gross/fee/payout. Later sales go into the next payout.
  */
-export async function attachPayoutBill(
+export async function recordPayout(
   adminUid: string,
   eventId: string,
   dataUrl: string,
   /** The amount the admin saw and transferred; a sale or refund since then changes it. */
-  expectedPayoutKip?: number,
+  expectedPayoutKip: number,
 ) {
   if (env.payment.credentialsComplete && env.payment.payoutMode === "split_payment")
     throw new HttpError(
       409,
       "This payout is managed by PhaJay Split Payment; do not record a second manual transfer",
     );
-  const current = await db.eventPayout.findUnique({
-    where: { eventId },
-    select: { status: true },
-  });
-  if (current?.status !== "paid") await requirePayableEvent(eventId);
+  await requirePayableEvent(eventId);
   const reference = await uploadImage(adminUid, dataUrl, "private");
   await db.$transaction(async (tx) => {
-    // Same lock refund approval takes, so a refund cannot slip in between
-    // computing the payout and marking it paid.
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId}::uuid FOR UPDATE`;
-    const [actor, existing] = await Promise.all([
-      tx.user.findUnique({ where: { authId: adminUid } }),
-      tx.eventPayout.findUnique({ where: { eventId } }),
-    ]);
+    // Same lock refund approval takes, so a refund or a second admin cannot slip in between
+    // computing the payout and recording it.
+    await lockEvent(tx, eventId);
+    const actor = await tx.user.findUnique({ where: { authId: adminUid } });
     if (!actor || actor.role !== "admin") throw new HttpError(403, "Admins only");
-    const firstPayment = existing?.status !== "paid";
-    // Replacing a receipt never recalculates: the amounts were frozen when it was paid.
-    const gross = firstPayment ? await requirePayableEvent(eventId, tx) : (existing?.grossKip ?? 0);
-    if (firstPayment) {
-      const pendingRefunds = await tx.refund.count({
-        where: {
-          status: "pending_approval",
-          payment: { order: { eventId, status: "confirmed" } },
-        },
-      });
-      if (pendingRefunds > 0)
-        throw new HttpError(
-          409,
-          `Approve or reject this event's ${pendingRefunds} pending refund request(s) before paying out`,
-        );
-    }
-    const feePercent = existing?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
+    const gross = await requirePayableEvent(eventId, tx);
+    const pendingRefunds = await tx.refund.count({
+      where: {
+        status: "pending_approval",
+        payment: { order: { eventId, status: "confirmed" } },
+      },
+    });
+    if (pendingRefunds > 0)
+      throw new HttpError(
+        409,
+        `Approve or reject this event's ${pendingRefunds} pending refund request(s) before paying out`,
+      );
+    const payouts = await tx.eventPayout.findMany({ where: { eventId } });
+    const feePercent = nextPayoutFee(payouts);
     const amounts = computePayout(gross, feePercent);
-    if (firstPayment && expectedPayoutKip !== undefined && expectedPayoutKip !== amounts.payoutKip)
+    if (expectedPayoutKip !== amounts.payoutKip)
       throw new HttpError(
         409,
         `The payout amount changed to ${amounts.payoutKip.toLocaleString("en-US")} LAK because of a new sale, refund or fee change. Nothing was saved. Reload and check the amount.`,
       );
-    const bank = await tx.event.findUniqueOrThrow({
+    const event = await tx.event.findUniqueOrThrow({
       where: { id: eventId },
       select: {
-        organizer: { select: { bankName: true, accountNumber: true, accountHolder: true } },
+        title: true,
+        organizer: {
+          select: {
+            bankName: true,
+            accountNumber: true,
+            accountHolder: true,
+            user: { select: { authId: true } },
+          },
+        },
       },
     });
-    await tx.eventPayout.upsert({
-      where: { eventId },
-      create: {
-        eventId,
-        feePercent,
-        status: "paid",
-        grossKip: gross,
-        feeKip: amounts.feeKip,
-        payoutKip: amounts.payoutKip,
-        billImageRef: reference,
-        paidAt: new Date(),
-        paidByUserId: actor.id,
-      },
-      update: firstPayment
-        ? {
-            status: "paid",
-            grossKip: gross,
-            feeKip: amounts.feeKip,
-            payoutKip: amounts.payoutKip,
-            billImageRef: reference,
-            paidAt: new Date(),
-            paidByUserId: actor.id,
-          }
-        : { billImageRef: reference },
-    });
+    const data = {
+      feePercent,
+      status: "paid" as const,
+      grossKip: gross,
+      feeKip: amounts.feeKip,
+      payoutKip: amounts.payoutKip,
+      billImageRef: reference,
+      paidAt: new Date(),
+      paidByUserId: actor.id,
+    };
+    const open = payouts.find((row) => row.status === "pending");
+    const row = open
+      ? await tx.eventPayout.update({ where: { id: open.id }, data })
+      : await tx.eventPayout.create({ data: { eventId, ...data } });
+    const { user, ...bank } = event.organizer;
     await tx.auditLog.create({
       data: {
         actorId: actor.id,
-        action: firstPayment ? "payout.marked_paid" : "payout.bill_replaced",
+        action: "payout.marked_paid",
         entityType: "Event",
         entityId: eventId,
         metadata: {
+          payoutId: row.id,
           feePercent,
           grossKip: gross,
           payoutKip: amounts.payoutKip,
           // The organizer can change bank later; keep which account this transfer was for.
-          ...(firstPayment ? { bank: bank.organizer } : {}),
+          bank,
         },
       },
     });
-    if (firstPayment) {
-      const event = await tx.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: { title: true, organizer: { select: { user: { select: { authId: true } } } } },
-      });
-      const amount = amounts.payoutKip.toLocaleString("en-US");
-      await createNotification(
-        event.organizer.user.authId,
-        {
-          type: "verified",
-          topic: "payouts",
-          title: "Payout transferred",
-          titleLo: "ໂອນເງິນໃຫ້ທ່ານແລ້ວ",
-          message: `Pasopkan transferred ${amount} LAK for "${event.title}" (after the ${feePercent}% fee). The transfer receipt is in Account › Payout Bills.`,
-          messageLo: `Pasopkan ໄດ້ໂອນເງິນ ${amount} ກີບ ສຳລັບ "${event.title}" (ຫັກຄ່າທຳນຽມ ${feePercent}% ແລ້ວ). ໃບບິນການໂອນຢູ່ໃນ ບັນຊີ › ໃບບິນເບີກຈ່າຍ.`,
-          data: { eventId },
-        },
-        tx,
-      );
-    }
+    const amount = amounts.payoutKip.toLocaleString("en-US");
+    await createNotification(
+      user.authId,
+      {
+        type: "verified",
+        topic: "payouts",
+        title: "Payout transferred",
+        titleLo: "ໂອນເງິນໃຫ້ທ່ານແລ້ວ",
+        message: `Pasopkan transferred ${amount} LAK for "${event.title}" (after the ${feePercent}% fee). The transfer receipt is in Account › Payout Bills.`,
+        messageLo: `Pasopkan ໄດ້ໂອນເງິນ ${amount} ກີບ ສຳລັບ "${event.title}" (ຫັກຄ່າທຳນຽມ ${feePercent}% ແລ້ວ). ໃບບິນການໂອນຢູ່ໃນ ບັນຊີ › ໃບບິນເບີກຈ່າຍ.`,
+        data: { eventId },
+      },
+      tx,
+    );
   });
 }
 
-export async function getPayoutBillUrl(eventId: string) {
-  const payout = await db.eventPayout.findUnique({
-    where: { eventId },
+/** Swap the receipt image of a recorded payout. Its amounts never change. */
+export async function replacePayoutBill(
+  adminUid: string,
+  eventId: string,
+  payoutId: string,
+  dataUrl: string,
+) {
+  const where = { id: payoutId, eventId, status: "paid" as const };
+  const payout = await db.eventPayout.findFirst({ where });
+  if (!payout) throw new HttpError(404, "Payout not found");
+  const reference = await uploadImage(adminUid, dataUrl, "private");
+  await db.$transaction(async (tx) => {
+    const actor = await tx.user.findUnique({ where: { authId: adminUid } });
+    if (!actor || actor.role !== "admin") throw new HttpError(403, "Admins only");
+    await tx.eventPayout.update({ where: { id: payout.id }, data: { billImageRef: reference } });
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "payout.bill_replaced",
+        entityType: "Event",
+        entityId: eventId,
+        metadata: { payoutId, payoutKip: payout.payoutKip },
+      },
+    });
+  });
+}
+
+/** The receipt of one payout, or of the event's latest payout when none is named. */
+export async function getPayoutBillUrl(eventId: string, payoutId?: string) {
+  const payout = await db.eventPayout.findFirst({
+    where: { eventId, billImageRef: { not: null }, ...(payoutId ? { id: payoutId } : {}) },
+    orderBy: { paidAt: "desc" },
     select: { billImageRef: true },
   });
   if (!payout?.billImageRef) throw new HttpError(404, "No bill image uploaded");

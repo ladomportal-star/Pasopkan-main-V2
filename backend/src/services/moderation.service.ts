@@ -1,3 +1,4 @@
+import { unpaidNetSales } from "./payout.service.ts";
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { getOrCreateUser } from "./user.service.ts";
@@ -248,7 +249,7 @@ export async function approveRefund(uid: string, id: string) {
         payment: {
           include: {
             order: {
-              include: { user: true, items: true, event: { include: { payout: true } } },
+              include: { user: true, items: true, event: true },
             },
           },
         },
@@ -256,14 +257,18 @@ export async function approveRefund(uid: string, id: string) {
     });
     if (refund.status !== "pending_approval") throw new HttpError(409, "Refund already reviewed");
     if (refund.payment.state !== "completed") throw new HttpError(409, "Payment is not settled");
-    // A late payment (order not confirmed) was never part of the organizer's payout.
+    // The refund comes out of sales the organizer has not been paid for yet, and so lowers the
+    // next payout. A late payment (order not confirmed) was never part of their sales.
     if (
-      refund.payment.order.event.payout?.status === "paid" &&
-      refund.payment.order.status === "confirmed"
+      refund.payment.order.status === "confirmed" &&
+      (await unpaidNetSales(refund.payment.order.eventId, tx)) < refund.payment.amountKip &&
+      (await tx.eventPayout.count({
+        where: { eventId: refund.payment.order.eventId, status: "paid" },
+      })) > 0
     )
       throw new HttpError(
         409,
-        "The organizer has already been paid out for this event. Recover the amount from the organizer before approving this refund.",
+        "The organizer has already been paid out for this event, and its unpaid sales do not cover this refund. Recover the amount from the organizer before approving this refund.",
       );
     // A buyer can ask for a refund and still attend while the request waits. An admin who wants
     // to refund a used ticket anyway creates that refund themselves.
