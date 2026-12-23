@@ -48,7 +48,6 @@ describe("protected application pages", () => {
     "/dashboard",
     "/create?new=1",
     "/admin",
-    "/staff-scanner",
     "/organizer",
     "/past-events",
     "/edit-profile",

@@ -300,6 +300,8 @@ describe("admin: refunds", () => {
       .send({});
     expect(asked.status).toBe(200);
     const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    // The event day comes while the request is still waiting.
+    await db.event.update({ where: { id: event.id }, data: { startDate: new Date() } });
     const scan = await request(app)
       .post("/api/checkins")
       .set(host)

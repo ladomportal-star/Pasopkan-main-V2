@@ -2,6 +2,18 @@
 export const todayInLaos = (): string =>
   new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Vientiane" });
 
+/** May this booking be used now? Mirrors isBookedNow on the server, which decides. */
+export function isBookedNow(day: string, time?: string | null): boolean {
+  const today = todayInLaos();
+  if (day === today) return true;
+  const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+  const range = /^\s*(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})\s*$/.exec(time ?? "");
+  if (day !== yesterday || !range) return false;
+  const [start, end] = [range[1].padStart(5, "0"), range[2].padStart(5, "0")];
+  const now = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(11, 16);
+  return end < start && now < end;
+}
+
 /** Format an event date as DD/MM/YYYY without shifting date-only values by timezone. */
 export function formatEventDateDDMMYYYY(value?: string | null): string {
   if (!value?.trim()) return "";

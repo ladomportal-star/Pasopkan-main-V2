@@ -1,4 +1,10 @@
-import { staffName } from "./checkin.service.ts";
+import {
+  checkInOpensOn,
+  eventDaysSelect,
+  isBookedNow,
+  laosToday,
+} from "./booking-window.service.ts";
+import { checkedInBy, checkedInBySelect } from "./checkin.service.ts";
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
@@ -49,6 +55,7 @@ async function assertEventOwnerOrAdmin(eventId: string, uid: string) {
         id: true,
         title: true,
         status: true,
+        ...eventDaysSelect,
         organizerId: true,
         organizer: { select: { userId: true } },
       },
@@ -65,7 +72,7 @@ export async function listOrganizerAttendees(
   uid: string,
   query: OrganizerAttendeesQuery,
 ) {
-  await assertEventOwnerOrAdmin(eventId, uid);
+  const { event } = await assertEventOwnerOrAdmin(eventId, uid);
 
   const search = query.q?.trim();
   const paidWhere = {
@@ -157,7 +164,7 @@ export async function listOrganizerAttendees(
           select: {
             checkedInAt: true,
             gate: true,
-            staff: { select: { email: true, firstName: true, lastName: true } },
+            ...checkedInBySelect,
           },
         },
         order: {
@@ -189,7 +196,7 @@ export async function listOrganizerAttendees(
       paidAt: order.paidAt,
       checkedInAt: checkIn?.checkedInAt ?? null,
       gate: checkIn?.gate ?? null,
-      checkedInBy: staffName(checkIn?.staff),
+      checkedInBy: checkedInBy(checkIn),
     })),
     stats: {
       totalPaid,
@@ -197,6 +204,7 @@ export async function listOrganizerAttendees(
       notCheckedIn: totalPaid - checkedIn,
       totalIncomeKip: revenueAgg._sum.totalKip ?? 0,
     },
+    checkInOpensOn: checkInOpensOn(event),
     couponRedemptions: couponOrders.map((o) => {
       const fullName = [o.user.firstName, o.user.lastName].filter(Boolean).join(" ").trim();
       return {
@@ -219,6 +227,12 @@ export async function listOrganizerAttendees(
   };
 }
 
+/** A ticket for a day that is over could never be used. */
+function assertDayNotOver(day: string, time?: string | null) {
+  if (day < laosToday(new Date()) && !isBookedNow(day, time))
+    throw new HttpError(422, "This day is over. Choose today or a later day");
+}
+
 export async function rescheduleOrganizerBooking(
   eventId: string,
   itemId: string,
@@ -226,13 +240,18 @@ export async function rescheduleOrganizerBooking(
   body: RescheduleAttendeeBody,
 ) {
   const { actor } = await assertEventOwnerOrAdmin(eventId, uid);
+  assertDayNotOver(body.selectedDate, body.selectedTime);
   return db.$transaction(async (tx) => {
     // Check-in locks the ticket too, so it cannot be used and moved at the same moment.
     await tx.$queryRaw`SELECT o.id FROM "Order" o JOIN "OrderItem" i ON i."orderId" = o.id WHERE i.id = ${itemId}::uuid FOR UPDATE OF o`;
     await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE "orderId" = (SELECT "orderId" FROM "OrderItem" WHERE id = ${itemId}::uuid) ORDER BY id FOR UPDATE`;
     const item = await tx.orderItem.findUnique({
       where: { id: itemId },
-      include: { order: { include: { items: { select: { status: true } } } } },
+      include: {
+        order: {
+          include: { items: { select: { status: true } }, user: { select: { authId: true } } },
+        },
+      },
     });
     if (!item || item.order.eventId !== eventId) {
       throw new HttpError(404, "Booking ticket not found for this event");
@@ -271,6 +290,31 @@ export async function rescheduleOrganizerBooking(
         },
       },
     });
+    // The gate refuses the old day from now on, so the guest has to know. Walk-in orders belong to
+    // the organizer's own account.
+    const { order } = item;
+    if (
+      order.userId !== actor.id &&
+      !order.orderNumber.startsWith("WLK-") &&
+      (order.selectedDate?.slice(0, 10) !== body.selectedDate ||
+        (order.selectedTime ?? null) !== (body.selectedTime ?? null))
+    ) {
+      const when = [body.selectedDate.split("-").reverse().join("/"), body.selectedTime]
+        .filter(Boolean)
+        .join(" · ");
+      await createNotification(
+        order.user.authId,
+        {
+          type: "ticket",
+          title: "Your booking was moved",
+          titleLo: "ວັນຈອງຂອງທ່ານຖືກປ່ຽນ",
+          message: `The organizer moved your booking for ${order.eventTitle} (${order.orderNumber}) to ${when}. Your ticket works only on that day.`,
+          messageLo: `ຜູ້ຈັດງານໄດ້ປ່ຽນວັນຈອງ ${order.eventTitle} (${order.orderNumber}) ເປັນ ${when}. ປີ້ໃຊ້ໄດ້ສະເພາະວັນນັ້ນ.`,
+          data: { orderId: order.id },
+        },
+        tx,
+      );
+    }
     return { booking: updatedOrder };
   });
 }
@@ -283,6 +327,7 @@ export async function createOrganizerWalkinBooking(
   const { actor, event } = await assertEventOwnerOrAdmin(eventId, uid);
   if (!["published", "sold_out", "completed"].includes(event.status))
     throw new HttpError(409, "Walk-in tickets can only be added to a live event");
+  if (event.dateType === "booking") assertDayNotOver(body.selectedDate, body.selectedTime);
   return db.$transaction(async (tx) => {
     const tiers = await tx.ticketTier.findMany({
       where: { eventId, isActive: true },
@@ -300,6 +345,12 @@ export async function createOrganizerWalkinBooking(
       throw new HttpError(409, "Selected ticket tier does not have enough remaining capacity");
     }
 
+    // A booking for another day cannot be checked in yet.
+    const checkInNow =
+      body.markCheckedIn &&
+      (event.dateType === "booking"
+        ? isBookedNow(body.selectedDate, body.selectedTime)
+        : !checkInOpensOn(event));
     const now = new Date();
     const orderNumber = `WLK-${now.getTime().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
     const cleanEmail = body.attendeeEmail?.trim() || null;
@@ -337,7 +388,7 @@ export async function createOrganizerWalkinBooking(
           tierName: tier.name,
           unitPriceKip: tier.priceKip,
           ticketCode,
-          status: body.markCheckedIn ? "checked_in" : "valid",
+          status: checkInNow ? "checked_in" : "valid",
           attendeeName: body.attendeeName,
           attendeeEmail: cleanEmail,
           attendeePhone: cleanPhone,
@@ -347,7 +398,7 @@ export async function createOrganizerWalkinBooking(
           },
         },
       });
-      if (body.markCheckedIn) {
+      if (checkInNow) {
         await tx.checkIn.create({
           data: {
             orderItemId: item.id,

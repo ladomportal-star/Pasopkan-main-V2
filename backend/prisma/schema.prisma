@@ -322,11 +322,15 @@ model CheckIn {
   id String @id @default(uuid()) @db.Uuid
   orderItemId String @unique @db.Uuid
   orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
-  checkedInByUserId String @db.Uuid
-  staff User @relation(fields: [checkedInByUserId], references: [id], onDelete: Restrict)
+  // Exactly one of these: an account, or a staff link used without an account.
+  checkedInByUserId String? @db.Uuid
+  staff User? @relation(fields: [checkedInByUserId], references: [id], onDelete: Restrict)
+  checkedInByStaffId String? @db.Uuid
+  staffLink EventStaff? @relation(fields: [checkedInByStaffId], references: [id], onDelete: Restrict)
   checkedInAt DateTime @default(now()) @db.Timestamptz(3)
   gate String?
   note String?
+  @@index([checkedInByStaffId])
 }
 // Staff permission belongs to one event, not to every event on the platform.
 // A revoked assignment is retained for accountability and can be reactivated.
@@ -341,6 +345,8 @@ model EventStaff {
   assignedByUserId String @db.Uuid
   assignedBy User @relation("StaffGrantor", fields: [assignedByUserId], references: [id], onDelete: Restrict)
   assignedAt DateTime @default(now()) @db.Timestamptz(3)
+  openedAt DateTime? @db.Timestamptz(3)
+  checkIns CheckIn[]
   revokedAt DateTime? @db.Timestamptz(3)
   @@unique([eventId, userId])
   @@index([userId, revokedAt])

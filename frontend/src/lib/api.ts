@@ -54,6 +54,8 @@ export interface ApiResult<T = unknown> {
 
 interface RequestOptions {
   token?: string | null;
+  /** A gate staff link, used in place of an account. */
+  staffKey?: string;
   throwOnError?: boolean;
   signal?: AbortSignal;
 }
@@ -82,6 +84,7 @@ export interface BackendUser {
 
 export interface ScannerEvent {
   id: string;
+  slug?: string | null;
   title: string;
   status: string;
   startDate: string | null;
@@ -215,6 +218,7 @@ export interface EventStaffAssignment {
   userId: string | null;
   staffName: string | null;
   gateLabel: string | null;
+  openedAt: string | null;
   assignedAt: string;
   user: {
     id: string;
@@ -239,6 +243,7 @@ async function request<T>(
     "Content-Type": "application/json",
   };
   const token = authToken(opts.token);
+  if (opts.staffKey) headers["X-Staff-Key"] = opts.staffKey;
   if (token) {
     headers.Authorization = `Bearer ${token}`;
     recordUserActivity();
@@ -404,6 +409,7 @@ export const api = {
         totalIncomeKip: number;
       };
       couponRedemptions: OrganizerCouponRedemption[];
+      checkInOpensOn?: string | null;
       nextCursor: string | null;
     }>(
       "GET",
@@ -682,18 +688,10 @@ export const api = {
       opts,
     ),
 
-  claimStaffLink: (assignmentId: string, opts?: RequestOptions) =>
-    request<{ eventId: string }>(
-      "POST",
-      `/staff-links/${encodeURIComponent(assignmentId)}/claim`,
-      {},
-      opts,
-    ),
-
-  listScannerEvents: (eventId?: string, opts?: RequestOptions) =>
+  listScannerEvents: (event?: string, opts?: RequestOptions) =>
     request<{ events: ScannerEvent[] }>(
       "GET",
-      `/checkins/events${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`,
+      `/checkins/events${event ? `?event=${encodeURIComponent(event)}` : ""}`,
       undefined,
       opts,
     ),
@@ -742,6 +740,11 @@ export const api = {
         customAnswers: Record<string, string | string[]> | null;
         selectedDate?: string | null;
         selectedTime?: string | null;
+        /** A booking for another day: the server refuses to check it in. */
+        wrongDay?: boolean;
+        /** First day of a standard event while check-in is still closed: the server refuses. */
+        opensOn?: string | null;
+        group?: { position: number; total: number; checkedIn: number };
         alreadyCheckedIn: boolean;
         checkedInAt: string | null;
         checkedInBy?: string | null;
@@ -841,10 +844,12 @@ export async function listAllOrganizerAttendees(
     totalIncomeKip: number;
   };
   couponRedemptions: OrganizerCouponRedemption[];
+  checkInOpensOn: string | null;
 }> {
   const attendees: OrganizerAttendeeRow[] = [];
   let stats = { totalPaid: 0, checkedIn: 0, notCheckedIn: 0, totalIncomeKip: 0 };
   let couponRedemptions: OrganizerCouponRedemption[] = [];
+  let checkInOpensOn: string | null = null;
   let cursor: string | undefined;
   let isFirstPage = true;
   do {
@@ -860,9 +865,10 @@ export async function listAllOrganizerAttendees(
     if (isFirstPage) {
       stats = res.data.stats;
       couponRedemptions = res.data.couponRedemptions ?? [];
+      checkInOpensOn = res.data.checkInOpensOn ?? null;
       isFirstPage = false;
     }
     cursor = res.data.nextCursor ?? undefined;
   } while (cursor);
-  return { attendees, stats, couponRedemptions };
+  return { attendees, stats, couponRedemptions, checkInOpensOn };
 }

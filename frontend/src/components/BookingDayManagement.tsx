@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { isBookedNow, todayInLaos } from '../lib/dateFormat';
 import {
   Calendar, CalendarDays, Clock, Users, CheckCircle2, XCircle,
   Search, Plus, Download, ChevronLeft, ChevronRight, PauseCircle, PlayCircle,
@@ -256,10 +257,12 @@ export default function BookingDayManagement({
 }: BookingDayManagementProps) {
   const currentLang = lang === 'lo' ? t.lo : t.en;
 
-  const todayStr = useMemo(() => {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  }, []);
+  const todayStr = todayInLaos();
+  // A booking can be checked in on its own day only; the server refuses other days.
+  const canCheckIn = (att: BookingAttendee) =>
+    !att.visitDate || isBookedNow(att.visitDate.slice(0, 10), att.timeSlot);
+  const notTodayLabel = lang === 'lo' ? 'ເຊັກອິນໄດ້ໃນວັນຈອງເທົ່ານັ້ນ' : 'Check in on the booked day';
+
 
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (event.bookingStartDate && event.bookingStartDate > todayStr) {
@@ -590,7 +593,7 @@ export default function BookingDayManagement({
         selectedTime: walkinForm.slot || eventSlots[0] || null,
         tierId: walkinForm.tierId || event.ticketTiers?.[0]?.id,
         quantity: Math.max(1, Math.min(20, Number(walkinForm.quantity) || 1)),
-        markCheckedIn: walkinForm.markCheckedIn,
+        markCheckedIn: walkinForm.markCheckedIn && selectedDate === todayStr,
       });
 
       setShowWalkinModal(false);
@@ -1425,6 +1428,8 @@ export default function BookingDayManagement({
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>{currentLang.checkedInAt} {att.checkedInTime || 'Today'}</span>
                           </div>
+                        ) : !canCheckIn(att) ? (
+                          <span className="text-xs font-semibold text-gray-600 dark:text-zinc-300">{notTodayLabel}</span>
                         ) : (
                           <button
                             type="button"
@@ -1523,6 +1528,8 @@ export default function BookingDayManagement({
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{currentLang.checkedInStatus}</span>
                       </span>
+                    ) : !canCheckIn(att) ? (
+                      <span className="text-xs font-semibold text-gray-600 dark:text-zinc-300">{notTodayLabel}</span>
                     ) : (
                       <button
                         type="button"
@@ -1716,12 +1723,13 @@ export default function BookingDayManagement({
                   <input
                     type="checkbox"
                     id="markCheckedIn"
-                    checked={walkinForm.markCheckedIn}
+                    checked={walkinForm.markCheckedIn && selectedDate === todayStr}
+                    disabled={selectedDate !== todayStr}
                     onChange={(e) => setWalkinForm({ ...walkinForm, markCheckedIn: e.target.checked })}
                     className="w-4 h-4 rounded text-adv-orange accent-adv-orange cursor-pointer"
                   />
                   <label htmlFor="markCheckedIn" className="text-xs font-bold cursor-pointer">
-                    {currentLang.markAsCheckedIn}
+                    {selectedDate === todayStr ? currentLang.markAsCheckedIn : notTodayLabel}
                   </label>
                 </div>
 
@@ -1780,6 +1788,7 @@ export default function BookingDayManagement({
                   <label className="block text-xs font-bold mb-1">{currentLang.newDate}</label>
                   <input
                     type="date"
+                    min={todayStr}
                     value={rescheduleDate}
                     onChange={(e) => setRescheduleDate(e.target.value)}
                     className={`w-full px-3.5 py-2 rounded-xl text-sm border outline-none font-medium ${

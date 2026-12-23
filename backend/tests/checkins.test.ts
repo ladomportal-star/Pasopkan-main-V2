@@ -1,3 +1,4 @@
+import { checkInOpensOn, isBookedNow } from "../src/services/booking-window.service.ts";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
@@ -119,100 +120,115 @@ describe("check-ins", () => {
     expect(after.body.ticket.alreadyCheckedIn).toBe(true);
   });
 
-  it("gives a named staff member access through their link, for that event only", async () => {
+  it("lets a named staff member scan with their link and no account, for that event only", async () => {
     const { event, code } = await ticketCode("Free");
     const host = await as("gate-host");
     const otherEvent = await createEvent(app, host);
-    const account = async (id: string) => {
-      const auth = await as(id);
-      await request(app)
-        .post("/api/account/sync")
-        .set(auth)
-        .send({ email: `${id}@test.local` });
-      return auth;
-    };
     const add = async (name: string) =>
       request(app)
         .post(`/api/events/${event.id}/staff`)
         .set(host)
         .send({ identifier: name, gateLabel: "Gate 2" });
-    const claim = async (id: string, auth: Record<string, string>) =>
-      request(app).post(`/api/staff-links/${id}/claim`).set(auth);
-    const look = async (auth: Record<string, string>, eventId = event.id) =>
-      (await request(app).get(`/api/checkins/lookup/${code}?eventId=${eventId}`).set(auth)).status;
+    const events = (key: string) =>
+      request(app).get("/api/checkins/events").set("X-Staff-Key", key);
+    const look = async (key: string, eventId = event.id) =>
+      request(app).get(`/api/checkins/lookup/${code}?eventId=${eventId}`).set("X-Staff-Key", key);
 
-    const noy = await account("staff-noy");
-    const namesake = await account("staff-namesake");
-    await db.user.updateMany({
-      where: { authId: { in: ["staff-noy", "staff-namesake"] } },
-      data: { firstName: "Noy" },
-    });
-
-    // The name alone opens nothing, whoever has that name.
     const added = await add("Noy");
     expect(added.status).toBe(201);
-    expect(added.body.staff.userId).toBeNull();
+    expect(added.body.staff.openedAt).toBeNull();
     expect((await add(" noy ")).status).toBe(409);
-    expect(await look(noy)).toBe(403);
-    expect(await look(namesake)).toBe(403);
-    expect(
-      (await request(app).post(`/api/events/${event.id}/staff`).set(noy).send({ identifier: "X" }))
-        .status,
-    ).toBe(403);
+    const noy = added.body.staff.id as string;
+    const kham = (await add("Kham")).body.staff.id as string;
 
-    // The organizer can try the link without using it up; then the first account keeps it.
-    const link = added.body.staff.id as string;
-    expect((await claim(link, host)).status).toBe(200);
-    expect((await claim(link, noy)).body.eventId).toBe(event.id);
-    expect((await claim(link, noy)).status).toBe(200);
-    expect((await claim(link, namesake)).status).toBe(409);
-    expect(await look(namesake)).toBe(403);
-
-    // This event only.
-    const events = await request(app).get("/api/checkins/events").set(noy);
-    expect(events.body.events).toEqual([
+    // The link opens its own event only, whatever event is asked for.
+    const mine = await events(noy).query({ event: otherEvent.id });
+    expect(mine.body.events).toEqual([
       expect.objectContaining({ id: event.id, gateLabel: "Gate 2" }),
     ]);
-    const one = await request(app).get(`/api/checkins/events?eventId=${otherEvent.id}`).set(noy);
-    expect(one.body.events).toEqual([]);
-    expect(await look(noy)).toBe(200);
-    expect(await look(noy, otherEvent.id)).toBe(403);
-    expect((await request(app).get(`/api/checkins?eventId=${otherEvent.id}`).set(noy)).status).toBe(
-      403,
-    );
-    const scanned = await request(app)
-      .post("/api/checkins")
-      .set(noy)
-      .send({ ticketCode: code, eventId: event.id });
-    expect(scanned.status).toBe(201);
+    const list = await request(app).get(`/api/events/${event.id}/staff`).set(host);
+    const opened = (id: string) =>
+      list.body.staff.find((s: { id: string }) => s.id === id).openedAt;
+    expect(opened(noy)).toBeTruthy();
+    expect(opened(kham)).toBeNull();
+    expect((await look(noy, otherEvent.id)).status).toBe(403);
+    expect(
+      (await request(app).get(`/api/checkins?eventId=${otherEvent.id}`).set("X-Staff-Key", noy))
+        .status,
+    ).toBe(403);
+    // It is not a login: nothing else opens with it.
+    expect(
+      (await request(app).get(`/api/events/${event.id}/staff`).set("X-Staff-Key", noy)).status,
+    ).toBe(401);
 
-    // Removing them works at once, and the old link stays dead.
-    const removed = await request(app).delete(`/api/events/${event.id}/staff/${link}`).set(host);
-    expect(removed.status).toBe(200);
-    expect(await look(noy)).toBe(403);
-    expect((await claim(link, noy)).status).toBe(404);
+    // Contact details stay hidden from a link that could be forwarded.
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { attendeeEmail: "guest@test.local", attendeePhone: "+8562055501234" },
+    });
+    const seen = await look(noy);
+    expect(seen.status).toBe(200);
+    expect(seen.body.ticket).toMatchObject({ attendeeEmail: null, attendeePhone: "••••1234" });
 
-    // The same person can be added again.
-    const again = await add("Noy");
-    expect(again.status).toBe(201);
-    expect((await claim(again.body.staff.id, noy)).status).toBe(200);
-    expect(await look(noy)).toBe(200);
+    const scanAs = (key: string) =>
+      request(app)
+        .post("/api/checkins")
+        .set("X-Staff-Key", key)
+        .send({ ticketCode: code, eventId: event.id });
+    const first = await scanAs(noy);
+    expect(first.status).toBe(201);
+    expect(first.body.checkIn.checkedInBy).toBe("Noy");
+    expect((await scanAs(noy)).body).toMatchObject({
+      status: "already_checked_in",
+      checkedInByYou: true,
+    });
+    const second = await scanAs(kham);
+    expect(second.body).toMatchObject({ status: "already_checked_in", checkedInByYou: false });
+    // One staff member must never receive another's link secret.
+    const kept = await request(app)
+      .get(`/api/checkins?eventId=${event.id}`)
+      .set("X-Staff-Key", kham);
+    expect(kept.body.checkIns[0].checkedInBy).toBe("Noy");
+    for (const res of [second, kept, await look(kham)]) expect(res.text).not.toContain(noy);
+    const attendees = await request(app)
+      .get(`/api/organizer/events/${event.id}/attendees`)
+      .set(host);
+    expect(attendees.body.attendees[0].checkedInBy).toBe("Noy");
+
+    // Removing them works at once; unknown and broken links are refused the same way.
+    await request(app).delete(`/api/events/${event.id}/staff/${noy}`).set(host).expect(200);
+    expect((await look(noy)).status).toBe(410);
+    expect((await scanAs(noy)).status).toBe(410);
+    expect((await events(noy)).status).toBe(410);
+    expect((await events("00000000-0000-4000-8000-000000000000")).status).toBe(410);
+    expect((await events("not-a-key")).status).toBe(410);
+    expect((await request(app).get("/api/checkins/events")).status).toBe(401);
+    expect((await add("Noy")).status).toBe(201);
   });
 
-  it("lets only one account take a staff link opened by two at once", async () => {
-    const { event } = await ticketCode("Free");
+  it("keeps access for staff whose account was already linked", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const staff = await as("linked-staff");
+    await request(app).post("/api/account/sync").set(staff).send({});
+    const look = async () =>
+      (await request(app).get(`/api/checkins/lookup/${code}?eventId=${event.id}`).set(staff))
+        .status;
+    expect(await look()).toBe(403);
     const added = await request(app)
       .post(`/api/events/${event.id}/staff`)
-      .set(await as("gate-host"))
-      .send({ identifier: "Kham" });
-    const auths = await Promise.all([as("race-one"), as("race-two")]);
-    for (const auth of auths) await request(app).post("/api/account/sync").set(auth).send({});
-    const results = await Promise.all(
-      auths.map((auth) =>
-        request(app).post(`/api/staff-links/${added.body.staff.id}/claim`).set(auth),
-      ),
-    );
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      .set(host)
+      .send({ identifier: "Linked" });
+    const user = await db.user.findUniqueOrThrow({ where: { authId: "linked-staff" } });
+    await db.eventStaff.update({ where: { id: added.body.staff.id }, data: { userId: user.id } });
+    const events = await request(app).get("/api/checkins/events").set(staff);
+    expect(events.body.events).toEqual([expect.objectContaining({ id: event.id })]);
+    expect(await look()).toBe(200);
+    await request(app)
+      .delete(`/api/events/${event.id}/staff/${added.body.staff.id}`)
+      .set(host)
+      .expect(200);
+    expect(await look()).toBe(403);
   });
 
   it("does not move a used ticket to another day or sell past the limit at the desk", async () => {
@@ -272,6 +288,180 @@ describe("check-ins", () => {
       selectedDate: "2026-12-30",
       selectedTime: "09:00 - 11:00",
     });
+  });
+
+  it("refuses a booking on any day but its own", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    const book = (selectedDate: string) =>
+      db.order.updateMany({
+        where: { eventId: event.id },
+        data: { selectedDate, selectedTime: "09:00 - 11:00" },
+      });
+    const wrongDay = async () =>
+      (await request(app).get(`/api/checkins/lookup/${code}`).set(host)).body.ticket.wrongDay;
+    await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
+    for (const offset of [-1, 1]) {
+      await book(day(offset));
+      expect(await wrongDay()).toBe(true);
+      const res = await scan({ ticketCode: code, eventId: event.id });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain(day(offset).split("-").reverse().join("/"));
+    }
+    expect(await db.checkIn.count({ where: { orderItem: { ticketCode: code } } })).toBe(0);
+
+    // A desk sale for tomorrow is sold, not checked in.
+    const sell = async (selectedDate: string) => {
+      const res = await request(app)
+        .post(`/api/organizer/events/${event.id}/walkin`)
+        .set(host)
+        .send({ attendeeName: "Desk", quantity: 1, selectedDate, markCheckedIn: true });
+      expect(res.status).toBe(201);
+      const item = await db.orderItem.findFirstOrThrow({
+        where: { attendeeName: "Desk" },
+        orderBy: { createdAt: "desc" },
+      });
+      return item.status;
+    };
+    expect(await sell(day(1))).toBe("valid");
+    expect(await sell(day(0))).toBe("checked_in");
+
+    await book(day(0));
+    expect(await wrongDay()).toBe(false);
+    expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
+  });
+
+  it("tells the guest when the organizer moves a booking, and refuses days that are over", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
+    const item = await db.orderItem.findUniqueOrThrow({
+      where: { ticketCode: code },
+      include: { order: true },
+    });
+    const move = async (selectedDate: string) =>
+      (
+        await request(app)
+          .patch(`/api/organizer/events/${event.id}/attendees/${item.id}/schedule`)
+          .set(host)
+          .send({ selectedDate, selectedTime: "09:00 - 11:00" })
+      ).status;
+    const told = () =>
+      db.notification.findMany({
+        where: {
+          title: "Your booking was moved",
+          data: { path: ["orderId"], equals: item.orderId },
+        },
+      });
+    expect(await move(day(-1))).toBe(422);
+    expect(await move("tomorrow")).toBe(400);
+    expect(await told()).toHaveLength(0);
+    expect(await move(day(2))).toBe(200);
+    expect(await move(day(2))).toBe(200); // saved again without a change
+    const notes = await told();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].message).toContain(day(2).split("-").reverse().join("/"));
+
+    const late = await request(app)
+      .post(`/api/organizer/events/${event.id}/walkin`)
+      .set(host)
+      .send({ attendeeName: "Late", quantity: 1, selectedDate: day(-1), markCheckedIn: true });
+    expect(late.status).toBe(422);
+  });
+
+  it("gives scanning its own request allowance", async () => {
+    const limitOf = async (path: string) =>
+      Number(/limit=(\d+)/.exec((await request(app).get(path)).headers.ratelimit ?? "")?.[1]);
+    expect(await limitOf("/api/checkins/events")).toBe(5 * (await limitOf("/api/health")));
+  });
+
+  it("keeps check-in closed before the first day of a standard event", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    const startsOn = (offset: number) =>
+      db.event.update({
+        where: { id: event.id },
+        data: { dateType: "flexible", startDate: new Date(day(offset)), startTime: "18:00" },
+      });
+    const opensOn = async () => [
+      (await request(app).get(`/api/checkins/lookup/${code}`).set(host)).body.ticket.opensOn,
+      (await request(app).get(`/api/organizer/events/${event.id}/attendees`).set(host)).body
+        .checkInOpensOn,
+    ];
+    await startsOn(2);
+    expect(await opensOn()).toEqual([day(2), day(2)]);
+    const early = await scan({ ticketCode: code, eventId: event.id });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toContain(day(2).split("-").reverse().join("/"));
+    expect(await db.checkIn.count({ where: { orderItem: { ticketCode: code } } })).toBe(0);
+
+    const desk = await request(app)
+      .post(`/api/organizer/events/${event.id}/walkin`)
+      .set(host)
+      .send({ attendeeName: "Desk", quantity: 1, selectedDate: day(2), markCheckedIn: true });
+    expect(desk.status).toBe(201);
+    expect(desk.body.items[0].status).toBe("valid");
+
+    // An earlier extra date opens it; so does the second day of a longer event.
+    const extra = await db.eventDate.create({
+      data: { eventId: event.id, date: new Date(day(0)) },
+    });
+    expect(await opensOn()).toEqual([null, null]);
+    await db.eventDate.delete({ where: { id: extra.id } });
+    await startsOn(-1);
+    expect(await opensOn()).toEqual([null, null]);
+    expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
+  });
+
+  it("opens check-in at midnight, or the evening before a start in the small hours", () => {
+    const opens = (lao: string, startTime: string | null, dateType = "flexible") =>
+      checkInOpensOn(
+        { dateType, startDate: new Date("2026-12-30"), startTime, dates: [] },
+        new Date(`${lao}:00+07:00`),
+      );
+    expect(opens("2026-12-29T23:59", "18:00")).toBe("2026-12-30");
+    expect(opens("2026-12-29T23:59", "5:00 PM")).toBe("2026-12-30");
+    expect(opens("2026-12-30T00:00", "18:00")).toBeNull();
+    expect(opens("2026-12-30T00:00", null)).toBeNull();
+    expect(opens("2026-12-29T18:29", "00:30")).toBe("2026-12-30");
+    expect(opens("2026-12-29T18:30", "00:30")).toBeNull();
+    expect(opens("2026-12-01T10:00", "18:00", "booking")).toBeNull();
+  });
+
+  it("keeps a session that runs past midnight open until it ends", () => {
+    const at = (lao: string) => new Date(`${lao}:00+07:00`);
+    const late = "20:00 - 01:00";
+    expect(isBookedNow("2026-12-23", late, at("2026-12-23T19:00"))).toBe(true);
+    expect(isBookedNow("2026-12-23", late, at("2026-12-24T00:30"))).toBe(true);
+    expect(isBookedNow("2026-12-23", late, at("2026-12-24T01:00"))).toBe(false);
+    expect(isBookedNow("2026-12-23", "09:00 - 11:00", at("2026-12-24T00:30"))).toBe(false);
+    expect(isBookedNow("2026-12-23", null, at("2026-12-24T06:00"))).toBe(false);
+    expect(isBookedNow("2026-12-24", null, at("2026-12-24T06:00"))).toBe(true);
+  });
+
+  it("tells staff which ticket of the order this is", async () => {
+    const { code } = await ticketCode("Free");
+    const { orderId, ...item } = await db.orderItem.findUniqueOrThrow({
+      where: { ticketCode: code },
+      select: { orderId: true, tierId: true, tierName: true, unitPriceKip: true },
+    });
+    const extra = (suffix: string, status: "valid" | "checked_in" | "refunded") =>
+      db.orderItem.create({
+        data: { ...item, orderId, status, ticketCode: `${code}-${suffix}` },
+      });
+    await extra("2", "checked_in");
+    await extra("10", "valid");
+    await extra("3", "refunded");
+    const res = await request(app)
+      .get(`/api/checkins/lookup/${code}-10`)
+      .set(await as("gate-host"));
+    expect(res.body.ticket.group).toEqual({ position: 3, total: 3, checkedIn: 1 });
   });
 
   it("names phone-only staff and gives the scanner their gate", async () => {

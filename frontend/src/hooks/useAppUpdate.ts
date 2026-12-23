@@ -5,7 +5,7 @@ const ENTRY = /\/assets\/index-[\w-]+\.js/;
 const CHECK_EVERY_MS = 5 * 60_000;
 const MIN_GAP_MS = 60_000;
 // Pages where a reload could lose what the person is typing or paying for.
-const BUSY_PATHS = /^\/(create|checkout|payment|staff-scanner)/i;
+const BUSY_PATHS = /^\/(create|checkout|payment|staff-scanner|staff-scan\/)/i;
 
 /** The entry script this page is running, e.g. "/assets/index-abc123.js". */
 function runningEntry(): string | null {

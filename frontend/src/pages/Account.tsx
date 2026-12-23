@@ -62,8 +62,9 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
+import { scannerPath, toStaffKey } from "../lib/staffLink";
 import { cameraConstraints } from "../lib/cameraConstraints";
-import { formatEventDateDDMMYYYY, todayInLaos } from "../lib/dateFormat";
+import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -196,7 +197,7 @@ const translations = {
     createStaffLink: "Add staff",
     staffEmailLabel: "Staff name",
     staffEmailPlaceholder: "e.g. Noy",
-    staffAccountHint: "You will get a link for this person. They open it, sign in, and can scan this event only. The first account to open the link keeps it.",
+    staffAccountHint: "You will get a link for this person. They open it and scan. No account needed. The link works for this event only.",
     staffEmailInvalid: "Enter the staff name.",
     staffAlreadyAdded: "This name is already added to this event. Use another name, for example “Noy 2”.",
     staffAddedPending: "Staff added. Send them this link.",
@@ -208,7 +209,7 @@ const translations = {
     showQrCode: "Show QR Code",
     openScanner: "Open Scanner",
     qrCodeModalDesc:
-      "Send this link, or let this person scan the QR code with their phone. It works for one account and this event only.",
+      "Send this link only to this person, or let them scan the QR code with their phone. Anyone with the link can scan tickets for this event. If it is shared by mistake, remove this person and add them again.",
     revoke: "Revoke",
     noStaffLinks:
       "No staff yet. Tap “Add staff” to add the first person.",
@@ -271,7 +272,7 @@ const translations = {
     createStaffLink: "ເພີ່ມພະນັກງານ",
     staffEmailLabel: "ຊື່ພະນັກງານ",
     staffEmailPlaceholder: "ຕົວຢ່າງ: ນ້ອຍ",
-    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງ, ເຂົ້າສູ່ລະບົບ ແລ້ວສະແກນໄດ້ສະເພາະງານນີ້. ບັນຊີທຳອິດທີ່ເປີດລິ້ງຈະເປັນເຈົ້າຂອງລິ້ງ.",
+    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງແລ້ວສະແກນໄດ້ເລີຍ, ບໍ່ຕ້ອງມີບັນຊີ. ລິ້ງໃຊ້ໄດ້ສະເພາະງານນີ້.",
     staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ.",
     staffAlreadyAdded: "ຊື່ນີ້ມີໃນງານນີ້ແລ້ວ. ໃຊ້ຊື່ອື່ນ, ຕົວຢ່າງ “ນ້ອຍ 2”.",
     staffAddedPending: "ເພີ່ມພະນັກງານແລ້ວ. ສົ່ງລິ້ງນີ້ໃຫ້ເຂົາ.",
@@ -283,7 +284,7 @@ const translations = {
     showQrCode: "ສະແດງ QR Code",
     openScanner: "ເປີດເຄື່ອງສະແກນ",
     qrCodeModalDesc:
-      "ສົ່ງລິ້ງນີ້ ຫຼື ໃຫ້ຄົນນີ້ສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຊ້ໄດ້ກັບບັນຊີດຽວ ແລະ ງານນີ້ເທົ່ານັ້ນ.",
+      "ສົ່ງລິ້ງນີ້ໃຫ້ຄົນນີ້ເທົ່ານັ້ນ ຫຼື ໃຫ້ເຂົາສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຜກໍຕາມທີ່ມີລິ້ງນີ້ ສາມາດສະແກນປີ້ຂອງງານນີ້ໄດ້. ຖ້າສົ່ງຜິດຄົນ, ໃຫ້ລຶບພະນັກງານຄົນນີ້ ແລ້ວເພີ່ມໃໝ່.",
     revoke: "ຍົກເລີກ",
     noStaffLinks:
       "ຍັງບໍ່ມີພະນັກງານ. ກົດ “ເພີ່ມພະນັກງານ” ເພື່ອເພີ່ມຄົນທຳອິດ.",
@@ -399,6 +400,8 @@ export default function Account() {
     notCheckedIn: 0,
     totalIncomeKip: 0,
   });
+  // First day of a standard event while check-in is still closed.
+  const [checkInOpensOn, setCheckInOpensOn] = useState<string | null>(null);
   const [couponRedemptions, setCouponRedemptions] = useState<
     OrganizerCouponRedemption[]
   >([]);
@@ -466,6 +469,8 @@ export default function Account() {
     valid: boolean;
     alreadyScanned?: boolean;
     visitDate?: string;
+    wrongDay?: boolean;
+    opensOn?: string;
     visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
@@ -567,6 +572,7 @@ export default function Account() {
         setAttendeeRows(res.attendees);
         setAttendeeStats(res.stats);
         setCouponRedemptions(res.couponRedemptions);
+        setCheckInOpensOn(res.checkInOpensOn);
       } catch {
         if (latestAttendeesEventRef.current === evId) setAttendeesLoadError(true);
       } finally {
@@ -639,6 +645,7 @@ export default function Account() {
 
   useEffect(() => {
     setAttendeeRows([]);
+    setCheckInOpensOn(null);
     setAttendeeStats({
       totalPaid: 0,
       checkedIn: 0,
@@ -843,9 +850,9 @@ export default function Account() {
   };
 
   // Staff Scanner Assignment Handlers (100% Backend)
-  /** The link itself gives access, to this event only, for the first account that opens it. */
+  /** The link itself gives access, to this event only. No account is needed. */
   const buildStaffScannerUrl = (assignmentId: string) =>
-    `${window.location.origin}/staff-scanner?eventId=${encodeURIComponent(selectedEventId)}&staff=${encodeURIComponent(assignmentId)}`;
+    `${window.location.origin}${scannerPath(selectedEvent ?? { id: selectedEventId })}?k=${toStaffKey(assignmentId)}`;
 
   const handleAssignStaff = async () => {
     const name = newStaffIdentifier.trim();
@@ -1102,7 +1109,9 @@ export default function Account() {
         valid: true,
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
-        visitDate: ticket.selectedDate || undefined,
+        visitDate: ticket.selectedDate || ticket.opensOn || undefined,
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        opensOn: ticket.opensOn || undefined,
         visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
@@ -1112,7 +1121,9 @@ export default function Account() {
         email: ticket.attendeeEmail || undefined,
         phone: ticket.attendeePhone || undefined,
       });
-      if ("vibrate" in navigator) navigator.vibrate([100, 50, 100]);
+      const good =
+        !ticket.wrongDay && !ticket.opensOn && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
+      if ("vibrate" in navigator) navigator.vibrate(good ? [100, 50, 100] : [300, 100, 300]);
     } catch (error) {
       addToast(
         error instanceof Error ? error.message : t.invalidTicket,
@@ -1128,6 +1139,7 @@ export default function Account() {
     if (
       !scanResult ||
       scanResult.alreadyScanned ||
+      scanResult.wrongDay ||
       !selectedEventId ||
       isConfirmingEntry
     ) {
@@ -2160,7 +2172,7 @@ export default function Account() {
                                     · {staffItem.gateLabel}
                                   </span>
                                 )}
-                                {staffItem.userId ? (
+                                {staffItem.userId || staffItem.openedAt ? (
                                     <span className="text-xs font-bold text-emerald-700 truncate dark:text-emerald-400">
                                       {lang === "lo" ? "ໃຊ້ງານໄດ້" : "Ready"}
                                       {accountName && accountName !== staffDisplayName ? ` · ${accountName}` : ""}
@@ -2691,6 +2703,13 @@ export default function Account() {
                                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                                   <span>{t.checkedIn}</span>
                                                 </div>
+                                              ) : checkInOpensOn ? (
+                                                <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
+                                                  {lang === "lo"
+                                                    ? "ເຊັກອິນໄດ້ວັນທີ "
+                                                    : "Check-in opens "}
+                                                  {formatEventDateDDMMYYYY(checkInOpensOn)}
+                                                </span>
                                               ) : (
                                                 <button
                                                   type="button"
@@ -3829,12 +3848,12 @@ export default function Account() {
                   <div className="space-y-4">
                     <div
                       className={`p-5 rounded-2xl border text-center ${
-                        scanResult.alreadyScanned
+                        scanResult.alreadyScanned || scanResult.wrongDay
                           ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800"
                           : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
                       }`}
                     >
-                      {scanResult.alreadyScanned ? (
+                      {scanResult.alreadyScanned || scanResult.wrongDay ? (
                         <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto mb-2" />
                       ) : (
                         <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2" />
@@ -3842,7 +3861,11 @@ export default function Account() {
                       <h4 className="font-black text-lg text-adv-slate dark:text-white">
                         {scanResult.alreadyScanned
                           ? t.alreadyScanned.replace("{id}", scanResult.id)
-                          : t.validTicket}
+                          : scanResult.wrongDay
+                            ? lang === "lo"
+                              ? "ຜິດວັນ"
+                              : "Wrong day"
+                            : t.validTicket}
                       </h4>
                       <p className="text-xs font-mono text-gray-500 dark:text-zinc-400 mt-1">
                         {scanResult.id}
@@ -3863,14 +3886,16 @@ export default function Account() {
                       {scanResult.visitDate && (
                         <div
                           className={
-                            scanResult.visitDate !== todayInLaos()
+                            scanResult.wrongDay
                               ? "rounded-xl border border-amber-400 bg-amber-100 p-3 text-amber-900"
                               : ""
                           }
                         >
                           <div className="flex justify-between">
                             <span className="opacity-70">
-                              {lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
+                              {scanResult.opensOn
+                                ? lang === "lo" ? "ວັນງານ" : "Event day"
+                                : lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
                             </span>
                             <span className="font-bold">
                               {[
@@ -3881,11 +3906,15 @@ export default function Account() {
                                 .join(" · ")}
                             </span>
                           </div>
-                          {scanResult.visitDate !== todayInLaos() && (
+                          {scanResult.wrongDay && (
                             <p className="pt-1 text-xs font-bold">
-                              {lang === "lo"
-                                ? "ປີ້ນີ້ບໍ່ແມ່ນສຳລັບມື້ນີ້."
-                                : "This ticket is not for today."}
+                              {scanResult.opensOn
+                                ? lang === "lo"
+                                  ? "ເຊັກອິນໄດ້ໃນວັນງານ."
+                                  : "Check-in opens on the event day."
+                                : lang === "lo"
+                                ? "ເຊັກອິນມື້ນີ້ບໍ່ໄດ້. ຖ້າລູກຄ້າຢາກປ່ຽນວັນ, ໃຫ້ປ່ຽນວັນຈອງກ່ອນ."
+                                : "It cannot be checked in today. To let this guest in, change the booking day first."}
                             </p>
                           )}
                         </div>
@@ -3920,7 +3949,7 @@ export default function Account() {
                       >
                         {lang === "lo" ? "ສະແກນໃບຕໍ່ໄປ" : "Scan Next"}
                       </button>
-                      {!scanResult.alreadyScanned && (
+                      {!scanResult.alreadyScanned && !scanResult.wrongDay && (
                         <button
                           type="button"
                           onClick={() => void handleConfirmEntry()}

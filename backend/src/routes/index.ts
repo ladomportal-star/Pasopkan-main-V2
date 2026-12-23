@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireScanner } from "../middlewares/scanner.middleware.ts";
 import healthRoutes from "./health.routes.ts";
 import mapsRoutes from "./maps.routes.ts";
 import paymentRoutes from "./payment.routes.ts";
@@ -63,6 +64,8 @@ apiRouter.use(async (req, res, next) => {
     (req.method === "POST" &&
       ["/otp/send", "/otp/verify", "/webhook/payment", "/payment/webhook"].includes(path));
   if (infrastructure) return next();
+  // Gate staff scan with a staff link instead of an account. Only the scanner takes one.
+  if (path === "/checkins" || path.startsWith("/checkins/")) return requireScanner(req, res, next);
   return requireAuth(req, res, () => requireRegisteredUser(req, res, next));
 });
 

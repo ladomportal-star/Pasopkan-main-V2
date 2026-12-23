@@ -51,14 +51,19 @@ export function createApp() {
   app.use("/api", compression());
 
   // Basic abuse protection on the API surface
-  app.use(
-    "/api",
+  const limiter = (limit: number) =>
     rateLimit({
       windowMs: env.rateLimit.windowMs,
-      limit: env.rateLimit.max,
+      limit,
       standardHeaders: "draft-7",
       legacyHeaders: false,
-    }),
+    });
+  const general = limiter(env.rateLimit.max);
+  // Every gate at a venue often shares one Wi-Fi address, together with the guests opening their
+  // tickets, so scanning has its own, larger allowance.
+  const scanning = limiter(env.rateLimit.max * 5);
+  app.use("/api", (req, res, next) =>
+    (/^\/checkins(\/|$)/i.test(req.path) ? scanning : general)(req, res, next),
   );
 
   // Supabase Auth hook requires the original bytes for signature verification.

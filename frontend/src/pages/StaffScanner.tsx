@@ -1,185 +1,92 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { useLocation, useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import {
-  Camera,
-  Flashlight,
-  FlashlightOff,
-  CheckCircle2,
-  XCircle,
   AlertCircle,
-  Ticket as TicketIcon,
-  Calendar,
-  MapPin,
-  Clock,
-  Search,
-  RotateCcw,
+  Camera,
+  CheckCircle2,
+  Keyboard,
+  Loader2,
+  Settings,
   ShieldCheck,
-  ChevronLeft,
-  ChevronRight,
-  QrCode,
   Users,
-  UserCheck,
-  X,
-  Eye,
-  CheckSquare,
-  AlertTriangle,
 } from 'lucide-react';
 import { LaoEvent } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { api, type BackendCheckIn, type ScannerEvent } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../lib/dateFormat';
 import SEO from '../components/SEO';
+import { Sheet } from '../components/scanner/Sheet';
+import { CheckinList } from '../components/scanner/CheckinList';
+import { ScanCamera } from '../components/scanner/ScanCamera';
+import {
+  ScanResult,
+  ScanSuccess,
+  type CheckedIn,
+  type ScannedTicket,
+  type TicketProblem,
+} from '../components/scanner/ScanResult';
+import {
+  answerRows,
+  laosDateTime,
+  scannerText,
+  typedTicketCode,
+  whenOf,
+} from '../components/scanner/scannerText';
+import { hasAccountSession } from '../lib/authAccess';
+import {
+  fromStaffKey,
+  inChatAppBrowser,
+  savedStaffPass,
+  scannerPath,
+  toStaffKey,
+} from '../lib/staffLink';
+import { playScanSound, unlockScanSound } from '../lib/scanSound';
+import { safeStorage } from '../lib/storage';
 
-import { cameraConstraints } from '../lib/cameraConstraints';
-
-const LazyScanner = React.lazy(
-  () =>
-    import('../lib/qrScanner')
-      .then((module) => ({ default: module.Scanner }))
-      .catch((err) => {
-        console.error('Failed to dynamically import react-qr-scanner:', err);
-        return {
-          default: () => (
-            <div className="absolute inset-0 bg-zinc-900 flex flex-col items-center justify-center p-6 text-center z-20">
-              <div className="w-16 h-16 rounded-3xl bg-red-500/10 text-red-500 shrink-0 flex items-center justify-center mb-4 border border-red-500/20">
-                <AlertCircle className="w-8 h-8" />
-              </div>
-              <h4 className="text-lg font-black text-white uppercase tracking-tight mb-2">
-                Scanner Camera Unavailable
-              </h4>
-              <p className="text-zinc-400 mb-6 font-bold text-xs leading-relaxed max-w-xs">
-                Camera scanner requires HTTPS or camera permissions in browser.
-              </p>
-            </div>
-          ),
-        };
-      }) as Promise<{ default: React.ComponentType<any> }>,
-);
-
-const formatTimeToHHMM = (timeStr?: string | null, timestamp?: number): string => {
-  if (!timeStr && !timestamp) return '';
-  if (timeStr) {
-    const d = new Date(timeStr);
-    if (!isNaN(d.getTime())) {
-      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    }
-    const match = timeStr.match(/(\d{1,2}):(\d{2})(?::\d{2})?/);
-    if (match) {
-      return `${match[1].padStart(2, '0')}:${match[2]}`;
-    }
-  }
-  if (timestamp) {
-    const d = new Date(timestamp);
-    if (!isNaN(d.getTime())) {
-      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    }
-  }
-  return timeStr || '';
-};
-
-type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled';
-
-
-const translations = {
-  en: {
-    staffPortal: 'Staff Entry & Ticket Verification',
-    scanTitle: 'Scan Ticket QR Code',
-    scanDesc: 'Point staff camera at attendee ticket QR code or enter ticket code manually below.',
-    manualTitle: 'Manual Ticket Verification',
-    enterCodePlaceholder: 'Enter ticket code (e.g., PSK-123456789012-1)',
-    verifyBtn: 'Verify Code',
-    validTicket: 'VALID TICKET - UNCHECKED',
-    alreadyScanned: 'ALREADY CHECKED IN',
-    invalidTicket: 'INVALID OR UNKNOWN TICKET',
-    confirmCheckIn: 'CONFIRM ENTRY / CHECK-IN',
-    checkInSuccess: 'Attendee Checked In Successfully!',
-    alreadyCheckedInBy: 'Already checked in at {time} by {staff}',
-    attendeeDetails: 'Attendee & Ticket Details',
-    attendeeName: 'Attendee Name',
-    contactEmail: 'Contact Email',
-    ticketTier: 'Ticket Tier',
-    seatZone: 'Zone / Seat',
-    purchasePrice: 'Ticket Price',
-    eventInfo: 'Event Info',
-    recentCheckins: 'Staff Verified Attendees List',
-    noCheckins: 'No check-ins recorded yet by staff.',
-    totalCheckedIn: 'Total Checked In',
-    capacity: 'Capacity',
-    gateStaff: 'Gate Staff',
-    searchAttendee: 'Search Name, Phone, Ticket ID...',
-    resetScan: 'Scan Next Ticket',
-    backToHome: 'Back to Home',
-    openCamera: 'Open Camera to Scan',
-    closeCamera: 'Turn Off Camera',
-    cameraInactiveDesc: 'Click the button below to turn on the camera for QR code scanning.',
-    viewAnswers: 'View Answers',
-    checkedIn: 'Checked In',
-    questionnaireAnswers: 'Questionnaire Answers',
-    close: 'Close',
-    time: 'Time',
-    phone: 'Phone',
-    email: 'Email',
-  },
-  lo: {
-    staffPortal: 'ລະບົບກວດສອບປີ້ ແລະ ເຊັກອິນສຳລັບພະນັກງານ',
-    scanTitle: 'ສະແກນ QR Code ຂອງປີ້',
-    scanDesc: 'ສ່ອງກ້ອງໃສ່ QR Code ຂອງປີ້ ຫຼື ປ້ອນລະຫັດປີ້ດ້ວຍຕົນເອງຢູ່ດ້ານລຸ່ມ.',
-    manualTitle: 'ກວດສອບປີ້ດ້ວຍຕົນເອງ',
-    enterCodePlaceholder: 'ປ້ອນລະຫັດປີ້ (ເຊັ່ນ: PSK-123456789012-1)',
-    verifyBtn: 'ກວດສອບລະຫັດ',
-    validTicket: 'ປີ້ຖືກຕ້ອງ - ຍັງບໍ່ທັນເຊັກອິນ',
-    alreadyScanned: 'ເຊັກອິນແລ້ວ',
-    invalidTicket: 'ປີ້ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ພົບໃນລະບົບ',
-    confirmCheckIn: 'ຢືນຢັນການເຂົ້າ / ເຊັກອິນ',
-    checkInSuccess: 'ເຊັກອິນຜູ້ເຂົ້າຮ່ວມສຳເລັດແລ້ວ!',
-    alreadyCheckedInBy: 'ຖືກເຊັກອິນແລ້ວເມື່ອ {time} ໂດຍ {staff}',
-    attendeeDetails: 'ລາຍລະອຽດຜູ້ເຂົ້າຮ່ວມ ແລະ ປີ້',
-    attendeeName: 'ຊື່ຜູ້ເຂົ້າຮ່ວມ',
-    contactEmail: 'ອີເມວຕິດຕໍ່',
-    ticketTier: 'ປະເພດປີ້',
-    seatZone: 'ເຂດ / ບ່ອນນັ່ງ',
-    purchasePrice: 'ລາຄາປີ້',
-    eventInfo: 'ຂໍ້ມູນກິດຈະກຳ',
-    recentCheckins: 'ລາຍຊື່ຜູ້ເຂົ້າຮ່ວມທີ່ກວດສອບແລ້ວ',
-    noCheckins: 'ຍັງບໍ່ມີຂໍ້ມູນການເຊັກອິນເທື່ອ.',
-    totalCheckedIn: 'ເຊັກອິນແລ້ວທັງໝົດ',
-    capacity: 'ຄວາມຈຸ',
-    gateStaff: 'ພະນັກງານປະຕູ',
-    searchAttendee: 'ຄົ້ນຫາຕາມຊື່, ເບີໂທ, ລະຫັດປີ້...',
-    resetScan: 'ສະແກນປີ້ຖັດໄປ',
-    backToHome: 'ກັບຄືນໜ້າຫຼັກ',
-    openCamera: 'ເປີດກ້ອງເພື່ອສະແກນ',
-    closeCamera: 'ປິດກ້ອງ',
-    cameraInactiveDesc: 'ກົດປຸ່ມດ້ານລຸ່ມເພື່ອເປີດກ້ອງຖ່າຍຮູບສຳລັບສະແກນ QR Code.',
-    viewAnswers: 'ເບິ່ງຄຳຕອບ',
-    checkedIn: 'ເຊັກອິນແລ້ວ',
-    questionnaireAnswers: 'ຄຳຕອບແບບສອບຖາມ',
-    close: 'ປິດ',
-    time: 'ເວລາ',
-    phone: 'ເບີໂທລະສັບ',
-    email: 'ອີເມວ',
-  },
-};
+// How long the green "checked in" screen stays before the camera goes on.
+const SUCCESS_MS = 1800;
+// The guest often still holds the ticket in front of the camera. It is ignored until it has been
+// out of view this long, so its own guest is not reported as "already used".
+const SAME_TICKET_MS = 2500;
 
 export default function StaffScanner() {
   const [searchParams] = useSearchParams();
+  const { eventRef } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { lang, toggleLanguage } = useLanguage();
-  const { theme } = useTheme();
-  const { user, token, loading: authLoading } = useAuth();
-  const t = translations[lang] as unknown as Record<string, string>;
-
+  const { user, token, loading: accountLoading } = useAuth();
+  // A staff link is a pass of its own: it works with no account and wins over a signed-in one.
+  const [pass] = useState(() => {
+    const key = searchParams.get('k');
+    const linked = key ? fromStaffKey(key) : searchParams.get('staff');
+    const ref = eventRef || searchParams.get('eventId') || '';
+    return {
+      id: linked || (key ? null : savedStaffPass.get(ref)),
+      broken: Boolean(key) && !linked,
+      ref,
+    };
+  });
+  const usesLink = Boolean(pass.id) || pass.broken;
+  const signedIn = hasAccountSession(user, token);
+  const authLoading = !usesLink && accountLoading;
+  const canScan = usesLink || signedIn;
+  const auth = useMemo(
+    () => (pass.id ? { token: null, staffKey: pass.id } : { token }),
+    [pass.id, pass.id ? null : token],
+  );
+  const t = scannerText[lang === 'lo' ? 'lo' : 'en'];
 
   const [scannerEvents, setScannerEvents] = useState<ScannerEvent[]>([]);
-  const [eventId, setEventId] = useState<string>(searchParams.get('eventId') || '');
+  const [eventId, setEventId] = useState<string>('');
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState(false);
   const [eventsAttempt, setEventsAttempt] = useState(0);
-  // Why the scanner did not open: each staff link is for one event and one account.
-  const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'taken' | 'noEvent' | null>(null);
+  // Why the scanner did not open: each staff link is for one event.
+  const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'noEvent' | null>(null);
   const staffLabel =
     scannerEvents.find((ev) => ev.id === eventId)?.gateLabel ||
     searchParams.get('staffLabel') ||
@@ -205,7 +112,7 @@ export default function StaffScanner() {
   const [selectedEvent, setSelectedEvent] = useState<LaoEvent>(emptyEvent);
 
   useEffect(() => {
-    if (authLoading || !user || !token) {
+    if (authLoading || !canScan) {
       setEventsLoading(false);
       return;
     }
@@ -214,42 +121,37 @@ export default function StaffScanner() {
     const load = async () => {
       setEventsError(false);
       setLinkProblem(null);
-      let requested = searchParams.get('eventId') || '';
-      const staffLink = searchParams.get('staff');
-      if (staffLink) {
-        // The first account to open a staff link becomes that staff member.
-        const claim = await api.claimStaffLink(staffLink, { token });
-        if (!active) return;
-        if (claim.status === 409 || claim.status === 404) {
-          setEventId('');
-          setLinkProblem(claim.status === 409 ? 'taken' : 'removed');
-          return;
-        }
-        if (!claim.ok || !claim.data) return setEventsError(true);
-        requested = claim.data.eventId;
-      }
-      const res = await api.listScannerEvents(requested || undefined, { token });
+      if (pass.broken) return setLinkProblem('removed');
+      const requested = pass.ref;
+      const res = await api.listScannerEvents(requested || undefined, auth);
       if (!active) return;
+      if (res.status === 410) {
+        savedStaffPass.remove(pass.ref);
+        setEventId('');
+        return setLinkProblem('removed');
+      }
       if (!res.ok) return setEventsError(true);
       const allowed = res.data?.events ?? [];
       // One scanner is for one event. Never pick one: staff would scan at the wrong gate.
-      const match = requested
-        ? allowed.find((ev) => ev.id === requested)
-        : allowed.length === 1
-          ? allowed[0]
-          : undefined;
+      const match = requested || allowed.length === 1 ? allowed[0] : undefined;
       setScannerEvents(match ? [match] : []);
       setEventId(match?.id ?? '');
+      if (match) {
+        if (pass.id) savedStaffPass.set(match.slug || match.id, pass.id);
+        // Show only the event name. This also keeps the private key out of the address bar.
+        const address =
+          scannerPath(match) + (pass.id && inChatAppBrowser() ? `?k=${toStaffKey(pass.id)}` : '');
+        if (address !== location.pathname + location.search) navigate(address, { replace: true });
+      }
       if (!match) setLinkProblem(!requested && allowed.length > 1 ? 'noEvent' : 'noAccess');
     };
-    load()
-      .finally(() => {
-        if (active) setEventsLoading(false);
-      });
+    load().finally(() => {
+      if (active) setEventsLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [authLoading, user?.id, token, eventsAttempt]);
+  }, [authLoading, canScan, usesLink ? null : user?.id, auth, eventsAttempt]);
 
   useEffect(() => {
     if (!eventId) {
@@ -257,7 +159,7 @@ export default function StaffScanner() {
       return;
     }
     let cancelled = false;
-    api.getEvent(eventId, { token }).then((res) => {
+    api.getEvent(eventId, { token: auth.token }).then((res) => {
       if (cancelled) return;
       if (res.data?.event) {
         const event = fromBackendEvent(res.data.event);
@@ -288,10 +190,12 @@ export default function StaffScanner() {
     return () => {
       cancelled = true;
     };
-  }, [eventId, token, scannerEvents, emptyEvent]);
+  }, [eventId, auth, scannerEvents, emptyEvent]);
 
   const totalCapacity = useMemo(() => {
     if (selectedEvent.ticketTiers && selectedEvent.ticketTiers.length > 0) {
+      // One ticket type without a limit means the event has no total to count towards.
+      if (selectedEvent.ticketTiers.some((tier) => tier.available === Infinity)) return 0;
       const sumTiers = selectedEvent.ticketTiers.reduce((sum, tier) => {
         const qty =
           (tier as { quantity?: string | number }).quantity !== 'unlimited' &&
@@ -306,7 +210,10 @@ export default function StaffScanner() {
       if (sumTiers > 0) return sumTiers;
     }
     if (selectedEvent.seatingZones && selectedEvent.seatingZones.length > 0) {
-      const sumZones = selectedEvent.seatingZones.reduce((sum, z) => sum + (Number(z.capacity) || 0), 0);
+      const sumZones = selectedEvent.seatingZones.reduce(
+        (sum, z) => sum + (Number(z.capacity) || 0),
+        0,
+      );
       if (sumZones > 0) return sumZones;
     }
     if (
@@ -321,78 +228,35 @@ export default function StaffScanner() {
 
   const [manualCode, setManualCode] = useState('');
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [isTorchOn, setIsTorchOn] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+  const [sheet, setSheet] = useState<'code' | 'guests' | 'settings' | null>(null);
   const [busy, setBusy] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [scannerPage, setScannerPage] = useState(1);
   const [checkins, setCheckins] = useState<BackendCheckIn[]>([]);
-  const [selectedAttendeeForAnswers, setSelectedAttendeeForAnswers] = useState<{
-    attendeeName: string;
-    ticketType?: string;
-    ticketId: string;
-    email?: string;
-    phone?: string;
-    time?: string;
-    timestamp?: number;
-    customAnswers?: Record<string, string | string[]>;
-  } | null>(null);
-
-  const [scannedTicket, setScannedTicket] = useState<{
-    ticketId: string;
-    attendeeName: string;
-    email: string;
-    phone: string;
-    ticketType: string;
-    zone: string;
-    seat: string;
-    price: string;
-    bookingDate: string;
-    alreadyCheckedIn: boolean;
-    checkedInTime?: string;
-    checkedInStaff?: string;
-    customAnswers?: Record<string, string | string[]>;
-    isValid: boolean;
-    problem?: TicketProblem;
-    visitDate?: string;
-    visitTime?: string;
-    wrongDay?: boolean;
-  } | null>(null);
+  const [scannedTicket, setScannedTicket] = useState<ScannedTicket | null>(null);
+  const [success, setSuccess] = useState<CheckedIn | null>(null);
+  const [soundOn, setSoundOn] = useState(() => safeStorage.getItem('scannerSound') !== 'off');
+  const [fastMode, setFastMode] = useState(() => safeStorage.getItem('scannerFast') === 'on');
+  const successTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(successTimer.current), []);
+  // The code the camera must not read again yet. `held`: keep ignoring it while it stays in view.
+  const ignored = useRef({ code: '', until: 0, held: false });
   // A check-in whose reply was lost: it may have worked on the server.
   const lostReplyFor = useRef('');
-  const [cameraError, setCameraError] = useState(false);
-  const resultRef = useRef<HTMLDivElement>(null);
+  const lastListAt = useRef(0);
   const activeEventRef = useRef(eventId);
   activeEventRef.current = eventId;
 
-  // On a phone the result is below the camera, so bring it into view.
-  useEffect(() => {
-    if (scannedTicket?.ticketId) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [scannedTicket?.ticketId]);
+  /** Tell staff the result without looking at the phone. iPhones cannot vibrate from a website. */
+  const signal = (kind: 'ok' | 'stop') => {
+    if (soundOn) playScanSound(kind);
+    if ('vibrate' in navigator) navigator.vibrate(kind === 'ok' ? [100, 50, 100] : [300, 100, 300]);
+  };
 
-  const problemText: Record<TicketProblem, string> =
-    lang === 'lo'
-      ? {
-          unknown: 'ບໍ່ພົບປີ້ນີ້',
-          otherEvent: 'ປີ້ນີ້ແມ່ນຂອງງານອື່ນ',
-          unpaid: 'ປີ້ນີ້ຍັງບໍ່ໄດ້ຊຳລະເງິນ',
-          cancelled: 'ປີ້ນີ້ຖືກຍົກເລີກແລ້ວ',
-        }
-      : {
-          unknown: 'Ticket not found',
-          otherEvent: 'This ticket is for another event',
-          unpaid: 'This ticket is not paid',
-          cancelled: 'This ticket was cancelled',
-        };
-
-  const [toastMessage, setToastMessage] = useState<{
-    text: string;
-    type: 'success' | 'error' | 'warning';
-  } | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | undefined>(undefined);
-  const lastScanTimeRef = useRef<number>(0);
 
-  const showToast = useCallback((text: string, type: 'success' | 'error' | 'warning') => {
-    setToastMessage({ text, type });
+  const showToast = useCallback((text: string) => {
+    setToastMessage(text);
     // An older message's timer must not hide this one.
     clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
@@ -402,38 +266,81 @@ export default function StaffScanner() {
 
   const refreshCheckins = useCallback(
     async (targetEventId: string) => {
-      if (!targetEventId || !token) {
+      if (!targetEventId) {
         setCheckins([]);
         return;
       }
-      const res = await api.listCheckins(targetEventId, { token });
-      if (res.ok && res.data) {
-        setCheckins(res.data.checkIns ?? []);
+      lastListAt.current = Date.now();
+      const res = await api.listCheckins(targetEventId, auth);
+      if (res.ok && res.data && activeEventRef.current === targetEventId) {
+        const rows = res.data.checkIns ?? [];
+        const known = new Set(rows.map((row) => row.id));
+        // Keep a check-in made while this list was loading.
+        setCheckins((prev) => [
+          ...prev.filter((row) => row.eventId === targetEventId && !known.has(row.id)),
+          ...rows,
+        ]);
       }
     },
-    [token],
+    [auth],
   );
+
+  /** Add one check-in to the list. The whole list, with the other gates, is loaded again at most
+   *  every 30 seconds: at a big event it is too much to download for every guest. */
+  const addCheckin = (row: BackendCheckIn) => {
+    setCheckins((prev) => (prev.some((c) => c.id === row.id) ? prev : [row, ...prev]));
+    if (Date.now() - lastListAt.current > 30_000) void refreshCheckins(eventId);
+  };
 
   useEffect(() => {
     setScannedTicket(null);
     setManualCode('');
-    if (!eventId || !token) return;
+    if (!eventId) return;
     void refreshCheckins(eventId);
-  }, [eventId, token, refreshCheckins]);
+  }, [eventId, refreshCheckins]);
 
-  const lookupTicket = async (code: string) => {
-    const cleanCode = code.trim();
-    if (!cleanCode || !eventId || busy) return;
+  /** Show the green screen, then let the camera go on by itself. */
+  const showSuccess = (ticket: ScannedTicket) => {
+    signal('ok');
+    setScannedTicket(null);
+    setManualCode('');
+    setToastMessage(null);
+    ignored.current = {
+      code: ticket.code,
+      until: Date.now() + SUCCESS_MS + SAME_TICKET_MS,
+      held: true,
+    };
+    setSuccess(ticket);
+    clearTimeout(successTimer.current);
+    successTimer.current = window.setTimeout(() => setSuccess(null), SUCCESS_MS);
+  };
+
+  const nextTicket = () => {
+    if (scannedTicket)
+      ignored.current = {
+        code: scannedTicket.code,
+        until: Date.now() + SAME_TICKET_MS,
+        held: false,
+      };
+    setScannedTicket(null);
+    setManualCode('');
+  };
+
+  const lookupTicket = async (text: string, fromCamera = false) => {
+    const code = text.trim();
+    if (!code || !eventId || busy) return;
 
     setBusy(true);
     try {
-      const res = await api.lookupTicket(cleanCode, eventId, { token });
+      const res = await api.lookupTicket(code, eventId, auth);
       if (activeEventRef.current !== eventId) return;
       // A bad connection says nothing about the ticket, so never call it invalid.
       if (!res.ok && res.status !== 404 && res.status !== 409) {
-        setScannedTicket(null);
+        signal('stop');
+        // The camera still sees this ticket: wait before trying it again.
+        ignored.current = { code, until: Date.now() + 3000, held: false };
         showToast(
-          res.status === 403
+          res.status === 403 || res.status === 410
             ? lang === 'lo'
               ? 'ທ່ານບໍ່ມີສິດສະແກນງານນີ້ແລ້ວ. ຕິດຕໍ່ຜູ້ຈັດງານ.'
               : 'You can no longer scan this event. Contact the organizer.'
@@ -441,1226 +348,536 @@ export default function StaffScanner() {
               ? lang === 'lo'
                 ? 'ໝົດເວລາເຂົ້າສູ່ລະບົບ. ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່.'
                 : 'You are signed out. Please sign in again.'
-              :
-          lang === 'lo'
-            ? 'ກວດສອບປີ້ບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.'
-            : 'Could not check this ticket. Check the internet and try again.',
-          'warning',
+              : lang === 'lo'
+                ? 'ກວດສອບປີ້ບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.'
+                : 'Could not check this ticket. Check the internet and try again.',
         );
         return;
       }
-      if (!res.ok || !res.data?.ticket) {
-        const problem: TicketProblem = res.status === 409 ? 'otherEvent' : 'unknown';
+
+      const refuse = (problem: TicketProblem, ticketId = code) => {
+        signal('stop');
         setScannedTicket({
-          ticketId: cleanCode,
-          attendeeName: 'Unknown Attendee',
-          email: 'N/A',
-          phone: 'N/A',
-          ticketType: 'N/A',
-          zone: 'N/A',
-          seat: 'N/A',
-          price: '0 LAK',
-          bookingDate: 'N/A',
-          alreadyCheckedIn: false,
-          isValid: false,
+          code,
+          ticketId,
+          attendeeName: '',
+          ticketType: '',
           problem,
+          answers: [],
         });
-        if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
-        showToast(problemText[problem], 'error');
-        return;
-      }
+      };
+      const ticket = res.data?.ticket;
+      if (!res.ok || !ticket) return refuse(res.status === 409 ? 'otherEvent' : 'unknown');
+      if (ticket.eventId && String(ticket.eventId) !== String(eventId))
+        return refuse('otherEvent', ticket.ticketCode);
+      if (ticket.itemStatus === 'refunded' || ticket.itemStatus === 'void')
+        return refuse('cancelled', ticket.ticketCode);
+      if (ticket.orderStatus !== 'confirmed') return refuse('unpaid', ticket.ticketCode);
 
-      const ticket = res.data.ticket;
-      if (ticket.eventId && String(ticket.eventId) !== String(eventId)) {
-        setScannedTicket({
-          ticketId: ticket.ticketCode,
-          attendeeName: ticket.attendeeName || 'Guest',
-          email: ticket.attendeeEmail || 'N/A',
-          phone: ticket.attendeePhone || 'N/A',
-          ticketType: ticket.tierName,
-          zone: 'N/A',
-          seat: 'N/A',
-          price: `${ticket.unitPriceKip.toLocaleString()} LAK`,
-          bookingDate: 'N/A',
-          alreadyCheckedIn: false,
-          isValid: false,
-          problem: 'otherEvent',
-        });
-        if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
-        showToast(problemText.otherEvent, 'error');
-        return;
-      }
-
-      const isRefunded = ticket.itemStatus === 'refunded' || ticket.itemStatus === 'void';
-      const isUnpaid = ticket.orderStatus !== 'confirmed' && ticket.orderStatus !== 'paid';
-      const bookingDate = ticket.orderCreatedAt
-        ? new Date(ticket.orderCreatedAt).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })
-        : 'N/A';
-      const existingCheckin = checkins.find(
-        (c) => c.ticketCode.toLowerCase() === cleanCode.toLowerCase(),
-      );
-
-      if (isRefunded || isUnpaid) {
-        setScannedTicket({
-          ticketId: ticket.ticketCode,
-          attendeeName: ticket.attendeeName || 'Guest',
-          email: ticket.attendeeEmail || 'N/A',
-          phone: ticket.attendeePhone || 'N/A',
-          ticketType: ticket.tierName,
-          zone: ticket.zoneName || '',
-          seat: ticket.seatLabel || '',
-          price: `${ticket.unitPriceKip.toLocaleString()} LAK`,
-          bookingDate,
-          alreadyCheckedIn: false,
-          isValid: false,
-          problem: isRefunded ? 'cancelled' : 'unpaid',
-        });
-        if ('vibrate' in navigator) navigator.vibrate([300, 100, 300, 100, 300]);
-        showToast(problemText[isRefunded ? 'cancelled' : 'unpaid'], 'error');
-        return;
-      }
-
-      const visitDate = ticket.selectedDate?.slice(0, 10) || '';
-      const wrongDay = Boolean(visitDate) && visitDate !== todayInLaos();
-      const alreadyChecked = Boolean(ticket.alreadyCheckedIn || existingCheckin);
-      setScannedTicket({
+      const known = checkins.find((c) => c.ticketCode === ticket.ticketCode);
+      const scanned: ScannedTicket = {
+        code,
         ticketId: ticket.ticketCode,
-        attendeeName: ticket.attendeeName || 'Guest',
-        email: ticket.attendeeEmail || 'N/A',
-        phone: ticket.attendeePhone || 'N/A',
+        attendeeName: ticket.attendeeName || t.guest,
         ticketType: ticket.tierName,
-        zone: ticket.zoneName || '',
-        seat: ticket.seatLabel || '',
-        price: `${ticket.unitPriceKip.toLocaleString()} LAK`,
-        bookingDate,
-        alreadyCheckedIn: alreadyChecked,
-        checkedInTime: formatTimeToHHMM(ticket.checkedInAt || existingCheckin?.checkedInAt),
-        checkedInStaff:
-          ticket.checkedInBy || existingCheckin?.checkedInBy || existingCheckin?.gate || staffLabel,
-        customAnswers: ticket.customAnswers || existingCheckin?.customAnswers || undefined,
-        isValid: true,
-        visitDate,
-        visitTime: ticket.selectedTime || '',
-        wrongDay,
-      });
+        alreadyCheckedIn: Boolean(ticket.alreadyCheckedIn || known),
+        checkedInAt: ticket.checkedInAt || known?.checkedInAt || undefined,
+        checkedInStaff: ticket.checkedInBy || known?.checkedInBy || known?.gate || undefined,
+        visitDate: ticket.selectedDate?.slice(0, 10) || ticket.opensOn || undefined,
+        visitTime: ticket.selectedTime || undefined,
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        opensOn: ticket.opensOn || undefined,
+        group: ticket.group,
+        answers: answerRows(
+          ticket.customAnswers || known?.customAnswers,
+          selectedEvent.attendeeQuestions,
+          t,
+        ),
+      };
+      const good = !scanned.alreadyCheckedIn && !scanned.wrongDay;
 
-      if (alreadyChecked) {
-        if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
-        showToast(t.alreadyScanned, 'warning');
-      } else {
-        if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]);
-        showToast(
-          wrongDay
-            ? lang === 'lo'
-              ? 'ປີ້ນີ້ຈອງໄວ້ວັນອື່ນ'
-              : 'This ticket is for another day'
-            : t.validTicket,
-          wrongDay ? 'warning' : 'success',
-        );
+      // Only a ticket with nothing to question goes through without a tap.
+      if (fastMode && fromCamera && good) {
+        const result = await sendCheckIn(scanned);
+        if (activeEventRef.current !== eventId) return;
+        if (result?.isNew) return showSuccess(scanned);
+        // Used at another gate a moment ago, or no reply: stop and let staff decide.
+        signal('stop');
+        setScannedTicket(result ? { ...scanned, ...result.used } : scanned);
+        return;
       }
+
+      signal(good ? 'ok' : 'stop');
+      setScannedTicket(scanned);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const toggleTorch = async () => {
-    try {
-      const videoElement = document.querySelector('video');
-      if (!videoElement) return;
-      const stream = videoElement.srcObject as MediaStream;
-      if (!stream) return;
-
-      const track = stream.getVideoTracks()[0];
-      if (track) {
-        const capabilities =
-          (track.getCapabilities && (track.getCapabilities() as Record<string, unknown>)) || {};
-        if (capabilities.torch) {
-          const currentSettings = track.getSettings() as Record<string, unknown>;
-          const newTorchState = !currentSettings.torch;
-          await track.applyConstraints({
-            advanced: [{ torch: newTorchState } as unknown as MediaTrackConstraintSet],
-          });
-          setIsTorchOn(Boolean(newTorchState));
-        } else {
-          showToast(
-            lang === 'lo' ? 'ອຸປະກອນນີ້ບໍ່ຮອງຮັບໄຟສາຍ' : 'Flashlight not supported on this device',
-            'error',
-          );
-        }
-      }
-    } catch (err) {
-      console.error('Failed to toggle torch', err);
-      showToast(lang === 'lo' ? 'ບໍ່ສາມາດເປີດໄຟສາຍໄດ້' : 'Failed to toggle flashlight', 'error');
     }
   };
 
   const handleScan = (text: string) => {
     const now = Date.now();
-    if (now - lastScanTimeRef.current < 2000) return;
-    lastScanTimeRef.current = now;
-    void lookupTicket(text);
+    const skip = ignored.current;
+    if (text.trim() === skip.code && now < skip.until) {
+      if (skip.held) skip.until = Math.max(skip.until, now + SAME_TICKET_MS);
+      return;
+    }
+    // The camera stays on behind an answer, but reads nothing new until it is closed.
+    if (scannedTicket || success) return;
+    void lookupTicket(text, true);
+  };
+
+  /** Check one ticket in. Returns null, with a message shown, when it did not work. */
+  const sendCheckIn = async (ticket: ScannedTicket) => {
+    const res = await api.scanCheckin(
+      { ticketCode: ticket.ticketId, eventId: String(eventId), gate: staffLabel || undefined },
+      auth,
+    );
+
+    if (!res.ok || !res.data?.checkIn) {
+      if (res.status === 0) lostReplyFor.current = ticket.ticketId;
+      showToast(
+        res.status === 0
+          ? lang === 'lo'
+            ? 'ບໍ່ໄດ້ຮັບຄຳຕອບ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວກົດຢືນຢັນອີກຄັ້ງ.'
+            : 'No reply. Check the internet, then press confirm again.'
+          : lang === 'lo'
+            ? 'ເຊັກອິນບໍ່ສຳເລັດ. ສະແກນປີ້ນີ້ອີກຄັ້ງ.'
+            : res.error || 'Check-in failed',
+      );
+      return null;
+    }
+
+    const confirmed = res.data.checkIn;
+    if (activeEventRef.current === eventId) addCheckin(confirmed);
+    // The first try did go through, so this guest is not using a ticket twice.
+    const isNew =
+      res.data.status === 'checked_in' ||
+      (lostReplyFor.current === ticket.ticketId && Boolean(res.data.checkedInByYou));
+    lostReplyFor.current = '';
+    return {
+      isNew,
+      used: {
+        alreadyCheckedIn: true,
+        checkedInAt: confirmed.checkedInAt,
+        checkedInStaff: confirmed.checkedInBy || confirmed.gate || undefined,
+      },
+    };
   };
 
   const confirmCheckIn = async () => {
-    if (!scannedTicket || !scannedTicket.isValid || scannedTicket.alreadyCheckedIn || !eventId || busy)
+    const ticket = scannedTicket;
+    if (!ticket || ticket.problem || ticket.alreadyCheckedIn || ticket.wrongDay || !eventId || busy)
       return;
 
     setBusy(true);
     try {
-      const res = await api.scanCheckin(
-        {
-          ticketCode: scannedTicket.ticketId,
-          eventId: String(eventId),
-          attendeeName: scannedTicket.attendeeName || undefined,
-          ticketType: scannedTicket.ticketType || undefined,
-          seatLabel: scannedTicket.seat || undefined,
-          gate: staffLabel || undefined,
-        },
-        { token },
-      );
-
-      if (!res.ok || !res.data?.checkIn) {
-        if (res.status === 0) lostReplyFor.current = scannedTicket.ticketId;
-        showToast(
-          res.status === 0
-            ? lang === 'lo'
-              ? 'ບໍ່ໄດ້ຮັບຄຳຕອບ. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວກົດຢືນຢັນອີກຄັ້ງ.'
-              : 'No reply. Check the internet, then press confirm again.'
-            : lang === 'lo'
-              ? 'ເຊັກອິນບໍ່ສຳເລັດ. ສະແກນປີ້ນີ້ອີກຄັ້ງ.'
-              : res.error || 'Check-in failed',
-          'error',
-        );
-        return;
-      }
-
-      const confirmed = res.data.checkIn;
-      // The first try did go through, so this guest is not using a ticket twice.
-      const isNew =
-        res.data.status === 'checked_in' ||
-        (lostReplyFor.current === scannedTicket.ticketId && Boolean(res.data.checkedInByYou));
-      lostReplyFor.current = '';
-      setScannedTicket((prev) =>
-        prev
-          ? {
-              ...prev,
-              alreadyCheckedIn: true,
-              checkedInTime: formatTimeToHHMM(confirmed.checkedInAt),
-              checkedInStaff: confirmed.checkedInBy || staffLabel,
-            }
-          : null,
-      );
-
-      if ('vibrate' in navigator) navigator.vibrate(200);
-      showToast(
-        isNew ? t.checkInSuccess : t.alreadyScanned,
-        isNew ? 'success' : 'warning',
-      );
-      await refreshCheckins(eventId);
+      const result = await sendCheckIn(ticket);
+      if (result?.isNew) return showSuccess(ticket);
+      signal('stop');
+      if (result) setScannedTicket({ ...ticket, ...result.used });
     } finally {
       setBusy(false);
     }
   };
 
-  const filteredCheckins = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return checkins;
-    return checkins.filter(
-      (c) =>
-        (c.attendeeName || '').toLowerCase().includes(q) ||
-        c.ticketCode.toLowerCase().includes(q) ||
-        (c.attendeeEmail || '').toLowerCase().includes(q) ||
-        (c.attendeePhone || '').toLowerCase().includes(q),
-    );
-  }, [checkins, searchQuery]);
+  const openCamera = () => {
+    if (soundOn) unlockScanSound();
+    setCameraError(false);
+    setIsCameraActive(true);
+  };
+
+  // A booking event runs for weeks, so its number is about today.
+  const isBooking = selectedEvent.dateType === 'booking';
+  const today = todayInLaos();
+  const insideCount = isBooking
+    ? checkins.filter((c) => laosDateTime(c.checkedInAt).day === today).length
+    : checkins.length;
+  const total = isBooking ? 0 : totalCapacity;
+
+  const languageButton = (
+    <button
+      type="button"
+      onClick={toggleLanguage}
+      aria-label={lang === 'lo' ? 'Switch to English' : 'ປ່ຽນເປັນພາສາລາວ'}
+      className="grid h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-full bg-gray-100 px-3 text-sm font-bold"
+    >
+      {lang === 'lo' ? 'LA' : 'EN'}
+    </button>
+  );
+  const notice = (content: React.ReactNode) => (
+    <div className="grid min-h-dvh place-items-center bg-adv-gray p-4 text-adv-slate">
+      <main className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6 text-center shadow-sm">
+        {content}
+        <div className="flex items-center justify-center gap-4 pt-2">
+          <img src="/pasopkan_logo.png" alt="Pasopkan" className="h-9 w-auto" />
+          {languageButton}
+        </div>
+      </main>
+    </div>
+  );
 
   if (authLoading || eventsLoading) {
     return (
-      <div className="min-h-screen grid place-items-center bg-gray-50 text-adv-slate font-bold text-sm">
-        {lang === 'lo' ? 'ກຳລັງໂຫຼດ...' : 'Loading...'}
+      <div role="status" className="grid min-h-dvh place-items-center bg-adv-gray text-adv-slate">
+        <Loader2 className="h-8 w-8 animate-spin text-adv-orange" aria-hidden="true" />
+        <span className="sr-only">{lang === 'lo' ? 'ກຳລັງໂຫຼດ...' : 'Loading...'}</span>
       </div>
     );
   }
 
-  if (!user || !token) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-gray-50 p-6 text-adv-slate">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-gray-200 p-8 text-center shadow-sm space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-adv-orange/10 text-adv-orange flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-7 h-7" />
-          </div>
-          <h1 className="text-xl font-black">{t.staffPortal}</h1>
-          <p className="text-sm text-gray-500 font-medium">
-            {lang === 'lo'
-              ? 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນເພື່ອກວດສອບປີ້ເຂົ້າງານ.'
-              : 'Please sign in first to verify event tickets.'}
-          </p>
-          <Link
-            to="/login"
-            state={{ returnTo: `/staff-scanner${window.location.search}` }}
-            className="inline-block px-6 py-3 rounded-xl bg-adv-orange text-black font-black text-xs shadow-sm hover:opacity-90"
-          >
-            {lang === 'lo' ? 'ເຂົ້າສູ່ລະບົບ' : 'Sign In'}
-          </Link>
-        </div>
-      </div>
+  if (!canScan) {
+    return notice(
+      <>
+        <ShieldCheck className="mx-auto h-12 w-12 text-adv-orange" aria-hidden="true" />
+        <h1 className="text-xl font-black">
+          {lang === 'lo' ? 'ສະແກນປີ້ສຳລັບພະນັກງານ' : 'Staff ticket scan'}
+        </h1>
+        <p className="text-base text-gray-600">
+          {lang === 'lo'
+            ? 'ພະນັກງານ: ເປີດລິ້ງທີ່ຜູ້ຈັດງານສົ່ງໃຫ້ທ່ານອີກຄັ້ງ. ບໍ່ຕ້ອງມີບັນຊີ.'
+            : 'Staff: open the link the organizer sent you again. You do not need an account.'}
+        </p>
+        <Link
+          to="/login"
+          state={{ returnTo: location.pathname + location.search }}
+          className="flex min-h-12 items-center justify-center rounded-2xl bg-adv-orange px-6 text-base font-black text-black"
+        >
+          {lang === 'lo' ? 'ຜູ້ຈັດງານ: ເຂົ້າສູ່ລະບົບ' : 'Organizer: sign in'}
+        </Link>
+      </>,
     );
   }
+
+  if (eventsError) {
+    return notice(
+      <>
+        <p role="alert" className="text-lg font-bold">
+          {lang === 'lo' ? 'ໂຫຼດງານຂອງທ່ານບໍ່ໄດ້.' : 'Could not load your events.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => setEventsAttempt((n) => n + 1)}
+          className="min-h-12 w-full cursor-pointer rounded-2xl bg-adv-orange text-base font-black text-black"
+        >
+          {lang === 'lo' ? 'ລອງໃໝ່' : 'Try again'}
+        </button>
+      </>,
+    );
+  }
+
+  if (scannerEvents.length === 0) {
+    return notice(
+      <>
+        <ShieldCheck className="mx-auto h-12 w-12 text-adv-orange" aria-hidden="true" />
+        <h1 className="text-xl font-black">
+          {lang === 'lo' ? 'ເປີດເຄື່ອງສະແກນບໍ່ໄດ້' : 'The scanner cannot open'}
+        </h1>
+        <p className="text-base text-gray-600">
+          {
+            {
+              noAccess:
+                lang === 'lo'
+                  ? 'ບັນຊີນີ້ບໍ່ມີສິດສະແກນງານນີ້. ຂໍລິ້ງພະນັກງານຈາກຜູ້ຈັດງານ.'
+                  : 'This account cannot scan this event. Ask the organizer for your staff link.',
+              removed:
+                lang === 'lo'
+                  ? 'ລິ້ງນີ້ໃຊ້ບໍ່ໄດ້ແລ້ວ. ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
+                  : 'This link no longer works. Ask the organizer for a new one.',
+              noEvent:
+                lang === 'lo'
+                  ? 'ເປີດເຄື່ອງສະແກນຈາກລິ້ງພະນັກງານຂອງງານນັ້ນ.'
+                  : 'Open the scanner from the staff link of the event.',
+            }[linkProblem ?? 'noAccess']
+          }
+        </p>
+      </>,
+    );
+  }
+
+  const options = [
+    {
+      label: t.sound,
+      hint: t.soundHint,
+      on: soundOn,
+      change: (on: boolean) => {
+        setSoundOn(on);
+        safeStorage.setItem('scannerSound', on ? 'on' : 'off');
+        if (!on) return;
+        unlockScanSound();
+        playScanSound('ok');
+      },
+    },
+    {
+      label: t.fastMode,
+      hint: t.fastHint,
+      on: fastMode,
+      change: (on: boolean) => {
+        setFastMode(on);
+        safeStorage.setItem('scannerFast', on ? 'on' : 'off');
+      },
+    },
+  ];
+
+  const answered = Boolean(scannedTicket || success);
+  const last = checkins[0];
+  const tools = [
+    { id: 'code', label: t.typeCode, Icon: Keyboard },
+    { id: 'guests', label: t.guestList, Icon: Users },
+    { id: 'settings', label: t.settings, Icon: Settings },
+  ] as const;
 
   return (
-    <div
-      className={`min-h-screen transition-colors ${
-        theme === 'dark' ? 'bg-zinc-950 text-black' : 'bg-gray-50 text-adv-slate'
-      }`}
-    >
+    // One screen that never scrolls. The camera is always on top: large while staff look for a
+    // code, small when there is an answer to read below it.
+    <div className="flex h-dvh flex-col overflow-hidden bg-adv-gray text-adv-slate">
       <SEO
         title={lang === 'lo' ? 'ສະແກນກວດປີ້' : 'Staff Ticket Scanner'}
         description="Gate staff QR ticket verification scanner for Pasopkan events."
         noindex={true}
       />
 
-      {/* Toast Notification Bar */}
-      <AnimatePresence>
-        {toastMessage && (
-          <div className="fixed bottom-24 sm:bottom-12 right-1/2 translate-x-1/2 z-[300] flex flex-col gap-3 w-full max-w-sm px-6 pointer-events-none">
-            <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
-              className="p-4 sm:p-5 rounded-2xl sm:rounded-[1.5rem] shadow-2xl flex items-center gap-3.5 border relative overflow-hidden pointer-events-auto bg-white border-gray-200 text-black"
-            >
-              <span className="font-bold text-xs sm:text-sm flex-1 leading-snug">
-                {toastMessage.text}
-              </span>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Top Header Bar */}
-      <header
-        className={`sticky top-0 z-[60] w-full border-b backdrop-blur-md transition-colors ${
-          theme === 'dark' ? 'bg-zinc-900/95 border-zinc-800' : 'bg-white/95 border-gray-100 shadow-sm'
-        }`}
-      >
-        <div className="mx-auto flex h-16 sm:h-20 lg:h-24 max-w-[1400px] items-center justify-between px-3 sm:px-8 lg:px-12">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              to="/"
-              className="flex items-center shrink-0 mt-3 sm:mt-4 transition-transform hover:scale-[1.03] duration-300"
-            >
+      <header className="shrink-0 bg-white">
+        <div className="mx-auto w-full max-w-xl px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="flex items-center gap-3">
+            {selectedEvent.image && (
               <img
-                src="/pasopkan_logo.png"
-                alt="Pasopkan Logo"
-                className="h-10 sm:h-12 lg:h-14 w-auto object-contain transition-transform duration-300 hover:scale-105"
-                referrerPolicy="no-referrer"
+                src={selectedEvent.image}
+                alt=""
+                className="h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover"
               />
-            </Link>
+            )}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
+              <p className="truncate text-sm text-gray-600">
+                {[
+                  staffLabel,
+                  !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
+                  selectedEvent.venue || selectedEvent.location,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+            {languageButton}
           </div>
-
-          <button
-            onClick={toggleLanguage}
-            className="hover:text-adv-orange shrink-0 p-2 transition-colors text-sm font-bold animate-fade-in cursor-pointer"
-          >
-            {lang === 'lo' ? 'LA' : lang.toUpperCase()}
-          </button>
+          <p className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-gray-600">
+            <span className="text-2xl font-black leading-none tabular-nums text-emerald-700">
+              {insideCount.toLocaleString()}
+            </span>
+            <span>{isBooking ? t.checkedInToday : t.checkedIn}</span>
+            {total > 0 && (
+              <span className="ml-auto tabular-nums">
+                {t.of} {total.toLocaleString()} {t.places}
+              </span>
+            )}
+          </p>
+          {total > 0 && (
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-[width]"
+                style={{ width: `${Math.min(100, (insideCount / total) * 100)}%` }}
+              />
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Main Body */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-3 pb-3 space-y-3.5">
-        {eventsError ? (
-          <div role="alert" className="rounded-2xl border border-gray-200 bg-white p-8 text-center space-y-4">
-            <p className="text-sm font-semibold text-gray-600">
-              {lang === 'lo' ? 'ໂຫຼດງານຂອງທ່ານບໍ່ໄດ້.' : 'Could not load your events.'}
-            </p>
+      <main className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div
+          className={`overflow-hidden rounded-3xl bg-adv-deep text-white ${
+            answered ? `h-[15dvh] shrink-0 ${isCameraActive ? '' : 'hidden'}` : 'min-h-0 flex-1'
+          }`}
+        >
+          {isCameraActive ? (
+            <ScanCamera
+              t={t}
+              busy={busy}
+              answered={answered}
+              fast={fastMode}
+              onCode={handleScan}
+              onClose={() => setIsCameraActive(false)}
+              onError={() => {
+                setIsCameraActive(false);
+                setCameraError(true);
+              }}
+              onNoLight={() => showToast(t.noLight)}
+            />
+          ) : (
             <button
               type="button"
-              onClick={() => setEventsAttempt((n) => n + 1)}
-              className="min-h-11 rounded-xl bg-adv-orange px-6 text-sm font-bold text-white cursor-pointer"
+              onClick={openCamera}
+              className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-5 overflow-y-auto p-5 text-center text-white"
             >
-              {lang === 'lo' ? 'ລອງໃໝ່' : 'Try again'}
-            </button>
-          </div>
-        ) : scannerEvents.length === 0 ? (
-          <div
-            className={`p-8 rounded-2xl border text-center space-y-2 ${
-              theme === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-gray-200'
-            }`}
-          >
-            <ShieldCheck className="w-10 h-10 text-adv-orange mx-auto" />
-            <h2 className="text-base font-black">
-              {lang === 'lo' ? 'ເປີດເຄື່ອງສະແກນບໍ່ໄດ້' : 'The scanner cannot open'}
-            </h2>
-            <p className="text-sm text-gray-600 font-medium">
-              {{
-                noAccess:
-                  lang === 'lo'
-                    ? 'ບັນຊີນີ້ບໍ່ມີສິດສະແກນງານນີ້. ຂໍລິ້ງພະນັກງານຈາກຜູ້ຈັດງານ.'
-                    : 'This account cannot scan this event. Ask the organizer for your staff link.',
-                removed:
-                  lang === 'lo'
-                    ? 'ລິ້ງນີ້ໃຊ້ບໍ່ໄດ້ແລ້ວ. ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
-                    : 'This link no longer works. Ask the organizer for a new one.',
-                taken:
-                  lang === 'lo'
-                    ? 'ລິ້ງນີ້ຖືກໃຊ້ກັບບັນຊີອື່ນແລ້ວ. ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີນັ້ນ ຫຼື ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
-                    : 'Another account already uses this link. Sign in with that account, or ask the organizer for a new link.',
-                noEvent:
-                  lang === 'lo'
-                    ? 'ເປີດເຄື່ອງສະແກນຈາກລິ້ງພະນັກງານຂອງງານນັ້ນ.'
-                    : 'Open the scanner from the staff link of the event.',
-              }[linkProblem ?? 'noAccess']}
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Compact Event Info Header & Metrics Banner */}
-            <div
-              className={`p-3.5 sm:p-4 rounded-2xl border shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-3 transition-colors ${
-                theme === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-gray-200'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0 w-full md:w-auto">
-                {selectedEvent.image ? (
-                  <img
-                    src={selectedEvent.image}
-                    alt={selectedEvent.title}
-                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 shadow-sm"
-                  />
+              <span className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-adv-orange text-black">
+                {busy ? (
+                  <Loader2 className="h-12 w-12 animate-spin" aria-hidden="true" />
                 ) : (
-                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-adv-orange/10 text-adv-orange flex items-center justify-center shrink-0">
-                    <QrCode className="w-6 h-6" />
-                  </div>
+                  <Camera className="h-12 w-12" aria-hidden="true" />
                 )}
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-sm sm:text-base font-black truncate">
-                      {selectedEvent.title}
-                    </h2>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] sm:text-xs text-gray-500 dark:text-zinc-400 font-medium">
-                    {selectedEvent.date && (
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-adv-orange shrink-0" />{' '}
-                        {selectedEvent.date}
-                      </span>
-                    )}
-                    {(selectedEvent.venue || selectedEvent.location) && (
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-adv-orange shrink-0" />{' '}
-                        {selectedEvent.venue || selectedEvent.location}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="w-full md:w-auto flex flex-wrap items-center justify-between md:justify-end gap-2.5 pt-2.5 md:pt-0 border-t md:border-t-0 border-gray-100 dark:border-zinc-800">
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0 text-xs font-bold border border-emerald-500/20">
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span className="font-mono">{checkins.length}</span>
-                    <span className="text-[10px] text-emerald-600/70 dark:text-emerald-400/70 font-semibold">
-                      {t.checkedIn}
-                    </span>
-                  </div>
-
-                  {totalCapacity > 0 && (
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-adv-orange/10 text-adv-orange shrink-0 text-xs font-bold border border-adv-orange/20">
-                      <Users className="w-3.5 h-3.5" />
-                      <span className="font-mono">{totalCapacity.toLocaleString()}</span>
-                      <span className="text-[10px] text-adv-orange/70 font-semibold">
-                        {t.capacity}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-300 text-xs font-bold border border-gray-200 dark:border-zinc-700">
-                  <ShieldCheck className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                  <span className="truncate max-w-[130px]">{staffLabel}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-              {/* Left Column: QR Scanner & Manual Input */}
-              <div className="lg:col-span-5 space-y-3">
-                {/* QR Scanner Container */}
-                <div
-                  className={`p-3 sm:p-3.5 rounded-2xl border shadow-sm transition-colors ${
-                    theme === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-gray-200'
-                  }`}
+              </span>
+              <span>
+                <span className="block text-3xl font-black leading-tight">{t.openCamera}</span>
+                {!cameraError && (
+                  <span className="mt-1 block text-base text-gray-300">{t.openCameraHint}</span>
+                )}
+              </span>
+              {cameraError && (
+                <span
+                  role="alert"
+                  className="flex items-start gap-2 rounded-2xl bg-white p-3 text-left text-sm font-bold text-red-700"
                 >
-                  {isCameraActive ? (
-                    <div className="relative aspect-[4/3] sm:aspect-square w-full rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center mx-auto shadow-inner">
-                      <React.Suspense
-                        fallback={
-                          <div className="flex flex-col items-center gap-2 text-zinc-500">
-                            <QrCode className="w-8 h-8 animate-pulse" />
-                            <span className="text-xs font-bold">Initializing Camera...</span>
-                          </div>
-                        }
-                      >
-                        <LazyScanner
-                          components={{ finder: false, torch: false }}
-                      allowMultiple
-                      constraints={cameraConstraints}
-                      paused={Boolean(scannedTicket)}
-                          onScan={(results: Array<{ rawValue?: string }>) => {
-                            if (results && results.length > 0 && results[0].rawValue) {
-                              handleScan(results[0].rawValue);
-                            }
-                          }}
-                          onError={(err: unknown) => {
-                        console.error('Camera error:', err);
-                        setIsCameraActive(false);
-                        setCameraError(true);
-                      }}
-                        />
-                      </React.Suspense>
+                  <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {t.cameraError}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
 
-                      {/* Overlay Actions */}
-                      <div className="absolute top-2.5 right-2.5 z-20 flex flex-col gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setIsCameraActive(false)}
-                          className="px-2.5 py-1 bg-zinc-900/85 hover:bg-zinc-900 text-white font-extrabold text-[11px] rounded-lg backdrop-blur-md border border-white/20 transition-all cursor-pointer flex items-center justify-center gap-1 shadow-lg active:scale-95"
-                        >
-                          <X className="w-3.5 h-3.5 text-red-400" />
-                          <span>{t.closeCamera}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={toggleTorch}
-                          className={`px-2.5 py-1.5 font-extrabold text-[11px] rounded-lg backdrop-blur-md border transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-lg active:scale-95 ${
-                            isTorchOn
-                              ? 'bg-adv-orange text-white border-adv-orange'
-                              : 'bg-zinc-900/85 hover:bg-zinc-900 text-white border-white/20'
-                          }`}
-                        >
-                          {isTorchOn ? (
-                            <FlashlightOff className="w-3.5 h-3.5 text-white" />
-                          ) : (
-                            <Flashlight className="w-3.5 h-3.5 text-white" />
-                          )}
-                          <span>
-                            {isTorchOn
-                              ? lang === 'lo'
-                                ? 'ປິດໄຟ'
-                                : 'Flashlight Off'
-                              : lang === 'lo'
-                                ? 'ເປີດໄຟ'
-                                : 'Flashlight On'}
-                          </span>
-                        </button>
-                      </div>
-
-                      {/* Overlay Scanning Sight Frame */}
-                      <div className="absolute inset-0 border-2 border-dashed border-adv-orange/40 pointer-events-none rounded-xl m-4 flex items-center justify-center">
-                        <div className="w-full h-0.5 bg-adv-orange/80 shadow-[0_0_15px_#ff6b00] animate-pulse" />
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                      setCameraError(false);
-                      setIsCameraActive(true);
-                    }}
-                      className="w-full aspect-[4/3] sm:aspect-square mx-auto flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-dashed border-gray-300 dark:border-zinc-700 hover:border-adv-orange hover:bg-adv-orange/5 dark:hover:bg-adv-orange/10 transition-all cursor-pointer group active:scale-[0.98]"
-                    >
-                      <div className="w-16 h-16 rounded-full bg-adv-orange/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Camera className="w-8 h-8 text-adv-orange shrink-0" />
-                      </div>
-                      <div className="text-center space-y-1">
-                        <span className="block text-sm sm:text-base font-black text-gray-700 dark:text-gray-200">
-                          {t.openCamera}
-                        </span>
-                        <span className="block text-[10px] sm:text-xs text-gray-500 dark:text-zinc-500 font-semibold max-w-[200px] mx-auto leading-relaxed">
-                          {t.cameraInactiveDesc}
-                      </span>
-                      {cameraError && (
-                        <span role="alert" className="block max-w-xs mx-auto pt-1 text-xs font-bold text-red-600">
-                          {lang === 'lo'
-                            ? 'ເປີດກ້ອງບໍ່ໄດ້. ອະນຸຍາດກ້ອງໃນການຕັ້ງຄ່າບຣາວເຊີ ແລ້ວລອງໃໝ່, ຫຼື ພິມລະຫັດປີ້ດ້ານລຸ່ມ.'
-                            : 'The camera did not open. Allow the camera in your browser settings and try again, or type the ticket code below.'}
-                        </span>
-                      )}
-                    </div>
-                    </button>
-                  )}
-                </div>
-
-                {/* Compact Manual Ticket Verification Card */}
-                <div
-                  className={`p-3 rounded-2xl border shadow-sm transition-colors ${
-                    theme === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-gray-200'
-                  }`}
+        {scannedTicket && (
+          <ScanResult
+            key={scannedTicket.ticketId}
+            ticket={scannedTicket}
+            t={t}
+            lang={lang}
+            busy={busy}
+            onConfirm={() => void confirmCheckIn()}
+            onNext={nextTicket}
+          />
+        )}
+        {success && (
+          <ScanSuccess guest={success} t={t} lang={lang} onDone={() => setSuccess(null)} />
+        )}
+        {!answered && (
+          <>
+            {last && (
+              <p className="flex shrink-0 items-center gap-3 rounded-2xl bg-white px-4 py-3">
+                <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-gray-600">{t.lastGuest}</span>
+                  <span className="block truncate text-base font-black">
+                    {[last.attendeeName || t.guest, last.ticketType].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-700">
+                  {whenOf(last.checkedInAt)}
+                </span>
+              </p>
+            )}
+            <div className="grid shrink-0 grid-cols-3 gap-3">
+              {tools.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setSheet(id)}
+                  className="flex min-h-[4.5rem] min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-1 py-2 text-sm font-bold active:scale-[0.98]"
                 >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <h3 className="text-[10px] font-black uppercase tracking-wider text-gray-400 dark:text-zinc-400">
-                      {t.manualTitle}
-                    </h3>
-                  </div>
-
-                  <div className="flex gap-1.5 min-w-0">
-                    <input
-                      type="text"
-                      value={manualCode}
-                      onChange={(e) => setManualCode(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && void lookupTicket(manualCode)}
-                      placeholder={t.enterCodePlaceholder}
-                      className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all ${
-                        theme === 'dark'
-                          ? 'bg-zinc-950 border-zinc-800 text-black placeholder-zinc-600'
-                          : 'bg-gray-50 border-gray-200 text-adv-slate'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || !manualCode.trim()}
-                      onClick={() => void lookupTicket(manualCode)}
-                      className="px-3 py-1.5 bg-adv-orange hover:bg-orange-600 disabled:opacity-50 text-black font-bold text-xs rounded-xl shadow-sm transition-all cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      {t.verifyBtn}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column: Ticket & Attendee Verification Card + Checked-in List */}
-              <div className="lg:col-span-7 space-y-3.5">
-                {scannedTicket ? (
-                  <motion.div
-                  ref={resultRef}
-                  initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className={`p-4 sm:p-5 rounded-2xl border shadow-md transition-all relative overflow-hidden ${
-                      !scannedTicket.isValid
-                        ? 'bg-red-500/10 border-red-500/30'
-                        : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay
-                      ? 'bg-amber-500/10 border-amber-500/30'
-                          : 'bg-emerald-500/10 border-emerald-500/30'
-                    }`}
-                  >
-                    {/* Status Badge */}
-                    <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-gray-200/50 dark:border-zinc-800">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                            !scannedTicket.isValid
-                              ? 'bg-red-500 text-black shadow-md shadow-red-500/30'
-                              : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay
-                              ? 'bg-amber-500 text-black'
-                                : 'bg-emerald-500 text-black shadow-md shadow-emerald-500/30'
-                          }`}
-                        >
-                          {!scannedTicket.isValid ? (
-                            <XCircle className="w-5 h-5 stroke-[2.5]" />
-                          ) : scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay ? (
-                          <AlertCircle className="w-5 h-5 stroke-[2.5]" />
-                          ) : (
-                            <CheckCircle2 className="w-5 h-5 animate-bounce" />
-                          )}
-                        </div>
-                        <div>
-                          <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
-                            {!scannedTicket.isValid
-                              ? problemText[scannedTicket.problem ?? 'unknown']
-                            : scannedTicket.alreadyCheckedIn
-                              ? t.alreadyScanned
-                              : scannedTicket.wrongDay
-                                ? lang === 'lo'
-                                  ? 'ປີ້ນີ້ຈອງໄວ້ວັນອື່ນ'
-                                  : 'BOOKED FOR ANOTHER DAY'
-                                : t.validTicket}
-                          </h4>
-                          <p className="text-[10px] font-mono font-bold opacity-80">
-                            ID: {scannedTicket.ticketId}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setScannedTicket(null)}
-                        className="p-1.5 rounded-lg bg-gray-200/50 dark:bg-zinc-800 hover:opacity-80 text-xs font-bold cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {scannedTicket.problem === 'cancelled' && (
-                      <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-400 mb-3 flex items-start gap-2.5">
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="text-xs font-bold uppercase tracking-wide">
-                            {lang === 'lo'
-                              ? 'ປີ້ໂມຄະ - ຫ້າມເຂົ້າຮ່ວມງານ'
-                              : 'Void Ticket - Entry Prohibited'}
-                          </div>
-                          <div className="text-[11px] font-medium leading-relaxed mt-0.5 opacity-90">
-                            {lang === 'lo'
-                              ? 'ປີ້ໃບນີ້ຖືກຍົກເລີກແລ້ວ ລະຫັດ QR Code ຖືກຍົກເລີກ ແລະ ບໍ່ສາມາດໃຊ້ເຂົ້າງານໄດ້ໂດຍເດັດຂາດ.'
-                              : 'This ticket has been cancelled. The QR code is permanently void and check-in is strictly prohibited.'}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {scannedTicket.isValid && (
-                      <div className="space-y-2.5">
-                        <div
-                          className={`p-3 rounded-xl border transition-colors ${
-                            theme === 'dark'
-                              ? 'bg-zinc-900/80 border-zinc-800'
-                              : 'bg-white border-gray-200'
-                          }`}
-                        >
-                          <div className="text-[9px] font-bold uppercase tracking-wider text-gray-400 mb-0.5">
-                            {t.attendeeDetails}
-                          </div>
-                          <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-adv-orange/10 text-adv-orange shrink-0 flex items-center justify-center font-bold text-sm">
-                                {(scannedTicket.attendeeName || 'A').charAt(0)}
-                              </div>
-                              <div className="min-w-0 flex flex-col items-start gap-1">
-                                <div className="text-sm font-black truncate">
-                                  {scannedTicket.attendeeName}
-                                </div>
-                                <span className="w-fit px-2 py-0.5 bg-adv-slate dark:bg-zinc-800 text-white rounded-lg text-[9px] font-black uppercase tracking-widest">
-                                  {scannedTicket.ticketType}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {scannedTicket.customAnswers &&
-                          Object.keys(scannedTicket.customAnswers).length > 0 && (
-                            <div
-                              className={`p-2.5 rounded-xl border ${
-                                theme === 'dark'
-                                  ? 'bg-blue-950/20 border-blue-900/30 text-blue-200'
-                                  : 'bg-blue-50/60 border-blue-100 text-blue-900'
-                              }`}
-                            >
-                              <div className="text-[9px] font-black uppercase tracking-wider text-blue-500 mb-1.5 flex items-center gap-1">
-                                <TicketIcon className="w-3 h-3" />
-                                <span>Questionnaire Info</span>
-                              </div>
-                              <div className="space-y-1">
-                                {Object.entries(scannedTicket.customAnswers).map(([k, v], qIdx) => {
-                                  const qConfig = (selectedEvent as any)?.attendeeQuestions?.find(
-                                    (q: any) => q.id === k || q.label === k || q.title === k,
-                                  );
-                                  const label = qConfig?.label || qConfig?.title || k;
-                                  return (
-                                    <div key={qIdx} className="text-[11px] flex justify-between gap-2">
-                                      <span className="font-semibold opacity-75 truncate">
-                                        {label}:
-                                      </span>
-                                      <span className="font-black text-right truncate">
-                                        {Array.isArray(v) ? v.join(', ') : String(v)}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                        {(scannedTicket.visitDate || scannedTicket.visitTime) && (
-                        <div
-                          className={`rounded-xl border p-3 text-sm font-bold ${
-                            scannedTicket.wrongDay
-                              ? 'border-amber-400 bg-amber-100 text-amber-900'
-                              : 'border-gray-200 bg-white text-adv-slate'
-                          }`}
-                        >
-                          {lang === 'lo' ? 'ຈອງໄວ້: ' : 'Booked for: '}
-                          {[formatEventDateDDMMYYYY(scannedTicket.visitDate), scannedTicket.visitTime]
-                            .filter(Boolean)
-                            .join(' · ')}
-                          {scannedTicket.wrongDay && (
-                            <span className="block pt-0.5 text-xs font-semibold">
-                              {lang === 'lo'
-                                ? `ມື້ນີ້ແມ່ນ ${formatEventDateDDMMYYYY(todayInLaos())}. ຖາມຜູ້ຈັດງານກ່ອນໃຫ້ເຂົ້າ.`
-                                : `Today is ${formatEventDateDDMMYYYY(todayInLaos())}. Ask the organizer before you let them in.`}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {!scannedTicket.alreadyCheckedIn ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void confirmCheckIn()}
-                            className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-black font-black text-sm shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-5 h-5" />
-                            <span>{t.confirmCheckIn}</span>
-                          </button>
-                        ) : (
-                          <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs text-center border border-amber-500/30">
-                            {t.alreadyCheckedInBy
-                              .replace('{time}', scannedTicket.checkedInTime || 'earlier')
-                              .replace('{staff}', scannedTicket.checkedInStaff || staffLabel)}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setScannedTicket(null);
-                      setManualCode('');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white text-sm font-bold text-adv-slate cursor-pointer"
-                  >
-                    <QrCode className="h-4 w-4 text-adv-orange" />
-                    {t.resetScan}
-                  </button>
-                </motion.div>
-              ) : null}
-
-                {/* Staff Check-Ins Live List */}
-                <div
-                  className={`rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 shadow-sm border transition-all ${
-                    theme === 'dark'
-                      ? 'bg-zinc-900 border-zinc-800 text-black'
-                      : 'bg-white border-gray-100 text-adv-slate'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3 pb-2.5 border-b border-gray-100/50 dark:border-zinc-800/50">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs sm:text-sm font-bold text-gray-950 dark:text-black">
-                        {t.recentCheckins}
-                      </h4>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="relative w-full sm:w-auto">
-                        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => {
-                            setSearchQuery(e.target.value);
-                            setScannerPage(1);
-                          }}
-                          placeholder={t.searchAttendee}
-                          className={`w-full sm:w-56 pl-8 pr-2.5 py-2 sm:py-1.5 rounded-xl border text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all ${
-                            theme === 'dark'
-                              ? 'bg-zinc-950 border-zinc-800 text-black placeholder-zinc-500'
-                              : 'bg-gray-50 border-gray-200 text-adv-slate placeholder-gray-400'
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pr-0.5">
-                    {filteredCheckins.length === 0 ? (
-                      <div className="py-6 text-center text-gray-400 font-bold text-xs">
-                        {t.noCheckins}
-                      </div>
-                    ) : (
-                      (() => {
-                        const CHECKINS_PER_PAGE = 10;
-                        const totalScannerPages =
-                          Math.ceil(filteredCheckins.length / CHECKINS_PER_PAGE) || 1;
-                        const safePage = Math.min(scannerPage, totalScannerPages);
-                        const currentCheckins = filteredCheckins.slice(
-                          (safePage - 1) * CHECKINS_PER_PAGE,
-                          safePage * CHECKINS_PER_PAGE,
-                        );
-
-                        return (
-                          <>
-                            {currentCheckins.map((checkin, index) => {
-                              const combinedAnswers = checkin.customAnswers || {};
-                              const answerCount = Object.keys(combinedAnswers).filter((k) => {
-                                const v = combinedAnswers[k];
-                                return Array.isArray(v)
-                                  ? v.length > 0
-                                  : v !== '' && v !== null && v !== undefined;
-                              }).length;
-                              const priceDisplay =
-                                typeof checkin.unitPriceKip === 'number'
-                                  ? `${checkin.unitPriceKip.toLocaleString()} LAK`
-                                  : '';
-
-                              return (
-                                <motion.div
-                                  key={checkin.id || checkin.ticketCode || index}
-                                  initial={{ opacity: 0, y: 8 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  transition={{ delay: index * 0.02 }}
-                                  className={`p-3.5 sm:p-4 rounded-2xl border transition-all ${
-                                    theme === 'dark'
-                                      ? 'bg-zinc-900/60 border-zinc-800/80 hover:border-orange-500/30'
-                                      : 'bg-white border-gray-100 hover:border-orange-200 shadow-2xs'
-                                  }`}
-                                >
-                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1.5">
-                                        <span className="text-sm sm:text-base font-black text-gray-900 dark:text-black break-words">
-                                          {checkin.attendeeName || 'Attendee'}
-                                        </span>
-                                        <span className="w-fit px-2 py-0.5 bg-adv-slate dark:bg-zinc-800 text-white rounded-lg text-[9px] font-black uppercase tracking-widest">
-                                          {checkin.ticketType || 'Standard'}
-                                        </span>
-                                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-wider border border-emerald-500/20 flex items-center gap-1 shrink-0">
-                                          <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
-                                          <span>
-                                            {lang === 'lo' ? 'ເຊັກອິນແລ້ວ' : 'Checked In'}
-                                          </span>
-                                        </span>
-                                      </div>
-
-                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-gray-500 dark:text-zinc-400 mb-2">
-                                        <span className="text-[11px] font-mono text-gray-400 dark:text-zinc-500 shrink-0">
-                                          Ticket ID:{' '}
-                                          <strong className="font-bold text-adv-slate dark:text-black">
-                                            {checkin.ticketCode}
-                                          </strong>
-                                        </span>
-                                      </div>
-
-                                      <div className="flex items-center gap-x-2.5 text-[10px] sm:text-[11px] font-bold text-gray-400 dark:text-zinc-400 uppercase tracking-wider">
-                                        {priceDisplay && (
-                                          <span className="text-adv-orange shrink-0 font-mono font-black">
-                                            {priceDisplay}
-                                          </span>
-                                        )}
-                                        {checkin.checkedInAt && (
-                                          <>
-                                            {priceDisplay && (
-                                              <span className="w-1 h-1 rounded-full bg-gray-300 dark:bg-zinc-700" />
-                                            )}
-                                            <span className="flex items-center gap-1 font-mono font-bold lowercase text-emerald-500 shrink-0">
-                                              <Clock className="w-3 h-3 shrink-0" />
-                                              <span>{formatTimeToHHMM(checkin.checkedInAt)}</span>
-                                            </span>
-                                          </>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-2 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-gray-100 dark:border-zinc-800/80 shrink-0 w-full sm:w-auto">
-                                      <div
-                                        className={`grid ${answerCount > 0 ? 'grid-cols-2' : 'grid-cols-1'} sm:flex sm:flex-col items-center sm:items-end gap-2 w-full sm:w-auto`}
-                                      >
-                                        {answerCount > 0 ? (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setSelectedAttendeeForAnswers({
-                                                attendeeName: checkin.attendeeName || 'Attendee',
-                                                ticketType: checkin.ticketType,
-                                                ticketId: checkin.ticketCode,
-                                                email: checkin.attendeeEmail || undefined,
-                                                phone: checkin.attendeePhone || undefined,
-                                                time: checkin.checkedInAt,
-                                                customAnswers: combinedAnswers,
-                                              })
-                                            }
-                                            className="w-full sm:w-[138px] h-9 px-3 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-adv-orange shrink-0 border border-orange-500/20 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 shadow-2xs"
-                                          >
-                                            <Eye className="w-3.5 h-3.5 shrink-0" />
-                                            <span>{t.viewAnswers}</span>
-                                          </button>
-                                        ) : null}
-
-                                        <div
-                                          className="w-full sm:w-[138px] h-9 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-2xs select-none shrink-0 whitespace-nowrap"
-                                          title={
-                                            checkin.checkedInAt
-                                              ? `${t.checkedIn} @ ${formatTimeToHHMM(checkin.checkedInAt)}`
-                                              : t.checkedIn
-                                          }
-                                        >
-                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                          <span>{t.checkedIn}</span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </motion.div>
-                              );
-                            })}
-
-                            {totalScannerPages > 1 ? (
-                              <div className="flex flex-col xs:flex-row items-center justify-between gap-3 pt-3 mt-2.5 border-t border-gray-100 dark:border-zinc-800/80">
-                                <div className="text-xs font-semibold text-gray-500 dark:text-zinc-400 text-center xs:text-left">
-                                  {lang === 'lo'
-                                    ? `ສະແດງ ${(safePage - 1) * CHECKINS_PER_PAGE + 1}-${Math.min(safePage * CHECKINS_PER_PAGE, filteredCheckins.length)} ຈາກ ${filteredCheckins.length} ຄົນ`
-                                    : `Showing ${(safePage - 1) * CHECKINS_PER_PAGE + 1}-${Math.min(safePage * CHECKINS_PER_PAGE, filteredCheckins.length)} of ${filteredCheckins.length}`}
-                                </div>
-
-                                <div className="flex items-center gap-1.5 select-none">
-                                  <button
-                                    type="button"
-                                    onClick={() => setScannerPage((prev) => Math.max(prev - 1, 1))}
-                                    disabled={safePage === 1}
-                                    className="h-9 px-2.5 sm:px-3 rounded-xl border border-gray-200 dark:border-zinc-800 text-xs font-bold flex items-center gap-1 text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:hover:bg-transparent transition-all cursor-pointer disabled:cursor-not-allowed active:scale-95"
-                                  >
-                                    <ChevronLeft className="w-4 h-4" />
-                                    <span className="hidden xs:inline">
-                                      {lang === 'lo' ? 'ກ່ອນໜ້າ' : 'Prev'}
-                                    </span>
-                                  </button>
-
-                                  <div className="flex items-center gap-1">
-                                    {Array.from({ length: totalScannerPages }, (_, i) => i + 1)
-                                      .filter(
-                                        (p) =>
-                                          p === 1 ||
-                                          p === totalScannerPages ||
-                                          Math.abs(p - safePage) <= 1,
-                                      )
-                                      .map((pageNum, idx, arr) => (
-                                        <React.Fragment key={pageNum}>
-                                          {idx > 0 && arr[idx - 1] !== pageNum - 1 && (
-                                            <span className="text-gray-400 dark:text-zinc-500 text-xs px-0.5">
-                                              ...
-                                            </span>
-                                          )}
-                                          <button
-                                            type="button"
-                                            onClick={() => setScannerPage(pageNum)}
-                                            className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                                              safePage === pageNum
-                                                ? 'bg-adv-orange text-black shadow-xs'
-                                                : 'border border-gray-200 dark:border-zinc-800 text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800'
-                                            }`}
-                                          >
-                                            {pageNum}
-                                          </button>
-                                        </React.Fragment>
-                                      ))}
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setScannerPage((prev) =>
-                                        Math.min(prev + 1, totalScannerPages),
-                                      )
-                                    }
-                                    disabled={safePage === totalScannerPages}
-                                    className="h-9 px-2.5 sm:px-3 rounded-xl border border-gray-200 dark:border-zinc-800 text-xs font-bold flex items-center gap-1 text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:hover:bg-transparent transition-all cursor-pointer disabled:cursor-not-allowed active:scale-95"
-                                  >
-                                    <span className="hidden xs:inline">
-                                      {lang === 'lo' ? 'ຖັດໄປ' : 'Next'}
-                                    </span>
-                                    <ChevronRight className="w-4 h-4" />
-                                  </button>
-                                </div>
-                              </div>
-                            ) : filteredCheckins.length > 0 ? (
-                              <div className="pt-2.5 mt-2 border-t border-gray-100 dark:border-zinc-800/80 text-[11px] font-bold text-gray-400 dark:text-zinc-400 text-center sm:text-left">
-                                {lang === 'lo'
-                                  ? `ສະແດງທັງໝົດ ${filteredCheckins.length} ຄົນ`
-                                  : `Showing all ${filteredCheckins.length} verified attendees`}
-                              </div>
-                            ) : null}
-                          </>
-                        );
-                      })()
-                    )}
-                  </div>
-                </div>
-              </div>
+                  <Icon className="h-6 w-6 text-adv-orange" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
             </div>
           </>
         )}
       </main>
 
-      {/* Questionnaire Answers Modal */}
-      <AnimatePresence>
-        {selectedAttendeeForAnswers && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-            onClick={() => setSelectedAttendeeForAnswers(null)}
+      {sheet === 'code' && (
+        <Sheet title={t.typeCodeTitle} closeLabel={t.close} atTop onClose={() => setSheet(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (soundOn) unlockScanSound();
+              setSheet(null);
+              void lookupTicket(typedTicketCode(manualCode));
+            }}
           >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className={`max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl sm:rounded-[2.5rem] shadow-2xl border overflow-hidden ${
-                theme === 'dark'
-                  ? 'bg-zinc-900 border-zinc-800 text-black'
-                  : 'bg-white border-gray-200 text-gray-900'
-              }`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header */}
-              <div className="p-5 sm:p-6 border-b border-gray-200 dark:border-zinc-800 flex items-start justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base sm:text-lg font-black truncate text-gray-900 dark:text-black">
-                        {selectedAttendeeForAnswers.attendeeName}
-                      </h3>
-                      <span className="w-fit px-2 py-0.5 bg-adv-slate dark:bg-zinc-800 text-white rounded-lg text-[9px] font-black uppercase tracking-widest">
-                        {selectedAttendeeForAnswers.ticketType || 'Standard'}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-gray-500 dark:text-zinc-400 mt-0.5 font-medium">
-                      <span>
-                        <strong className="font-mono text-gray-900 dark:text-zinc-200">
-                          {selectedAttendeeForAnswers.ticketId}
-                        </strong>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedAttendeeForAnswers(null)}
-                  className="p-2 rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-black hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Body */}
-              <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4">
-                <div
-                  className={`p-4 rounded-2xl border grid grid-cols-2 gap-3 text-xs ${
-                    theme === 'dark'
-                      ? 'bg-zinc-950/60 border-zinc-800 text-black'
-                      : 'bg-gray-50 border-gray-200 text-gray-900'
+            <label htmlFor="ticket-code" className="block pb-3 text-base text-gray-600">
+              {t.typeCodeHint}
+            </label>
+            <div className="space-y-3">
+              <input
+                id="ticket-code"
+                data-focus
+                type="text"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                placeholder="PSK-123456789012-1"
+                autoCapitalize="characters"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                className="h-16 w-full rounded-2xl border-2 border-gray-300 bg-white px-4 font-mono text-xl text-adv-slate placeholder:text-gray-500 focus:border-adv-orange focus:outline-none focus:ring-2 focus:ring-adv-orange/40"
+              />
+              <button
+                type="submit"
+                disabled={busy || !manualCode.trim()}
+                className="h-14 w-full cursor-pointer rounded-2xl bg-adv-orange px-5 text-lg font-black text-black disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
+              >
+                {t.check}
+              </button>
+            </div>
+          </form>
+        </Sheet>
+      )}
+      {sheet === 'guests' && (
+        <Sheet
+          title={t.guestList}
+          subtitle={`${checkins.length.toLocaleString()} ${t.checkedIn}`}
+          closeLabel={t.close}
+          onClose={() => setSheet(null)}
+        >
+          <CheckinList checkins={checkins} questions={selectedEvent.attendeeQuestions} t={t} />
+        </Sheet>
+      )}
+      {sheet === 'settings' && (
+        <Sheet title={t.settings} closeLabel={t.close} onClose={() => setSheet(null)}>
+          <div className="divide-y divide-gray-200">
+            {options.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                role="switch"
+                aria-checked={option.on}
+                onClick={() => option.change(!option.on)}
+                className="flex min-h-20 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left"
+              >
+                <span>
+                  <span className="block text-lg font-black">{option.label}</span>
+                  <span className="block text-sm text-gray-600">{option.hint}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${
+                    option.on ? 'bg-emerald-600' : 'bg-gray-400'
                   }`}
                 >
-                  <div>
-                    <span className="text-gray-500 dark:text-zinc-400 block text-[10px] uppercase font-bold">
-                      {t.time}
-                    </span>
-                    <span className="font-bold text-gray-900 dark:text-zinc-100 truncate block font-mono">
-                      {formatTimeToHHMM(
-                        selectedAttendeeForAnswers.time,
-                        selectedAttendeeForAnswers.timestamp,
-                      ) || '-'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-gray-500 dark:text-zinc-400 block text-[10px] uppercase font-bold">
-                      {t.checkedIn}
-                    </span>
-                    <span className="font-bold flex items-center gap-1 text-emerald-500 shrink-0">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Verified
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-3 pt-2">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-zinc-100 flex items-center gap-1.5">
-                    <CheckSquare className="w-3.5 h-3.5 text-adv-orange shrink-0" />
-                    <span>
-                      {t.questionnaireAnswers} (
-                      {Object.keys(selectedAttendeeForAnswers.customAnswers || {}).length})
-                    </span>
-                  </h4>
-
-                  {!selectedAttendeeForAnswers.customAnswers ||
-                  Object.keys(selectedAttendeeForAnswers.customAnswers).length === 0 ? (
-                    <div className="py-8 text-center text-gray-500 dark:text-zinc-400 text-xs font-bold">
-                      {lang === 'lo'
-                        ? 'ບໍ່ມີຂໍ້ມູນຄຳຕອບແບບສອບຖາມສຳລັບປີ້ໃບນີ້'
-                        : 'No questionnaire answers recorded for this ticket.'}
-                    </div>
-                  ) : (
-                    Object.entries(selectedAttendeeForAnswers.customAnswers).map(
-                      ([key, val], idx) => {
-                        const qConfig = (selectedEvent as any)?.attendeeQuestions?.find(
-                          (q: any) => q.id === key || q.label === key || q.title === key,
-                        );
-                        const qTitle = qConfig?.label || qConfig?.title || key;
-                        const qType = qConfig?.type || 'text';
-                        const formattedVal = Array.isArray(val)
-                          ? val.join(', ')
-                          : typeof val === 'boolean'
-                            ? val
-                              ? 'Yes'
-                              : 'No'
-                            : String(val);
-
-                        return (
-                          <div
-                            key={idx}
-                            className={`p-4 rounded-2xl border transition-all ${
-                              theme === 'dark'
-                                ? 'bg-zinc-950/40 border-zinc-800 text-zinc-100'
-                                : 'bg-white border-gray-200 text-gray-900 shadow-xs'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <span className="text-xs font-black text-gray-900 dark:text-zinc-100 flex items-center gap-1.5">
-                                <span className="w-5 h-5 rounded-full bg-orange-500/10 text-adv-orange shrink-0 text-[10px] font-black flex items-center justify-center">
-                                  {idx + 1}
-                                </span>
-                                <span className="text-gray-900 dark:text-black font-black">
-                                  {qTitle}
-                                </span>
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-md text-[9px] font-bold uppercase ${
-                                  theme === 'dark'
-                                    ? 'bg-zinc-800 text-zinc-300'
-                                    : 'bg-gray-100 text-gray-700'
-                                }`}
-                              >
-                                {qType}
-                              </span>
-                            </div>
-
-                            <div
-                              className={`p-3.5 rounded-xl border text-sm font-semibold leading-relaxed ${
-                                theme === 'dark'
-                                  ? 'bg-zinc-900 border-zinc-750 text-zinc-100'
-                                  : 'bg-gray-50 border-gray-200 text-gray-900'
-                              }`}
-                            >
-                              {formattedVal || '-'}
-                            </div>
-                          </div>
-                        );
-                      },
-                    )
-                  )}
-                </div>
-              </div>
-
-              {/* Footer */}
-              <div className="p-4 sm:p-5 border-t border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950/40 flex items-center justify-end gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setSelectedAttendeeForAnswers(null)}
-                  className="px-5 py-2 rounded-xl bg-adv-orange text-black font-bold text-xs shadow-xs hover:opacity-90 transition-opacity cursor-pointer"
-                >
-                  {t.close}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+                  <span
+                    className={`h-6 w-6 rounded-full bg-white transition-transform ${
+                      option.on ? 'translate-x-6' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+            ))}
+          </div>
+          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto mt-4 h-9 w-auto" />
+        </Sheet>
+      )}
+      {toastMessage &&
+        createPortal(
+          <div
+            role="alert"
+            className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[300] mx-auto w-full max-w-md px-4"
+          >
+            <p className="flex items-start gap-2.5 rounded-2xl bg-adv-deep p-4 text-base font-bold leading-snug text-white shadow-2xl">
+              <AlertCircle className="h-6 w-6 shrink-0 text-amber-400" aria-hidden="true" />
+              {toastMessage}
+            </p>
+          </div>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   );
 }
