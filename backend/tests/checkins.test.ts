@@ -1,4 +1,8 @@
-import { checkInOpensOn, isBookedNow } from "../src/services/booking-window.service.ts";
+import {
+  checkInOpensOn,
+  isBookedNow,
+  isTicketOver,
+} from "../src/services/booking-window.service.ts";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
@@ -61,12 +65,20 @@ describe("check-ins", () => {
 
   it("rejects a refunded ticket even when its order was previously confirmed", async () => {
     const { event, code } = await ticketCode("Free");
-    await db.orderItem.update({ where: { ticketCode: code }, data: { status: "refunded" } });
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { status: "refunded", attendeeName: "Noy" },
+    });
     const preview = await request(app)
       .get(`/api/checkins/lookup/${code}`)
       .set(await as("gate-host"));
     expect(preview.status).toBe(200);
-    expect(preview.body.ticket.itemStatus).toBe("refunded");
+    // The gate names the guest and ticket type when it turns a cancelled ticket away.
+    expect(preview.body.ticket).toMatchObject({
+      itemStatus: "refunded",
+      attendeeName: "Noy",
+      tierName: "Free",
+    });
     const res = await scan({ ticketCode: code, eventId: event.id });
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/not valid/);
@@ -144,7 +156,7 @@ describe("check-ins", () => {
     // The link opens its own event only, whatever event is asked for.
     const mine = await events(noy).query({ event: otherEvent.id });
     expect(mine.body.events).toEqual([
-      expect.objectContaining({ id: event.id, gateLabel: "Gate 2" }),
+      expect.objectContaining({ id: event.id, staffName: "Noy", gateLabel: "Gate 2" }),
     ]);
     const list = await request(app).get(`/api/events/${event.id}/staff`).set(host);
     const opened = (id: string) =>
@@ -415,8 +427,54 @@ describe("check-ins", () => {
     expect(await opensOn()).toEqual([null, null]);
     await db.eventDate.delete({ where: { id: extra.id } });
     await startsOn(-1);
+    await db.event.update({ where: { id: event.id }, data: { endDate: new Date(day(0)) } });
     expect(await opensOn()).toEqual([null, null]);
     expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
+  });
+
+  it("closes check-in when a standard event is over, but still shows who came", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    const set = (offset: number) =>
+      db.event.update({
+        where: { id: event.id },
+        data: {
+          dateType: "flexible",
+          startDate: new Date(day(-5)),
+          endDate: new Date(day(offset)),
+          startTime: "09:00",
+          endTime: "17:00",
+        },
+      });
+    const look = async () =>
+      (await request(app).get(`/api/checkins/lookup/${code}`).set(host)).body.ticket;
+    const attendees = async () =>
+      (await request(app).get(`/api/organizer/events/${event.id}/attendees`).set(host)).body;
+    const walkin = () =>
+      request(app)
+        .post(`/api/organizer/events/${event.id}/walkin`)
+        .set(host)
+        .send({ attendeeName: "Late", quantity: 1, selectedDate: day(0), markCheckedIn: true });
+    await db.eventDate.deleteMany({ where: { eventId: event.id } });
+    await set(-1);
+    expect(await look()).toMatchObject({ endedOn: day(-1), alreadyCheckedIn: false });
+    expect((await attendees()).checkInEndedOn).toBe(day(-1));
+    const late = await scan({ ticketCode: code, eventId: event.id });
+    expect(late.status).toBe(409);
+    expect(late.body.error).toContain(day(-1).split("-").reverse().join("/"));
+    expect((await walkin()).status).toBe(409);
+    expect(await db.checkIn.count({ where: { orderItem: { ticketCode: code } } })).toBe(0);
+
+    await set(0);
+    expect((await look()).endedOn).toBeNull();
+    expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
+    expect((await walkin()).status).toBe(201);
+    await set(-1);
+    expect((await scan({ ticketCode: code, eventId: event.id })).body.status).toBe(
+      "already_checked_in",
+    );
   });
 
   it("opens check-in at midnight, or the evening before a start in the small hours", () => {
@@ -432,6 +490,64 @@ describe("check-ins", () => {
     expect(opens("2026-12-29T18:29", "00:30")).toBe("2026-12-30");
     expect(opens("2026-12-29T18:30", "00:30")).toBeNull();
     expect(opens("2026-12-01T10:00", "18:00", "booking")).toBeNull();
+  });
+
+  it("shows a guest's ticket as over only when its last day is over", async () => {
+    const at = (lao: string) => new Date(`${lao}:00+07:00`);
+    const over = (lao: string, event = {}, order = {}) =>
+      isTicketOver(
+        {
+          selectedDate: "2026-12-23",
+          selectedTime: null,
+          event: {
+            dateType: "flexible",
+            startDate: new Date("2026-12-23"),
+            startTime: "18:00",
+            endDate: null,
+            endTime: "22:00",
+            dates: [],
+            ...event,
+          },
+          ...order,
+        },
+        at(lao),
+      );
+    expect(over("2026-12-23T23:59")).toBe(false);
+    expect(over("2026-12-24T00:00")).toBe(true);
+    // The date stored on the order is the first day; a longer event lets guests in until its last.
+    const long = { endDate: new Date("2026-12-25"), endTime: "22:00" };
+    expect(over("2026-12-25T21:00", long)).toBe(false);
+    expect(over("2026-12-26T00:00", long)).toBe(true);
+    // A party that ends at 02:00 is still on after midnight.
+    expect(over("2026-12-24T01:59", { endTime: "02:00" })).toBe(false);
+    expect(over("2026-12-24T02:00", { endTime: "02:00" })).toBe(true);
+    expect(over("2026-12-24T01:59", { startTime: "6:00 PM", endTime: "2:00 AM" })).toBe(false);
+    // Without an end time nobody is turned away in the middle of the night.
+    expect(over("2026-12-24T05:59", { endTime: null })).toBe(false);
+    expect(over("2026-12-24T06:00", { endTime: null })).toBe(true);
+    // A booking has its own day, whatever the event's dates are.
+    const booking = { dateType: "booking", endDate: new Date("2027-01-20") };
+    expect(over("2026-12-23T23:00", booking)).toBe(false);
+    expect(over("2026-12-24T08:00", booking)).toBe(true);
+    expect(over("2026-12-24T00:30", booking, { selectedTime: "20:00 - 01:00" })).toBe(false);
+    expect(over("2026-12-24T08:00", { startDate: null })).toBe(false);
+
+    const { event } = await ticketCode("Free");
+    const isOver = async () => {
+      const res = await request(app)
+        .get("/api/tickets")
+        .set(await as("attendee"));
+      return res.body.tickets.find((o: { eventId: string }) => o.eventId === event.id);
+    };
+    await db.event.update({
+      where: { id: event.id },
+      data: { startDate: new Date("2026-01-01"), endDate: new Date("2099-01-01") },
+    });
+    expect(await isOver()).toMatchObject({ isOver: false });
+    await db.eventDate.deleteMany({ where: { eventId: event.id } });
+    await db.event.update({ where: { id: event.id }, data: { endDate: new Date("2026-01-02") } });
+    expect(await isOver()).toMatchObject({ isOver: true });
+    expect(await isOver()).not.toHaveProperty("event");
   });
 
   it("keeps a session that runs past midnight open until it ends", () => {

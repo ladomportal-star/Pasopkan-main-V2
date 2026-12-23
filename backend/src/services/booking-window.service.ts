@@ -109,10 +109,56 @@ export function checkInOpensOn(
   const starts = clock ? midnight + (Number(clock[1]) * 60 + Number(clock[2])) * 60_000 : Infinity;
   return now.getTime() < Math.min(midnight, starts - 6 * 3600_000) ? first : null;
 }
-/** What checkInOpensOn reads. */
+/** "5:00 PM" or "17:00" as "17:00". */
+export function clockOf(value: string | null | undefined): string | null {
+  const m = /(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(value ?? "");
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const suffix = m[3]?.toLowerCase();
+  if (suffix === "pm" && hour < 12) hour += 12;
+  if (suffix === "am" && hour === 12) hour = 0;
+  if (hour > 23 || Number(m[2]) > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
+}
+
+type EventDays = {
+  dateType: string;
+  startDate: Date | null;
+  startTime: string | null;
+  endDate: Date | null;
+  endTime: string | null;
+  dates: { date: Date }[];
+};
+/**
+ * The last day of an event with set dates, once it is over in Laos; null before that. A night that
+ * runs past midnight is over when it closes, or at 06:00 when the event has no end time. Booking
+ * events return null: each ticket has its own day there (isBookedNow).
+ */
+export function checkInEndedOn(event: EventDays, now = new Date()): string | null {
+  if (event.dateType === "booking") return null;
+  const last = [event.startDate, event.endDate, ...event.dates.map((d) => d.date)]
+    .flatMap((d) => (d ? [dayOf(d)] : []))
+    .sort()
+    .at(-1);
+  if (!last || last >= laosToday(now)) return null;
+  const hours = `${clockOf(event.startTime) ?? "18:00"} - ${clockOf(event.endTime) ?? "06:00"}`;
+  return isBookedNow(last, hours, now) ? null : last;
+}
+/** Is a ticket's day over? The guest's e-ticket and the gate use the same rules. */
+export function isTicketOver(
+  order: { selectedDate: string | null; selectedTime: string | null; event: EventDays },
+  now = new Date(),
+): boolean {
+  if (order.event.dateType !== "booking") return checkInEndedOn(order.event, now) !== null;
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0];
+  return Boolean(day && day < laosToday(now) && !isBookedNow(day, order.selectedTime, now));
+}
+/** What checkInOpensOn and checkInEndedOn read. */
 export const eventDaysSelect = {
   dateType: true,
   startDate: true,
   startTime: true,
+  endDate: true,
+  endTime: true,
   dates: { select: { date: true } },
 } as const;

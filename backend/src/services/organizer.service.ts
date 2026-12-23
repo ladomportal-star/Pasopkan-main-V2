@@ -1,4 +1,5 @@
 import {
+  checkInEndedOn,
   checkInOpensOn,
   eventDaysSelect,
   isBookedNow,
@@ -205,6 +206,7 @@ export async function listOrganizerAttendees(
       totalIncomeKip: revenueAgg._sum.totalKip ?? 0,
     },
     checkInOpensOn: checkInOpensOn(event),
+    checkInEndedOn: checkInEndedOn(event),
     couponRedemptions: couponOrders.map((o) => {
       const fullName = [o.user.firstName, o.user.lastName].filter(Boolean).join(" ").trim();
       return {
@@ -328,6 +330,8 @@ export async function createOrganizerWalkinBooking(
   if (!["published", "sold_out", "completed"].includes(event.status))
     throw new HttpError(409, "Walk-in tickets can only be added to a live event");
   if (event.dateType === "booking") assertDayNotOver(body.selectedDate, body.selectedTime);
+  // Its ticket could never be checked in.
+  if (checkInEndedOn(event)) throw new HttpError(409, "This event is over");
   return db.$transaction(async (tx) => {
     const tiers = await tx.ticketTier.findMany({
       where: { eventId, isActive: true },

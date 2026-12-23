@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
 import { db } from "../src/config/database.ts";
-import { releaseExpiredOrders } from "../src/services/ticket.service.ts";
+import { newOrderNumber, releaseExpiredOrders } from "../src/services/ticket.service.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
 
@@ -46,10 +46,21 @@ describe("tickets", () => {
     expect(res.body.order.totalKip).toBe(300000);
     expect(res.body.order.eventTitle).toBe("That Luang Festival");
     expect(res.body.items).toHaveLength(3);
-    expect(res.body.items[0].ticketCode).toMatch(/^PSK-/);
+    expect(res.body.items[0].ticketCode).toMatch(/^PSK-\d{8}-1$/);
+    expect(res.body.order.orderNumber).toMatch(/^PSK\d{8}$/);
     expect(res.body.items.every((i: { unitPriceKip: number }) => i.unitPriceKip === 100000)).toBe(
       true,
     );
+  });
+
+  it("never gives a new order a number that is already used", async () => {
+    const event = await createEvent(app, await as("org"));
+    const general = event.tiers.find((t) => t.name === "General")!;
+    const res = await buy("b2", { eventId: event.id, tierId: general.id, quantity: 1 });
+    const used = Number(res.body.order.orderNumber.slice(3));
+    const draws = [used, used, 10000000];
+    expect(await newOrderNumber(db, () => draws.shift()!)).toBe("PSK10000000");
+    await expect(newOrderNumber(db, () => used)).rejects.toMatchObject({ status: 503 });
   });
 
   it("leaves a paid order pending until the gateway confirms; free orders are confirmed at once", async () => {
@@ -107,7 +118,9 @@ describe("tickets", () => {
     const first = await buy("retry1", { eventId: event.id, tierId: tier, quantity: 1 });
     expect(first.status).toBe(200);
     // Someone else still cannot take the seat the first buyer is paying for.
-    expect((await buy("retry2", { eventId: event.id, tierId: tier, quantity: 1 })).status).toBe(409);
+    expect((await buy("retry2", { eventId: event.id, tierId: tier, quantity: 1 })).status).toBe(
+      409,
+    );
     // The same buyer starting checkout again replaces their unpaid order.
     const again = await buy("retry1", { eventId: event.id, tierId: tier, quantity: 1 });
     expect(again.status).toBe(200);
@@ -221,7 +234,9 @@ describe("tickets", () => {
         .send({});
 
     const order = await buy("free-canceller", { eventId: event.id, tierId: free, quantity: 1 });
-    expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(409);
+    expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(
+      409,
+    );
     const cancelled = await refund(order.body.order.id);
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.refund).toBeNull();
@@ -230,7 +245,9 @@ describe("tickets", () => {
     expect(JSON.stringify(again.body)).toMatch(/already been cancelled/);
     expect(JSON.stringify(again.body)).not.toMatch(/refund/i);
     // The seat is open again for someone else.
-    expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(200);
+    expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(
+      200,
+    );
 
     // Paid tickets still follow the organizer's choice.
     const bought = await buy("free-canceller", { eventId: event.id, tierId: paid, quantity: 1 });

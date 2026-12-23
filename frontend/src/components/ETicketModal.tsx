@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
 import { LaoEvent, TicketTier } from '../data/events';
@@ -11,11 +11,10 @@ export interface PurchasedTicket {
   event: LaoEvent;
   tier: TicketTier;
   quantity: number;
-  ticketCodes: string[];
+  items: { code: string; status: string }[];
   orderNumber: string;
   bookingDate: string;
-  status: 'upcoming' | 'past' | 'pending_refund' | 'refunded';
-  scanned?: boolean;
+  status: 'upcoming' | 'past' | 'pending_refund' | 'refunded' | 'cancelled';
   selectedDate?: string;
   selectedTime?: string;
 }
@@ -119,40 +118,15 @@ export const ETicketModal: React.FC<ETicketModalProps> = ({
   }, [ticket]);
 
   const totalQuantity = ticket?.quantity || 1;
-  const currentTicketId = ticket?.ticketCodes?.[currentTicketIndex] ?? '';
-
-  const isPast = useMemo(() => {
-    if (!ticket) return false;
-    if (ticket.status === 'past') return true;
-    const dateStr = ticket.selectedDate || ticket.event?.endDate || ticket.event?.date;
-    if (!dateStr) return false;
-    const now = new Date();
-    const curY = now.getFullYear();
-    const curM = String(now.getMonth() + 1).padStart(2, '0');
-    const curD = String(now.getDate()).padStart(2, '0');
-    const todayLocal = `${curY}-${curM}-${curD}`;
-    const cleanDate = dateStr.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-      return cleanDate < todayLocal;
-    }
-    try {
-      const parsed = new Date(cleanDate);
-      if (!isNaN(parsed.getTime())) {
-        const pY = parsed.getFullYear();
-        const pM = String(parsed.getMonth() + 1).padStart(2, '0');
-        const pD = String(parsed.getDate()).padStart(2, '0');
-        return `${pY}-${pM}-${pD}` < todayLocal;
-      }
-    } catch {
-      // ignore
-    }
-    return false;
-  }, [ticket]);
-
-  const isRefunded = ticket?.status === 'pending_refund' || ticket?.status === 'refunded';
-
-  const isScanned = !isRefunded && ticket?.scanned === true;
-  const isExpired = !isRefunded && !isScanned && isPast;
+  // Friends in one order come in one by one, so each ticket has its own state.
+  const current = ticket?.items[currentTicketIndex];
+  const currentTicketId = current?.code ?? '';
+  const isRefunded =
+    ['pending_refund', 'refunded', 'cancelled'].includes(ticket?.status ?? '') ||
+    current?.status === 'void' ||
+    current?.status === 'refunded';
+  const isScanned = !isRefunded && current?.status === 'checked_in';
+  const isExpired = !isRefunded && !isScanned && ticket?.status === 'past';
 
   if (!ticket) return null;
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Ticket, Calendar, MapPin, QrCode, User, Settings, LogOut, X, CheckCircle2, XCircle, Loader2, Users, DollarSign, PieChart, Plus, RefreshCcw, ChevronLeft, ChevronRight, Clock, Star, Share2, FileText } from 'lucide-react';
@@ -23,6 +23,9 @@ const translations = {
       upcomingEvents: 'Upcoming',
       pastEvents: 'Past',
       noTickets: 'No tickets found',
+      loadFailed: 'Could not load your tickets',
+      loadFailedDesc: 'Your tickets are safe. Check the internet and try again.',
+      tryAgain: 'Try again',
       noTicketsDesc: "You don't have any {tab} activities.",
       browseEvents: 'Explore Activities',
       ticketDetails: 'Ticket Details',
@@ -106,6 +109,9 @@ const translations = {
       upcomingEvents: 'ກຳລັງຈະມາເຖິງ',
       pastEvents: 'ຜ່ານມາແລ້ວ',
       noTickets: 'ບໍ່ພົບປີ້',
+      loadFailed: 'ໂຫຼດປີ້ບໍ່ໄດ້',
+      loadFailedDesc: 'ປີ້ຂອງທ່ານຍັງຢູ່. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.',
+      tryAgain: 'ລອງໃໝ່',
       noTicketsDesc: 'ທ່ານບໍ່ມີກິດຈະກຳ {tab}.',
       browseEvents: 'ຄົ້ນຫາກິດຈະກຳ',
       ticketDetails: 'ລາຍລະອຽດປີ້',
@@ -188,11 +194,13 @@ interface PurchasedTicket {
   event: LaoEvent;
   tier: TicketTier;
   quantity: number;
-  ticketCodes: string[];
+  /** Each ticket of the order has its own QR and is scanned on its own. */
+  items: { code: string; status: string }[];
   orderNumber: string;
   bookingDate: string;
-  status: 'upcoming' | 'past' | 'pending_refund' | 'refunded';
-  scanned?: boolean;
+  status: 'upcoming' | 'past' | 'pending_refund' | 'refunded' | 'cancelled';
+  /** How many of the tickets are already used. */
+  scannedCount: number;
   selectedDate?: string;
   selectedTime?: string;
   /** Nothing was paid, so it is cancelled on the spot instead of refunded. */
@@ -208,30 +216,38 @@ export default function Dashboard() {
   const [tickets, setTickets] = useState<PurchasedTicket[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
-  const [showQrTicket, setShowQrTicket] = useState<PurchasedTicket | null>(null);
+  const [openTicketId, setOpenTicketId] = useState<string | null>(null);
   const [refundingId, setRefundingId] = useState<string | null>(null);
-
-
+  const [loadFailed, setLoadFailed] = useState(false);
+  const reload = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     let cancelled = false;
+    let latest = 0;
+    const eventById = new Map<string, LaoEvent>();
     setIsLoading(true);
 
     const load = async () => {
+      const run = ++latest;
       const res = await api.listOrders();
+      if (cancelled || run !== latest) return;
+      if (!res.ok) {
+        // "No tickets" would be wrong at the gate: say it did not load, and keep what is shown.
+        setLoadFailed(true);
+        setIsLoading(false);
+        return;
+      }
       const orders = (res.data?.tickets ?? []) as any[];
 
       // Orders only carry a denormalized eventId/eventTitle snapshot; fetch
       // each distinct event once for its image/venue/etc.
       const uniqueEventIds = Array.from(new Set(orders.map((o) => String(o.eventId))));
-      const eventResults = await Promise.all(uniqueEventIds.map((id) => api.getEvent(id)));
-      const eventById = new Map<string, LaoEvent>();
-      uniqueEventIds.forEach((id, i) => {
+      const missing = uniqueEventIds.filter((id) => !eventById.has(id));
+      const eventResults = await Promise.all(missing.map((id) => api.getEvent(id)));
+      missing.forEach((id, i) => {
         const ev = eventResults[i].data?.event;
         if (ev) eventById.set(id, fromBackendEvent(ev));
       });
-
-      const today = new Date().toISOString().split('T')[0];
 
       const mapped: PurchasedTicket[] = orders
         // A "pending" order is an unpaid reservation and a "cancelled" one ran out of time
@@ -258,7 +274,8 @@ export default function Dashboard() {
             price: firstItem?.unitPriceKip ?? 0,
             available: 0,
           };
-          const eventDate = o.selectedDate || event.date || '';
+          // The event was cancelled: its tickets stop working before any refund is sent.
+          const isVoid = items.length > 0 && items.every((item) => item.status === 'void');
           const refundStatus = o.payments?.[0]?.refunds?.[0]?.status;
           const status: PurchasedTicket['status'] =
             // Approval marks the order refunded before the money is sent, so "refunded" is
@@ -270,35 +287,42 @@ export default function Dashboard() {
               ? 'pending_refund'
               : o.status === 'refunded' || refundStatus === 'succeeded'
                 ? 'refunded'
-                : eventDate && eventDate < today
-                  ? 'past'
-                  : 'upcoming';
+                : isVoid
+                  ? 'cancelled'
+                  : o.isOver
+                    ? 'past'
+                    : 'upcoming';
 
           return {
             id: o.id,
             event,
             tier,
             quantity: items.length || 1,
-            ticketCodes: items.map((item) => String(item.ticketCode ?? "")).filter(Boolean),
+            items: items.map((item) => ({ code: String(item.ticketCode ?? ''), status: String(item.status) })),
             orderNumber: String(o.orderNumber ?? o.id),
             bookingDate: o.createdAt,
             status,
-            scanned: items.some((it) => it.status === 'checked_in'),
+            scannedCount: items.filter((it) => it.status === 'checked_in').length,
             selectedDate: o.selectedDate,
             selectedTime: o.selectedTime,
             isFree: Number(o.totalKip) === 0,
           };
         });
 
-      if (!cancelled) {
-        setTickets(mapped);
-        setIsLoading(false);
-      }
+      if (cancelled || run !== latest) return;
+      setLoadFailed(false);
+      setTickets(mapped);
+      setIsLoading(false);
     };
 
-    load();
+    reload.current = load;
+    void load();
+    // Coming back to the page shows tickets that were scanned in the meantime.
+    const onVisible = () => document.visibilityState === 'visible' && void load();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
@@ -334,68 +358,23 @@ export default function Dashboard() {
   };
 
   const isTicketRefunded = (ticket: PurchasedTicket): boolean => {
-    return ticket.status === 'refunded' || ticket.status === 'pending_refund';
+    return ['refunded', 'pending_refund', 'cancelled'].includes(ticket.status);
   };
 
-  // Evaluates the EVENT's start/end date, NOT the purchase date. A refunded
-  // ticket always counts as past regardless of the event date.
-  const isTicketPast = (ticket: PurchasedTicket): boolean => {
-    // 0. Tickets with successful refund are strictly placed in the Past tab
-    if (isTicketRefunded(ticket)) {
-      return true;
-    }
-
-    // Identify the Event's Date (event start or selected slot or event end date)
-    const eventDateStr = ticket.selectedDate || ticket.event?.endDate || ticket.event?.date;
-    if (!eventDateStr) {
-      return ticket.status === 'past';
-    }
-
-    // Get current local date in YYYY-MM-DD
-    const now = new Date();
-    const curY = now.getFullYear();
-    const curM = String(now.getMonth() + 1).padStart(2, '0');
-    const curD = String(now.getDate()).padStart(2, '0');
-    const todayLocal = `${curY}-${curM}-${curD}`;
-
-    const cleanDate = eventDateStr.trim();
-
-    // Standard ISO format (YYYY-MM-DD)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-      // Event concluded on a previous calendar day
-      if (cleanDate < todayLocal) {
-        return true;
-      }
-      // Event is happening today or in the future -> UPCOMING!
-      return false;
-    }
-
-    // Fallback parser for other date formats
-    try {
-      const parsed = new Date(cleanDate);
-      if (!isNaN(parsed.getTime())) {
-        const pY = parsed.getFullYear();
-        const pM = String(parsed.getMonth() + 1).padStart(2, '0');
-        const pD = String(parsed.getDate()).padStart(2, '0');
-        const parsedLocal = `${pY}-${pM}-${pD}`;
-        return parsedLocal < todayLocal;
-      }
-    } catch (e) {
-      // ignore
-    }
-
-    return ticket.status === 'past';
-  };
-
-  const getEffectiveStatus = (ticket: PurchasedTicket): 'upcoming' | 'past' => {
-    return isTicketPast(ticket) ? 'past' : 'upcoming';
-  };
+  // The server decides when a ticket's day is over, with the same rules as the gate.
+  const getEffectiveStatus = (ticket: PurchasedTicket): 'upcoming' | 'past' =>
+    ticket.status === 'upcoming' ? 'upcoming' : 'past';
 
   const filteredTickets = tickets.filter(t => getEffectiveStatus(t) === activeTab);
 
+  const openTicket = (ticket: PurchasedTicket) => {
+    setOpenTicketId(ticket.id);
+    void reload.current();
+  };
+
   const isRefundEligible = (ticket: PurchasedTicket): boolean => {
-    if (ticket.status === 'refunded' || ticket.status === 'pending_refund') return false;
-    if (ticket.scanned) return false;
+    if (isTicketRefunded(ticket)) return false;
+    if (ticket.scannedCount > 0) return false;
     if (!ticket.isFree && ticket.event && ticket.event.allowRefunds === false) return false;
     return true;
   };
@@ -600,13 +579,16 @@ export default function Dashboard() {
                             {isTicketRefunded(ticket) && (
                               <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5 stroke-[2.5]" />
-                                <span>{ticket.isFree ? t.cancelledBadge : ticket.status === 'pending_refund' ? t.refundInProgress : t.refundSuccessBadge}</span>
+                                <span>{ticket.isFree || ticket.status === 'cancelled' ? t.cancelledBadge : ticket.status === 'pending_refund' ? t.refundInProgress : t.refundSuccessBadge}</span>
                               </span>
                             )}
-                            {!isTicketPastStatus && !isTicketRefunded(ticket) && ticket.scanned && (
+                            {!isTicketPastStatus && !isTicketRefunded(ticket) && ticket.scannedCount > 0 && (
                               <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5 stroke-[2.5]" />
-                                <span>{lang === 'lo' ? 'ສະແກນແລ້ວ' : 'Scanned'}</span>
+                                <span>
+                                  {lang === 'lo' ? 'ສະແກນແລ້ວ' : 'Scanned'}
+                                  {ticket.quantity > 1 && ` ${ticket.scannedCount}/${ticket.quantity}`}
+                                </span>
                               </span>
                             )}
                           </div>
@@ -650,7 +632,7 @@ export default function Dashboard() {
                             {!isTicketPastStatus ? (
                               <div className="flex items-center justify-between w-full flex-wrap gap-2">
                                 <button 
-                                  onClick={() => setShowQrTicket({ ...ticket, status: 'upcoming' })}
+                                  onClick={() => openTicket(ticket)}
                                   className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all duration-200 cursor-pointer ${
                                     theme === 'dark' 
                                       ? 'bg-adv-orange/15 text-adv-orange border border-adv-orange/30 hover:bg-adv-orange hover:text-white' 
@@ -661,6 +643,7 @@ export default function Dashboard() {
                                   <span>{t.viewTicket}</span>
                                 </button>
                                 
+                                {ticket.scannedCount === 0 && (
                                 <button
                                   type="button"
                                   onClick={() => void handleRefundTicket(ticket)}
@@ -671,11 +654,12 @@ export default function Dashboard() {
                                   {refundingId === ticket.id ? <Loader2 className="w-3 h-3 animate-spin" /> : ticket.isFree ? <XCircle className="w-3 h-3" /> : <RefreshCcw className="w-3 h-3" />}
                                   <span>{ticket.isFree ? t.cancelFree : t.refund}</span>
                                 </button>
+                                )}
                               </div>
                             ) : (
                               <div className="flex items-center justify-between w-full flex-wrap gap-2">
                                 {(() => {
-                                  const isScanned = ticket.scanned;
+                                  const isScanned = ticket.scannedCount > 0;
                                   return isScanned ? (
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-zinc-500 flex items-center gap-1.5">
                                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
@@ -689,7 +673,7 @@ export default function Dashboard() {
                                   );
                                 })()}
                                 <button 
-                                  onClick={() => setShowQrTicket({ ...ticket, status: 'past' })}
+                                  onClick={() => openTicket(ticket)}
                                   className={`flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
                                     theme === 'dark' 
                                       ? 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700' 
@@ -725,17 +709,30 @@ export default function Dashboard() {
                     <Ticket className="w-8 h-8 sm:w-10 sm:h-10 text-gray-300" />
                   </div>
                   <h3 className={`text-xl sm:text-2xl font-bold mb-2 sm:mb-3 ${theme === 'dark' ? 'text-white' : 'text-adv-slate'}`}>
-                    {t.noTickets}
+                    {loadFailed ? t.loadFailed : t.noTickets}
                   </h3>
                   <p className="text-gray-400 font-medium mb-6 sm:mb-10 max-w-sm text-sm sm:text-base">
-                    {t.noTicketsDesc.replace('{tab}', activeTab === 'upcoming' ? 'upcoming' : 'past')}
+                    {loadFailed ? t.loadFailedDesc : t.noTicketsDesc.replace('{tab}', activeTab === 'upcoming' ? 'upcoming' : 'past')}
                   </p>
+                  {loadFailed ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsLoading(true);
+                        void reload.current();
+                      }}
+                      className="px-6 py-3 sm:px-10 sm:py-4 bg-adv-slate text-white rounded-2xl font-bold text-sm cursor-pointer"
+                    >
+                      {t.tryAgain}
+                    </button>
+                  ) : (
                   <Link 
                     to="/" 
                     className="px-6 py-3 sm:px-10 sm:py-4 bg-adv-slate text-white rounded-2xl font-bold tracking-widest text-xs hover:bg-black transition-all shadow-xl shadow-adv-slate/10"
                   >
                     {t.browseEvents}
                   </Link>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -744,8 +741,8 @@ export default function Dashboard() {
 
         {/* Redesigned E-Ticket Modal */}
         <ETicketModal
-          ticket={showQrTicket}
-          onClose={() => setShowQrTicket(null)}
+          ticket={tickets.find((ticket) => ticket.id === openTicketId) ?? null}
+          onClose={() => setOpenTicketId(null)}
           user={user}
           lang={lang}
           onNavigateHome={() => navigate('/')}

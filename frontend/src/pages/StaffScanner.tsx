@@ -9,6 +9,7 @@ import {
   Loader2,
   Settings,
   ShieldCheck,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { LaoEvent } from '../data/events';
@@ -87,6 +88,7 @@ export default function StaffScanner() {
   const [eventsAttempt, setEventsAttempt] = useState(0);
   // Why the scanner did not open: each staff link is for one event.
   const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'noEvent' | null>(null);
+  const staffName = scannerEvents.find((ev) => ev.id === eventId)?.staffName;
   const staffLabel =
     scannerEvents.find((ev) => ev.id === eventId)?.gateLabel ||
     searchParams.get('staffLabel') ||
@@ -355,13 +357,17 @@ export default function StaffScanner() {
         return;
       }
 
-      const refuse = (problem: TicketProblem, ticketId = code) => {
+      const refuse = (
+        problem: TicketProblem,
+        ticketId = code,
+        guest?: { attendeeName?: string | null; tierName?: string | null },
+      ) => {
         signal('stop');
         setScannedTicket({
           code,
           ticketId,
-          attendeeName: '',
-          ticketType: '',
+          attendeeName: guest?.attendeeName || '',
+          ticketType: guest?.tierName || '',
           problem,
           answers: [],
         });
@@ -371,8 +377,8 @@ export default function StaffScanner() {
       if (ticket.eventId && String(ticket.eventId) !== String(eventId))
         return refuse('otherEvent', ticket.ticketCode);
       if (ticket.itemStatus === 'refunded' || ticket.itemStatus === 'void')
-        return refuse('cancelled', ticket.ticketCode);
-      if (ticket.orderStatus !== 'confirmed') return refuse('unpaid', ticket.ticketCode);
+        return refuse('cancelled', ticket.ticketCode, ticket);
+      if (ticket.orderStatus !== 'confirmed') return refuse('unpaid', ticket.ticketCode, ticket);
 
       const known = checkins.find((c) => c.ticketCode === ticket.ticketCode);
       const scanned: ScannedTicket = {
@@ -383,10 +389,11 @@ export default function StaffScanner() {
         alreadyCheckedIn: Boolean(ticket.alreadyCheckedIn || known),
         checkedInAt: ticket.checkedInAt || known?.checkedInAt || undefined,
         checkedInStaff: ticket.checkedInBy || known?.checkedInBy || known?.gate || undefined,
-        visitDate: ticket.selectedDate?.slice(0, 10) || ticket.opensOn || undefined,
+        visitDate: ticket.selectedDate?.slice(0, 10) || ticket.opensOn || ticket.endedOn || undefined,
         visitTime: ticket.selectedTime || undefined,
-        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn || ticket.endedOn),
         opensOn: ticket.opensOn || undefined,
+        endedOn: ticket.endedOn || undefined,
         group: ticket.group,
         answers: answerRows(
           ticket.customAnswers || known?.customAnswers,
@@ -639,18 +646,23 @@ export default function StaffScanner() {
       <header className="shrink-0 bg-white">
         <div className="mx-auto w-full max-w-xl px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex items-center gap-3">
-            {selectedEvent.image && (
-              <img
-                src={selectedEvent.image}
-                alt=""
-                className="h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover"
-              />
-            )}
+            <img src="/pasopkan_mark.png" alt="Pasopkan" className="h-11 w-auto shrink-0" />
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
+              {staffName && (
+                <p className="flex items-center gap-1.5 text-sm font-bold">
+                  <UserRound className="h-4 w-4 shrink-0 text-adv-orange" aria-hidden="true" />
+                  <span className="sr-only">{t.staff}: </span>
+                  <span className="truncate">
+                    {staffName}
+                    {/* Without a gate of its own, the label is the name again. */}
+                    {staffLabel !== staffName && ` · ${staffLabel}`}
+                  </span>
+                </p>
+              )}
               <p className="truncate text-sm text-gray-600">
                 {[
-                  staffLabel,
+                  !staffName && staffLabel,
                   !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
                   selectedEvent.venue || selectedEvent.location,
                 ]
@@ -658,7 +670,13 @@ export default function StaffScanner() {
                   .join(' · ')}
               </p>
             </div>
-            {languageButton}
+            {selectedEvent.image && (
+              <img
+                src={selectedEvent.image}
+                alt=""
+                className="h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover"
+              />
+            )}
           </div>
           <p className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-gray-600">
             <span className="text-2xl font-black leading-none tabular-nums text-emerald-700">
@@ -802,7 +820,7 @@ export default function StaffScanner() {
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                placeholder="PSK-123456789012-1"
+                placeholder="48291736-1"
                 autoCapitalize="characters"
                 autoComplete="off"
                 autoCorrect="off"
@@ -861,8 +879,30 @@ export default function StaffScanner() {
                 </span>
               </button>
             ))}
+            <div className="flex min-h-20 items-center justify-between gap-4 py-3">
+              <span className="text-lg font-black">{t.language}</span>
+              <div
+                role="group"
+                aria-label={t.language}
+                className="flex shrink-0 rounded-xl bg-gray-100 p-1"
+              >
+                {(['lo', 'en'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    lang={code}
+                    aria-pressed={lang === code}
+                    onClick={() => lang !== code && toggleLanguage()}
+                    className={`h-11 cursor-pointer rounded-lg px-4 text-sm font-bold ${
+                      lang === code ? 'bg-adv-slate text-white' : 'text-gray-700'
+                    }`}
+                  >
+                    {code === 'lo' ? 'ລາວ' : 'English'}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto mt-4 h-9 w-auto" />
         </Sheet>
       )}
       {toastMessage &&

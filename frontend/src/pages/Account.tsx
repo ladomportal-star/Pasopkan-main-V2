@@ -1,4 +1,5 @@
 import { BankAccountInfo } from "../types";
+import { shownTicketCode } from "../lib/ticketCode";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   User,
@@ -158,7 +159,7 @@ const translations = {
     resetScanner: "Reset Scanner",
     accessDenied: "Camera access denied",
     manualEntry: "Manual Check-in",
-    enterTicketCode: "Enter ticket code (e.g. PSK-123456789012-1)",
+    enterTicketCode: "Enter ticket code (e.g. PSK-48291736-1)",
     checkIn: "Check In",
     ticketCode: "Ticket Code",
     attendee: "Attendee",
@@ -211,7 +212,7 @@ const translations = {
     resetScanner: "ຣີເຊັດເຄື່ອງສະແກນ",
     accessDenied: "ການເຂົ້າເຖິງກ້ອງຖ່າຍຮູບຖືກປະຕິເສດ",
     manualEntry: "ເຊັກອິນດ້ວຍຕົນເອງ",
-    enterTicketCode: "ປ້ອນລະຫັດປີ້ (ເຊັ່ນ: PSK-123456789012-1)",
+    enterTicketCode: "ປ້ອນລະຫັດປີ້ (ເຊັ່ນ: PSK-48291736-1)",
     checkIn: "ເຊັກອິນ",
     ticketCode: "ລະຫັດປີ້",
     attendee: "ຜູ້ເຂົ້າຮ່ວມ",
@@ -237,15 +238,6 @@ const translations = {
     close: "ປິດ",
   },
 };
-
-/** Display legacy UUID ticket codes in their new compact form. QR codes keep
- * the original stored value, and the backend accepts this compact alias. */
-function compactTicketCode(ticketCode: string): string {
-  return ticketCode.replace(
-    /^(PSK-\d{12}-\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-    "$1",
-  );
-}
 
 export default function Account() {
   const [eventImagePreview, setEventImagePreview] = useState<string | null>(null);
@@ -335,6 +327,7 @@ export default function Account() {
   });
   // First day of a standard event while check-in is still closed.
   const [checkInOpensOn, setCheckInOpensOn] = useState<string | null>(null);
+  const [checkInEndedOn, setCheckInEndedOn] = useState<string | null>(null);
   const [couponRedemptions, setCouponRedemptions] = useState<
     OrganizerCouponRedemption[]
   >([]);
@@ -388,6 +381,7 @@ export default function Account() {
     visitDate?: string;
     wrongDay?: boolean;
     opensOn?: string;
+    endedOn?: string;
     visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
@@ -489,6 +483,7 @@ export default function Account() {
         setAttendeeStats(res.stats);
         setCouponRedemptions(res.couponRedemptions);
         setCheckInOpensOn(res.checkInOpensOn);
+        setCheckInEndedOn(res.checkInEndedOn);
       } catch {
         if (latestAttendeesEventRef.current === evId) setAttendeesLoadError(true);
       } finally {
@@ -931,9 +926,10 @@ export default function Account() {
         valid: true,
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
-        visitDate: ticket.selectedDate || ticket.opensOn || undefined,
-        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
+        visitDate: ticket.selectedDate || ticket.opensOn || ticket.endedOn || undefined,
+        wrongDay: Boolean(ticket.wrongDay || ticket.opensOn || ticket.endedOn),
         opensOn: ticket.opensOn || undefined,
+        endedOn: ticket.endedOn || undefined,
         visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
@@ -944,7 +940,7 @@ export default function Account() {
         phone: ticket.attendeePhone || undefined,
       });
       const good =
-        !ticket.wrongDay && !ticket.opensOn && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
+        !ticket.wrongDay && !ticket.opensOn && !ticket.endedOn && !ticket.alreadyCheckedIn && ticket.itemStatus !== "checked_in";
       if ("vibrate" in navigator) navigator.vibrate(good ? [100, 50, 100] : [300, 100, 300]);
     } catch (error) {
       addToast(
@@ -2294,7 +2290,7 @@ export default function Account() {
                                               <span className="text-[11px] font-mono text-gray-400 dark:text-zinc-500 flex items-center gap-1.5 sm:gap-0">
                                                 Ticket ID:{" "}
                                                 <span className="font-bold text-adv-slate dark:text-white sm:ml-1">
-                                                  {compactTicketCode(att.ticketId || att.id)}
+                                                  {shownTicketCode(att.ticketId || att.id)}
                                                 </span>
                                               </span>
                                             </div>
@@ -2359,6 +2355,10 @@ export default function Account() {
                                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                                   <span>{t.checkedIn}</span>
                                                 </div>
+                                              ) : checkInEndedOn ? (
+                                                <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
+                                                  {lang === "lo" ? "ງານຈົບແລ້ວ" : "Event is over"}
+                                                </span>
                                               ) : checkInOpensOn ? (
                                                 <span className="self-center text-center text-xs font-semibold text-gray-600 dark:text-zinc-300">
                                                   {lang === "lo"
@@ -3486,8 +3486,8 @@ export default function Account() {
                         onChange={(e) => setManualCode(e.target.value)}
                         placeholder={
                           lang === "lo"
-                            ? "ພິມລະຫັດອໍເດີໃນປີ້"
-                            : "Type the Order ID on the ticket"
+                            ? "ພິມລະຫັດປີ້ ເຊັ່ນ: 48291736-1"
+                            : "Type the ticket ID, e.g. 48291736-1"
                         }
                         className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-950 text-sm font-bold text-adv-slate dark:text-white focus:outline-none focus:border-adv-orange"
                       />
@@ -3549,7 +3549,9 @@ export default function Account() {
                         >
                           <div className="flex justify-between">
                             <span className="opacity-70">
-                              {scanResult.opensOn
+                              {scanResult.endedOn
+                                ? lang === "lo" ? "ວັນສຸດທ້າຍ" : "Last day"
+                                : scanResult.opensOn
                                 ? lang === "lo" ? "ວັນງານ" : "Event day"
                                 : lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
                             </span>
@@ -3564,7 +3566,11 @@ export default function Account() {
                           </div>
                           {scanResult.wrongDay && (
                             <p className="pt-1 text-xs font-bold">
-                              {scanResult.opensOn
+                              {scanResult.endedOn
+                                ? lang === "lo"
+                                  ? "ງານຈົບແລ້ວ. ປິດເຊັກອິນແລ້ວ."
+                                  : "This event is over. Check-in is closed."
+                                : scanResult.opensOn
                                 ? lang === "lo"
                                   ? "ເຊັກອິນໄດ້ໃນວັນງານ."
                                   : "Check-in opens on the event day."
@@ -3895,7 +3901,7 @@ export default function Account() {
                     {lang === "lo" ? "ລະຫັດປີ້" : "Ticket Code"}
                   </span>
                   <span className="font-mono font-bold text-adv-orange">
-                    {checkinConfirmAttendee.ticketId}
+                    {shownTicketCode(checkinConfirmAttendee.ticketId)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">

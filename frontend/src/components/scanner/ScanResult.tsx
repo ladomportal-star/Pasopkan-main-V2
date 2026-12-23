@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CheckCircle2, QrCode, XCircle } from 'lucide-react';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../../lib/dateFormat';
+import { shownTicketCode } from '../../lib/ticketCode';
 import { laosDateTime, type ScannerText } from './scannerText';
 
 export type TicketProblem = 'unknown' | 'otherEvent' | 'unpaid' | 'cancelled';
@@ -21,6 +22,8 @@ export interface ScannedTicket {
   wrongDay?: boolean;
   /** The event's first day, when it has not come yet. */
   opensOn?: string;
+  /** The event's last day, when it is over. */
+  endedOn?: string;
   group?: Group;
   answers: { label: string; value: string }[];
 }
@@ -29,6 +32,7 @@ function verdictOf(ticket: ScannedTicket, t: ScannerText) {
   if (ticket.problem) return { good: false, title: t[ticket.problem], reason: t.doNotLetIn };
   // The time and the person are listed below, so staff can decide about a guest coming back.
   if (ticket.alreadyCheckedIn) return { good: false, title: t.used, reason: t.usedReason };
+  if (ticket.endedOn) return { good: false, title: t.ended, reason: t.endedReason };
   if (ticket.wrongDay)
     return {
       good: false,
@@ -116,11 +120,22 @@ export function ScanResult({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">
+        {ticket.attendeeName && (
+          <p className="break-words text-3xl font-black leading-tight">{ticket.attendeeName}</p>
+        )}
+        {/* The same number as on the guest's ticket, so the two can be compared. */}
+        <p className="mt-1 break-all font-mono text-base text-gray-600">
+          {shownTicketCode(ticket.ticketId)}
+        </p>
         {ticket.problem ? (
-          <p className="break-all font-mono text-base">{ticket.ticketId}</p>
+          ticket.ticketType && (
+            <div className={`${tile} mt-3`}>
+              <span className={label}>{t.ticketType}</span>
+              <span className={value}>{ticket.ticketType}</span>
+            </div>
+          )
         ) : (
           <>
-            <p className="break-words text-3xl font-black leading-tight">{ticket.attendeeName}</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               {used && usedOn && (
                 <div className={`${tile} col-span-2`}>
@@ -151,7 +166,7 @@ export function ScanResult({
               )}
               {ticket.visitDate && (
                 <div className={`${tile} ${ticket.wrongDay && !used ? '' : 'col-span-2'}`}>
-                  <span className={label}>{ticket.opensOn ? t.eventDay : t.bookedFor}</span>
+                  <span className={label}>{ticket.endedOn ? t.lastDay : ticket.opensOn ? t.eventDay : t.bookedFor}</span>
                   <span className={value}>
                     {[formatEventDateDDMMYYYY(ticket.visitDate), ticket.visitTime]
                       .filter(Boolean)

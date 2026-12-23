@@ -102,7 +102,7 @@ export async function listScannerEvents(who: Scanner, event?: string) {
       where: { id: entry.eventId },
       select: { id: true, slug: true, title: true, status: true, startDate: true, venueName: true },
     });
-    return [{ ...own, gateLabel: entry.gateLabel || entry.staffName }];
+    return [{ ...own, staffName: entry.staffName, gateLabel: entry.gateLabel || entry.staffName }];
   }
   const { uid } = who;
   const actor = await db.user.findUnique({ where: { authId: uid } });
@@ -136,6 +136,7 @@ export async function listScannerEvents(who: Scanner, event?: string) {
   });
   return events.map(({ staffAssignments, ...event }) => ({
     ...event,
+    staffName: staffAssignments[0]?.staffName ?? null,
     gateLabel: staffAssignments[0]?.gateLabel || staffAssignments[0]?.staffName || null,
   }));
 }

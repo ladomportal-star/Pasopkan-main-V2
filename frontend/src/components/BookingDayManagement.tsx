@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { shownTicketCode } from '../lib/ticketCode';
 import { isBookedNow, todayInLaos } from '../lib/dateFormat';
 import {
   Calendar, CalendarDays, Clock, Users, CheckCircle2, XCircle,
@@ -1412,7 +1413,7 @@ export default function BookingDayManagement({
                             </span>
                           )}
                           <span className="text-[10px] bg-gray-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-gray-500">
-                            #{att.ticketId}
+                            #{shownTicketCode(att.ticketId)}
                           </span>
                         </div>
                       </div>
@@ -1968,7 +1969,7 @@ export default function BookingDayManagement({
 
                   <div className="text-right shrink-0">
                     <span className="text-[10px] font-mono font-bold px-2 py-1 rounded bg-gray-200/80 dark:bg-zinc-800 text-gray-700 dark:text-gray-300">
-                      #{checkinConfirmAttendee.ticketId || checkinConfirmAttendee.id}
+                      #{shownTicketCode(checkinConfirmAttendee.ticketId || checkinConfirmAttendee.id)}
                     </span>
                   </div>
                 </div>

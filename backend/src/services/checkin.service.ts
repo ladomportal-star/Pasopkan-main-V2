@@ -1,5 +1,10 @@
 import { db } from "../config/database.ts";
-import { checkInOpensOn, eventDaysSelect, isBookedNow } from "./booking-window.service.ts";
+import {
+  checkInEndedOn,
+  checkInOpensOn,
+  eventDaysSelect,
+  isBookedNow,
+} from "./booking-window.service.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import type { CreateCheckinBody } from "../validators/checkin.validator.ts";
 import type { Prisma } from "../lib/prisma.ts";
@@ -169,6 +174,12 @@ export async function scanTicket(body: CreateCheckinBody, who: Scanner) {
         409,
         `Check-in opens on the event day, ${opensOn.split("-").reverse().join("/")}`,
       );
+    const endedOn = checkInEndedOn(current.order.event);
+    if (endedOn)
+      throw new HttpError(
+        409,
+        `This event ended on ${endedOn.split("-").reverse().join("/")}. Check-in is closed`,
+      );
     const row = await tx.checkIn.create({
       data: { orderItemId: item.id, ...scanner, gate: body.gate, note: body.note },
       include: checkedInBySelect,
@@ -221,6 +232,7 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
     ...bookedFor(item.order),
     wrongDay: isWrongDay(item.order),
     opensOn: checkInOpensOn(item.order.event),
+    endedOn: checkInEndedOn(item.order.event),
     group: {
       position: group.findIndex((ticket) => ticket.ticketCode === item.ticketCode) + 1,
       total: group.length,

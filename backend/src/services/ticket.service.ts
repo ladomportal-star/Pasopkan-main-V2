@@ -1,4 +1,11 @@
-import { BOOKING_WINDOW_DAYS, laosToday, lastBookableDay } from "./booking-window.service.ts";
+import {
+  BOOKING_WINDOW_DAYS,
+  clockOf,
+  eventDaysSelect,
+  isTicketOver,
+  laosToday,
+  lastBookableDay,
+} from "./booking-window.service.ts";
 import { randomInt } from "node:crypto";
 import { db } from "../config/database.ts";
 import { env } from "../config/env.ts";
@@ -11,6 +18,7 @@ import { saleBoundary, validateAttendees } from "./event-registration.ts";
 import type { PaymentCheckoutMethod } from "./payment-provider.ts";
 import { paymentService } from "./payment.service.ts";
 import { releaseOrderStock } from "./order-reservation.ts";
+import type { Prisma } from "../lib/prisma.ts";
 export interface CreateOrderInput {
   uid: string;
   email?: string;
@@ -32,12 +40,26 @@ export interface CreateOrderInput {
     customAnswers?: Record<string, string | string[]>;
   }>;
 }
+/** "PSK" and 8 digits: short enough to read out or type at the gate. Older orders have 12 digits. */
+export async function newOrderNumber(
+  tx: Pick<Prisma.TransactionClient, "order">,
+  draw = () => randomInt(10_000_000, 100_000_000),
+): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const orderNumber = `PSK${draw()}`;
+    const taken = await tx.order.findUnique({ where: { orderNumber }, select: { id: true } });
+    if (!taken) return orderNumber;
+  }
+  throw new HttpError(503, "Could not create the order. Please try again");
+}
+
 export async function listOrders(uid: string) {
-  return db.order.findMany({
+  const orders = await db.order.findMany({
     where: { user: { authId: uid } },
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
+      event: { select: eventDaysSelect },
       payments: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -48,21 +70,14 @@ export async function listOrders(uid: string) {
       },
     },
   });
+  return orders.map(({ event, ...order }) => ({
+    ...order,
+    isOver: isTicketOver({ ...order, event }),
+  }));
 }
 
 /** Buyers can ask for a refund until 48 hours before their event starts. */
 export const REFUND_CUTOFF_MS = 48 * 60 * 60 * 1000;
-
-function clockOf(value: string | null | undefined): string | null {
-  const m = /(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(value ?? "");
-  if (!m) return null;
-  let hour = Number(m[1]);
-  const suffix = m[3]?.toLowerCase();
-  if (suffix === "pm" && hour < 12) hour += 12;
-  if (suffix === "am" && hour === 12) hour = 0;
-  if (hour > 23 || Number(m[2]) > 59) return null;
-  return `${String(hour).padStart(2, "0")}:${m[2]}`;
-}
 
 /**
  * When the order's event (or booked session) starts, read in Asia/Vientiane. A missing
@@ -446,7 +461,7 @@ export async function createOrder(input: CreateOrderInput) {
     const [clock] = await tx.$queryRaw<
       Array<{ expiresAt: Date }>
     >`SELECT now() + interval '15 minutes' AS "expiresAt"`;
-    const orderNumber = `PSK${randomInt(100_000_000_000, 1_000_000_000_000)}`;
+    const orderNumber = await newOrderNumber(tx);
     const ticketPrefix = `PSK-${orderNumber.replace(/^PSK-?/, "")}`;
     const order = await tx.order.create({
       data: {
