@@ -112,6 +112,13 @@ function isRejectedStatus(status: string) {
   return ["rejected", "failed"].includes(status);
 }
 
+/** PhaJay's reply to the refund was lost, so there is no refund ID to check. */
+const replyLost = (refund: AdminRefundItem) =>
+  refund.status === "processing" && !refund.providerRefundId;
+
+const ticketUsed = (refund: AdminRefundItem) =>
+  (refund.payment.order.items ?? []).some((item) => item.status === "checked_in");
+
 export default function AdminRefunds({
   token,
   initialRefunds,
@@ -570,7 +577,10 @@ export default function AdminRefunds({
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-slate-500">“{refund.reason}”</p>
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <StatusBadge status={refund.status} />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <StatusBadge status={refund.status} />
+                      {ticketUsed(refund) && <span className="text-xs font-medium text-amber-700">{tr("ປີ້ຖືກໃຊ້ແລ້ວ")}</span>}
+                    </div>
                     <div className="flex items-center gap-1">
                       {pending && (
                         <>
@@ -623,7 +633,7 @@ export default function AdminRefunds({
                   const canExecute = refund.status === "approved" && Boolean(refund.payment.providerTransactionId);
                   const canRetry = refund.status === "failed" && Boolean(refund.payment.providerTransactionId);
                   const canSync =
-                    (refund.status === "processing" || Boolean(refund.providerRefundId)) && refund.status !== "succeeded";
+                    Boolean(refund.providerRefundId) && refund.status !== "succeeded";
                   return (
                     <tr key={refund.id} className={table.tr}>
                       <td className={table.td}>
@@ -668,7 +678,10 @@ export default function AdminRefunds({
                         <p className="font-medium tabular-nums text-slate-900">{kip(refund.amountKip)}</p>
                         <p className="text-xs text-slate-500">{tier.count}  {tier.count === 1 ? trAs("ປີ້", "ticket") : trAs("ປີ້", "tickets")}</p>
                       </td>
-                      <td className={table.td}><StatusBadge status={refund.status} /></td>
+                      <td className={table.td}><div className="flex flex-wrap items-center gap-1">
+                      <StatusBadge status={refund.status} />
+                      {ticketUsed(refund) && <span className="text-xs font-medium text-amber-700">{tr("ປີ້ຖືກໃຊ້ແລ້ວ")}</span>}
+                    </div></td>
                       <td className={table.td}>
                         <div className="flex items-center justify-end gap-1">
                           {pending && (
@@ -773,7 +786,7 @@ export default function AdminRefunds({
                   {viewing.status === "failed" ? tr("ລອງໂອນຄືນອີກຄັ້ງ") : tr("ໂອນຄືນຜ່ານ PhaJay")}
                 </Button>
               )}
-              {(viewing.status === "approved" || viewing.status === "failed") && (
+              {(viewing.status === "approved" || viewing.status === "failed" || replyLost(viewing)) && (
                 <Button
                   disabled={Boolean(busyKey)}
                   onClick={() => {
@@ -785,7 +798,7 @@ export default function AdminRefunds({
                   {tr("ຄືນເງິນນອກລະບົບແລ້ວ")}
                 </Button>
               )}
-              {(viewing.status === "processing" || Boolean(viewing.providerRefundId)) && viewing.status !== "succeeded" && (
+              {Boolean(viewing.providerRefundId) && viewing.status !== "succeeded" && (
                 <Button
                   disabled={Boolean(busyKey)}
                   onClick={() => {
@@ -806,6 +819,18 @@ export default function AdminRefunds({
               <dt className="text-xs text-slate-500">{tr("ສະຖານະ")}</dt>
               <dd className="mt-1"><StatusBadge status={viewing.status} /></dd>
             </div>
+            {replyLost(viewing) && (
+              <div className="sm:col-span-2">
+                <Alert tone="warning">
+                  {tr("PhaJay ບໍ່ໄດ້ຕອບກັບ. ກວດໃນ PhaJay portal ກ່ອນ: ຖ້າຍັງບໍ່ໄດ້ຄືນເງິນ ໃຫ້ຄືນຢູ່ບ່ອນນັ້ນ, ແລ້ວບັນທຶກເປັນການຄືນເງິນນອກລະບົບ.")}
+                </Alert>
+              </div>
+            )}
+            {ticketUsed(viewing) && (
+              <div className="sm:col-span-2">
+                <Alert tone="warning">{tr("ປີ້ນີ້ຖືກສະແກນເຂົ້າງານແລ້ວ")}</Alert>
+              </div>
+            )}
             <div>
               <dt className="text-xs text-slate-500">{tr("ຍອດຄືນ")}</dt>
               <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{kip(viewing.amountKip)}</dd>

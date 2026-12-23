@@ -1,3 +1,4 @@
+import { HttpError } from "../middlewares/error.middleware.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
 export type PaymentCheckoutMethod =
@@ -54,4 +55,12 @@ export interface PaymentProvider {
     idempotencyKey: string;
   }): Promise<{ refundId: string; status: "succeeded" | "processing" | "failed" }>;
   checkRefund(refundId: string): Promise<{ status: "succeeded" | "processing" | "failed" }>;
+}
+
+/** The provider answered and clearly refused the request, so it did nothing. A timeout, a lost
+ *  reply or a provider-side error is never this: the request may still have gone through. */
+export class ProviderRefusedError extends HttpError {
+  constructor(message: string) {
+    super(502, message);
+  }
 }

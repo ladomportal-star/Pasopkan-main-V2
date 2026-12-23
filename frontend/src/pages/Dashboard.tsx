@@ -234,8 +234,9 @@ export default function Dashboard() {
       const today = new Date().toISOString().split('T')[0];
 
       const mapped: PurchasedTicket[] = orders
-        // A "pending" order is an unpaid reservation, not a ticket yet.
-        .filter((o) => o.status !== 'pending')
+        // A "pending" order is an unpaid reservation and a "cancelled" one ran out of time
+        // before it was paid. Neither is a ticket. (Refunded tickets are "refunded".)
+        .filter((o) => o.status !== 'pending' && o.status !== 'cancelled')
         .map((o) => {
           const event: LaoEvent = eventById.get(String(o.eventId)) ?? ({
             id: String(o.eventId),
@@ -260,13 +261,15 @@ export default function Dashboard() {
           const eventDate = o.selectedDate || event.date || '';
           const refundStatus = o.payments?.[0]?.refunds?.[0]?.status;
           const status: PurchasedTicket['status'] =
-            o.status === 'refunded' ||
-            o.status === 'cancelled' ||
+            // Approval marks the order refunded before the money is sent, so "refunded" is
+            // only shown once PhaJay confirms it.
+            refundStatus === 'pending_approval' ||
             refundStatus === 'approved' ||
-            refundStatus === 'succeeded'
-              ? 'refunded'
-              : refundStatus === 'pending_approval' || refundStatus === 'processing'
-                ? 'pending_refund'
+            refundStatus === 'processing' ||
+            (refundStatus === 'failed' && o.status === 'refunded')
+              ? 'pending_refund'
+              : o.status === 'refunded' || refundStatus === 'succeeded'
+                ? 'refunded'
                 : eventDate && eventDate < today
                   ? 'past'
                   : 'upcoming';

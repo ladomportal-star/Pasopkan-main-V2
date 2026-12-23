@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ProviderRefusedError } from "../src/services/payment-provider.ts";
 import { PhajayProvider } from "../src/services/phajay-provider.ts";
 
 const provider = (environment: "sandbox" | "production" = "sandbox") =>
@@ -239,5 +240,20 @@ describe("PhaJay provider", () => {
     const [, request] = fetchMock.mock.calls[0] as [URL, RequestInit];
     expect(request.headers).toMatchObject({ secretKey: "test-secret" });
     expect(JSON.parse(String(request.body))).toEqual({ transactionId: "txn-1" });
+  });
+
+  it("treats only a clear 4xx answer as a refused refund", async () => {
+    const attempt = async (status: number) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: "No" }), { status })),
+      );
+      return provider("production")
+        .refund({ transactionId: "t", amountKip: 1, currency: "LAK", idempotencyKey: "k" })
+        .catch((error: unknown) => error);
+    };
+    expect(await attempt(400)).toBeInstanceOf(ProviderRefusedError);
+    for (const status of [408, 409, 429, 500, 504])
+      expect(await attempt(status)).not.toBeInstanceOf(ProviderRefusedError);
   });
 });

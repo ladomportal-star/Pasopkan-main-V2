@@ -269,6 +269,57 @@ describe("admin: refunds", () => {
     expect(rejected!.message).toContain(order.orderNumber);
   });
 
+  it("refuses a buyer's refund request once the ticket was used, but an admin still can", async () => {
+    const adminAuth = await admin();
+    const { event, general, host } = await hostedEvent();
+    await db.event.update({
+      where: { id: event.id },
+      data: { allowRefunds: true, startDate: new Date(Date.now() + 10 * 86_400_000) },
+    });
+    const { order, buyerUid } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    const asked = await request(app)
+      .post(`/api/tickets/${order.id}/refund`)
+      .set(await as(buyerUid))
+      .send({});
+    expect(asked.status).toBe(200);
+    const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    const scan = await request(app)
+      .post("/api/checkins")
+      .set(host)
+      .send({ eventId: event.id, ticketCode: item.ticketCode });
+    expect(scan.status).toBe(201);
+
+    const review = (id: string, action: string) =>
+      request(app).post(`/api/admin/refunds/${id}/${action}`).set(adminAuth);
+    const approve = await review(asked.body.refund.id, "approve");
+    expect(approve.status).toBe(409);
+    expect(approve.body.error).toMatch(/already used/);
+    expect((await review(asked.body.refund.id, "reject")).status).toBe(200);
+
+    const goodwill = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, reason: "Goodwill" });
+    expect((await review(goodwill.body.refund.id, "approve")).status).toBe(200);
+  });
+
+  it("does not call a ticket valid when rejecting a refund for a cancelled event", async () => {
+    const adminAuth = await admin();
+    const { event, general } = await hostedEvent();
+    const { order, buyerUid } = await paidOrder(event.id, general.id, `buyer-${randomUUID()}`);
+    const refund = await request(app)
+      .post("/api/admin/refunds")
+      .set(adminAuth)
+      .send({ reference: order.orderNumber, reason: "Test" });
+    await db.event.update({ where: { id: event.id }, data: { status: "cancelled" } });
+    await request(app).post(`/api/admin/refunds/${refund.body.refund.id}/reject`).set(adminAuth);
+    const notice = await db.notification.findFirstOrThrow({
+      where: { user: { authId: buyerUid }, title: "Refund request not approved" },
+    });
+    expect(notice.message).not.toMatch(/still valid/);
+    expect(notice.messageLo).not.toContain("ຍັງໃຊ້ໄດ້");
+  });
+
   it("does not invent a payment when a buyer asks to refund an unpaid order", async () => {
     const { event, general } = await hostedEvent();
     const buyerUid = `buyer-${randomUUID()}`;

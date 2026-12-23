@@ -303,6 +303,10 @@ export const ADMIN_EN: Record<string, string> = {
   "ຄຳຂໍຄືນເງິນ {0}": "Refund request {0}",
   "ອະນຸມັດການຄືນເງິນ": "Approve refund",
   "ໂອນຄືນຜ່ານ PhaJay": "Refund through PhaJay",
+  "ປີ້ຖືກໃຊ້ແລ້ວ": "Ticket used",
+  "ປີ້ນີ້ຖືກສະແກນເຂົ້າງານແລ້ວ": "This ticket was already scanned at the event",
+  "PhaJay ບໍ່ໄດ້ຕອບກັບ. ກວດໃນ PhaJay portal ກ່ອນ: ຖ້າຍັງບໍ່ໄດ້ຄືນເງິນ ໃຫ້ຄືນຢູ່ບ່ອນນັ້ນ, ແລ້ວບັນທຶກເປັນການຄືນເງິນນອກລະບົບ.":
+    "PhaJay did not reply. Check the PhaJay portal first: if the money was not refunded, refund it there, then record it as an outside refund.",
   "ລອງໂອນຄືນອີກຄັ້ງ": "Retry refund",
   "ບັນຊີທະນາຄານຖືກປ່ຽນເມື່ອ {0} ວັນກ່ອນ. ໂທຫາຜູ້ຈັດງານເພື່ອຢືນຢັນກ່ອນໂອນເງິນ.": "The bank account was changed {0} days ago. Call the organizer to confirm it before transferring.",
   "ກຳລັງສົ່ງ {0} / {1}": "Sending {0} of {1}",

@@ -3,7 +3,11 @@ import { db } from "../config/database.ts";
 import { env } from "../config/env.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { createNotification } from "./notification.service.ts";
-import type { PaymentCheckoutMethod, PaymentProvider } from "./payment-provider.ts";
+import {
+  ProviderRefusedError,
+  type PaymentCheckoutMethod,
+  type PaymentProvider,
+} from "./payment-provider.ts";
 import { PhajayProvider } from "./phajay-provider.ts";
 import { releaseOrderStock } from "./order-reservation.ts";
 import { kickWhatsAppOutbox, queueOrderWhatsApp } from "./whatsapp.service.ts";
@@ -51,6 +55,9 @@ async function notifyRefundOutcome(tx: Prisma.TransactionClient, refundId: strin
     tx,
   );
 }
+
+/** Well past PhaJay's request timeout: after this a refund request can no longer be running. */
+const REFUND_REPLY_WAIT_MS = 2 * 60_000;
 
 /** Record what PhaJay reports for a refund. Once the money is back, the payment, order and
  *  tickets are all marked refunded (a completed payment only ever moves to refunded). */
@@ -432,18 +439,52 @@ class PaymentService {
       }
       const claimed = await tx.refund.updateMany({
         where: { id: refund.id, status: refund.status },
-        data: { status: "processing" },
+        // Forget the earlier attempt's ID while this one is in flight. If the reply is lost, a
+        // status check on the old ID would say "failed" and invite sending the money twice.
+        data: { status: "processing", providerRefundId: null },
       });
       if (claimed.count !== 1) throw new HttpError(409, "Refund execution is already in progress");
     });
     // If the provider received the request but its response is lost, this stays
     // in processing. That fail-safe prevents a duplicate money movement.
-    const result = await provider.refund({
-      transactionId: refund.payment.providerTransactionId,
-      amountKip: refund.amountKip,
-      currency: refund.currency,
-      idempotencyKey: refund.idempotencyKey,
-    });
+    let result: Awaited<ReturnType<PaymentProvider["refund"]>>;
+    try {
+      result = await provider.refund({
+        transactionId: refund.payment.providerTransactionId,
+        amountKip: refund.amountKip,
+        currency: refund.currency,
+        idempotencyKey: refund.idempotencyKey,
+      });
+    } catch (error) {
+      const refused = error instanceof ProviderRefusedError;
+      await db.$transaction(async (tx) => {
+        // A clear refusal moved no money, so the admin can fix the cause and retry.
+        if (refused)
+          await tx.refund.updateMany({
+            where: { id: refund.id, status: "processing", providerRefundId: null },
+            data: { status: "failed", providerRefundId: refund.providerRefundId },
+          });
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: refused ? "refund.refused_by_provider" : "refund.provider_reply_lost",
+            entityType: "Refund",
+            entityId: refund.id,
+            metadata: {
+              error: error instanceof Error ? error.message : "Unknown error",
+              ...(refund.providerRefundId
+                ? { previousProviderRefundId: refund.providerRefundId }
+                : {}),
+            },
+          },
+        });
+      });
+      if (refused) throw error;
+      throw new HttpError(
+        502,
+        "PhaJay did not confirm this refund. Check the PhaJay portal before doing anything else; if the money was sent there, record it as an outside refund.",
+      );
+    }
     return db.$transaction(async (tx) => {
       const updated = await applyRefundStatus(
         tx,
@@ -513,12 +554,17 @@ class PaymentService {
         where: { id: refundId },
         include: { payment: true },
       });
-      if (refund.status === "processing")
+      // PhaJay's reply was lost, so there is no refund ID to check. Once the request can no
+      // longer be running, the admin settles it by hand from the PhaJay portal.
+      const replyLost = refund.status === "processing" && !refund.providerRefundId;
+      if (replyLost && Date.now() - refund.updatedAt.getTime() < REFUND_REPLY_WAIT_MS)
+        throw new HttpError(409, "This refund is still being sent. Try again in 2 minutes.");
+      if (refund.status === "processing" && !replyLost)
         throw new HttpError(
           409,
           "Pasopkan already sent this refund to PhaJay. Use Check status instead.",
         );
-      if (refund.status !== "approved" && refund.status !== "failed")
+      if (refund.status !== "approved" && refund.status !== "failed" && !replyLost)
         throw new HttpError(409, "Approve the refund first, then record the outside refund");
       if (refund.payment.state !== "completed")
         throw new HttpError(409, "This payment is no longer settled");

@@ -203,6 +203,16 @@ function formatActionAndDetails(log: AdminAuditLogItem): {
         actionLabel: "Refund rejected",
         details: target,
       };
+    case "refund.refused_by_provider":
+      return {
+        actionLabel: "PhaJay refused the refund",
+        details: typeof meta.error === "string" ? `${target} — ${meta.error}` : target,
+      };
+    case "refund.provider_reply_lost":
+      return {
+        actionLabel: "No reply from PhaJay for refund",
+        details: target,
+      };
     case "refund.created":
       return {
         actionLabel: "Refund created",
