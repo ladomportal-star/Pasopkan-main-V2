@@ -9,6 +9,7 @@ import {
   Loader2,
   Settings,
   ShieldCheck,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { LaoEvent } from '../data/events';
@@ -87,6 +88,7 @@ export default function StaffScanner() {
   const [eventsAttempt, setEventsAttempt] = useState(0);
   // Why the scanner did not open: each staff link is for one event.
   const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'noEvent' | null>(null);
+  const staffName = scannerEvents.find((ev) => ev.id === eventId)?.staffName;
   const staffLabel =
     scannerEvents.find((ev) => ev.id === eventId)?.gateLabel ||
     searchParams.get('staffLabel') ||
@@ -648,9 +650,20 @@ export default function StaffScanner() {
             )}
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
+              {staffName && (
+                <p className="flex items-center gap-1.5 text-sm font-bold">
+                  <UserRound className="h-4 w-4 shrink-0 text-adv-orange" aria-hidden="true" />
+                  <span className="sr-only">{t.staff}: </span>
+                  <span className="truncate">
+                    {staffName}
+                    {/* Without a gate of its own, the label is the name again. */}
+                    {staffLabel !== staffName && ` · ${staffLabel}`}
+                  </span>
+                </p>
+              )}
               <p className="truncate text-sm text-gray-600">
                 {[
-                  staffLabel,
+                  !staffName && staffLabel,
                   !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
                   selectedEvent.venue || selectedEvent.location,
                 ]
@@ -802,7 +815,7 @@ export default function StaffScanner() {
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                placeholder="PSK-123456789012-1"
+                placeholder="48291736"
                 autoCapitalize="characters"
                 autoComplete="off"
                 autoCorrect="off"
@@ -862,7 +875,6 @@ export default function StaffScanner() {
               </button>
             ))}
           </div>
-          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto mt-4 h-9 w-auto" />
         </Sheet>
       )}
       {toastMessage &&

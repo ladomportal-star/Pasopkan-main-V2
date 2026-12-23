@@ -89,6 +89,8 @@ export interface ScannerEvent {
   status: string;
   startDate: string | null;
   venueName: string | null;
+  /** Whose staff link this is; null for the organizer. */
+  staffName?: string | null;
   gateLabel?: string | null;
 }
 

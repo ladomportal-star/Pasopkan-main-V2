@@ -11,6 +11,7 @@ import { saleBoundary, validateAttendees } from "./event-registration.ts";
 import type { PaymentCheckoutMethod } from "./payment-provider.ts";
 import { paymentService } from "./payment.service.ts";
 import { releaseOrderStock } from "./order-reservation.ts";
+import type { Prisma } from "../lib/prisma.ts";
 export interface CreateOrderInput {
   uid: string;
   email?: string;
@@ -32,6 +33,19 @@ export interface CreateOrderInput {
     customAnswers?: Record<string, string | string[]>;
   }>;
 }
+/** "PSK" and 8 digits: short enough to read out or type at the gate. Older orders have 12 digits. */
+export async function newOrderNumber(
+  tx: Pick<Prisma.TransactionClient, "order">,
+  draw = () => randomInt(10_000_000, 100_000_000),
+): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const orderNumber = `PSK${draw()}`;
+    const taken = await tx.order.findUnique({ where: { orderNumber }, select: { id: true } });
+    if (!taken) return orderNumber;
+  }
+  throw new HttpError(503, "Could not create the order. Please try again");
+}
+
 export async function listOrders(uid: string) {
   return db.order.findMany({
     where: { user: { authId: uid } },
@@ -446,7 +460,7 @@ export async function createOrder(input: CreateOrderInput) {
     const [clock] = await tx.$queryRaw<
       Array<{ expiresAt: Date }>
     >`SELECT now() + interval '15 minutes' AS "expiresAt"`;
-    const orderNumber = `PSK${randomInt(100_000_000_000, 1_000_000_000_000)}`;
+    const orderNumber = await newOrderNumber(tx);
     const ticketPrefix = `PSK-${orderNumber.replace(/^PSK-?/, "")}`;
     const order = await tx.order.create({
       data: {

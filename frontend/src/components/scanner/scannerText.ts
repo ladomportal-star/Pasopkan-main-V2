@@ -20,7 +20,7 @@ export const scannerText = {
     typeCode: 'Type code',
     typeCodeTitle: 'Type the ticket code',
     typeCodeHint:
-      'Type the Order ID on the ticket. For the second ticket of an order add -2, then -3.',
+      'Type the numbers of the Order ID. For the second ticket of an order add -2, then -3.',
     guestList: 'Guests',
     settings: 'Settings',
     lastGuest: 'Last guest',
@@ -29,6 +29,7 @@ export const scannerText = {
     ticketType: 'Ticket',
     group: 'Group',
     check: 'Check',
+    staff: 'Staff',
     checkedIn: 'Checked in',
     checkedInToday: 'In today',
     noCheckins: 'No guests yet. Scan the first ticket.',
@@ -75,7 +76,7 @@ export const scannerText = {
     fastHint: 'ປີ້ຖືກຕ້ອງຈະເຊັກອິນທັນທີ ໂດຍບໍ່ຕ້ອງກົດຢືນຢັນ.',
     typeCode: 'ພິມລະຫັດ',
     typeCodeTitle: 'ພິມລະຫັດປີ້',
-    typeCodeHint: 'ພິມລະຫັດອໍເດີໃນປີ້. ປີ້ໃບທີສອງຂອງອໍເດີໃຫ້ຕໍ່ດ້ວຍ -2, ໃບຕໍ່ໄປ -3.',
+    typeCodeHint: 'ພິມຕົວເລກຂອງລະຫັດອໍເດີ. ປີ້ໃບທີສອງຂອງອໍເດີໃຫ້ຕໍ່ດ້ວຍ -2, ໃບຕໍ່ໄປ -3.',
     guestList: 'ລູກຄ້າ',
     settings: 'ຕັ້ງຄ່າ',
     lastGuest: 'ລູກຄ້າລ່າສຸດ',
@@ -84,6 +85,7 @@ export const scannerText = {
     ticketType: 'ປີ້',
     group: 'ກຸ່ມ',
     check: 'ກວດ',
+    staff: 'ພະນັກງານ',
     checkedIn: 'ເຊັກອິນແລ້ວ',
     checkedInToday: 'ເຂົ້າມື້ນີ້',
     noCheckins: 'ຍັງບໍ່ມີລູກຄ້າ. ສະແກນປີ້ໃບທຳອິດ.',
@@ -118,11 +120,12 @@ export const scannerText = {
 export type ScannerText = typeof scannerText.en;
 
 /**
- * A guest's ticket shows its order's number (PSK123456789012), not the code in the QR
- * (PSK-123456789012-1). Turn the first into the second; without a number it is ticket 1.
+ * A guest's ticket shows its order's number (PSK48291736), not the code in the QR
+ * (PSK-48291736-1). Turn the first into the second; without a number it is ticket 1. The digits
+ * alone are enough. Older orders have 12 of them.
  */
 export function typedTicketCode(text: string): string {
-  const order = /^PSK[\s-]*(\d{12})(?:[\s-]+(\d+))?$/i.exec(text.trim());
+  const order = /^(?:PSK[\s-]*)?(\d{8}|\d{12})(?:[\s-]+(\d+))?$/i.exec(text.trim());
   return order ? `PSK-${order[1]}-${order[2] ?? 1}` : text.trim();
 }
 

@@ -144,7 +144,7 @@ describe("check-ins", () => {
     // The link opens its own event only, whatever event is asked for.
     const mine = await events(noy).query({ event: otherEvent.id });
     expect(mine.body.events).toEqual([
-      expect.objectContaining({ id: event.id, gateLabel: "Gate 2" }),
+      expect.objectContaining({ id: event.id, staffName: "Noy", gateLabel: "Gate 2" }),
     ]);
     const list = await request(app).get(`/api/events/${event.id}/staff`).set(host);
     const opened = (id: string) =>

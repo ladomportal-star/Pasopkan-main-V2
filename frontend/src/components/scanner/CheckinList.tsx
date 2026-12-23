@@ -67,7 +67,9 @@ export function CheckinList({
                         {checkin.attendeeName || t.guest}
                       </span>
                       <span className="block break-words text-sm text-gray-600">
-                        {[checkin.ticketType, checkin.ticketCode].filter(Boolean).join(' · ')}
+                        {[checkin.ticketType, checkin.ticketCode?.replace(/^PSK-/, '')]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </span>
                     </span>
                     <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-700">
