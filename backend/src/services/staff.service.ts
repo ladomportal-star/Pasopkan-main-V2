@@ -25,159 +25,84 @@ export async function listEventStaff(eventId: string, uid: string) {
   });
 }
 
+/** Add staff by name. Names are not unique, so a name alone never gives an account access:
+ *  the account that opens this entry's link first (claimStaffLink) becomes this staff member. */
 export async function assignEventStaff(
   eventId: string,
-  identifier: string,
+  name: string,
   gateLabel: string | undefined,
   uid: string,
 ) {
+  const staffName = name.trim().replace(/\s+/g, " ");
   return db.$transaction(async (tx) => {
     const actor = await managerFor(tx, eventId, uid);
-    const normalized = identifier.trim().replace(/\s+/g, " ");
-    const isEmail = normalized.includes("@");
-    const nameParts = normalized.split(" ");
-    const nameMatches = isEmail
-      ? []
-      : [
-          ...(nameParts.length === 1
-            ? [
-                { firstName: { equals: normalized, mode: "insensitive" as const } },
-                { lastName: { equals: normalized, mode: "insensitive" as const } },
-              ]
-            : []),
-          {
-            AND: [
-              { firstName: { equals: nameParts[0], mode: "insensitive" as const } },
-              {
-                lastName: {
-                  equals: nameParts.slice(1).join(" "),
-                  mode: "insensitive" as const,
-                },
-              },
-            ],
-          },
-        ];
-    const matches = await tx.user.findMany({
-      where: {
-        deletedAt: null,
-        isSuspended: false,
-        ...(isEmail
-          ? { authEmail: { equals: normalized, mode: "insensitive" } }
-          : { OR: nameMatches }),
-      },
-      take: 2,
+    const duplicate = await tx.eventStaff.findFirst({
+      where: { eventId, revokedAt: null, staffName: { equals: staffName, mode: "insensitive" } },
     });
-    if (!matches.length) {
-      if (isEmail) throw new HttpError(404, "No active Pasopkan account matches that email");
-      const duplicate = await tx.eventStaff.findFirst({
-        where: {
-          eventId,
-          userId: null,
-          revokedAt: null,
-          staffName: { equals: normalized, mode: "insensitive" },
-        },
-      });
-      if (duplicate)
-        throw new HttpError(409, "A staff entry with this name already exists for this event");
-      const pending = await tx.eventStaff.create({
-        data: {
-          eventId,
-          userId: null,
-          staffName: normalized,
-          gateLabel: gateLabel?.trim() || null,
-          assignedByUserId: actor.id,
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: "event.staff.pending_added",
-          entityType: "EventStaff",
-          entityId: pending.id,
-          metadata: { eventId, staffName: normalized },
-        },
-      });
-      return { ...pending, user: null };
-    }
-    if (matches.length > 1)
-      throw new HttpError(
-        409,
-        isEmail
-          ? "Email matches multiple accounts; contact an admin"
-          : "More than one account has that name. Use the email or phone-linked account details to identify the staff member.",
-      );
-    const user = matches[0];
-    const existing = await tx.eventStaff.findUnique({
-      where: { eventId_userId: { eventId, userId: user.id } },
-    });
-    if (existing && !existing.revokedAt)
-      throw new HttpError(409, "User is already assigned to this event");
-    const pendingByName = await tx.eventStaff.findFirst({
-      where: {
+    if (duplicate)
+      throw new HttpError(409, "A staff entry with this name already exists for this event");
+    const entry = await tx.eventStaff.create({
+      data: {
         eventId,
         userId: null,
-        revokedAt: null,
-        staffName: { equals: normalized, mode: "insensitive" },
+        staffName,
+        gateLabel: gateLabel?.trim() || null,
+        assignedByUserId: actor.id,
       },
     });
-    let assignment: Awaited<ReturnType<typeof tx.eventStaff.update>>;
-    if (existing) {
-      assignment = await tx.eventStaff.update({
-        where: { id: existing.id },
-        data: {
-          revokedAt: null,
-          staffName: normalized,
-          gateLabel: gateLabel?.trim() || null,
-          assignedAt: new Date(),
-          assignedByUserId: actor.id,
-        },
-      });
-      if (pendingByName) {
-        await tx.eventStaff.update({
-          where: { id: pendingByName.id },
-          data: { revokedAt: new Date() },
-        });
-      }
-    } else if (pendingByName) {
-      assignment = await tx.eventStaff.update({
-        where: { id: pendingByName.id },
-        data: {
-          userId: user.id,
-          staffName: normalized,
-          gateLabel: gateLabel?.trim() || pendingByName.gateLabel,
-          assignedByUserId: actor.id,
-          assignedAt: new Date(),
-        },
-      });
-    } else {
-      assignment = await tx.eventStaff.create({
-        data: {
-          eventId,
-          userId: user.id,
-          staffName: normalized,
-          gateLabel: gateLabel?.trim() || null,
-          assignedByUserId: actor.id,
-        },
-      });
-    }
     await tx.auditLog.create({
       data: {
         actorId: actor.id,
-        action: "event.staff.assigned",
+        action: "event.staff.pending_added",
         entityType: "EventStaff",
-        entityId: assignment.id,
-        metadata: { eventId, userId: user.id },
+        entityId: entry.id,
+        metadata: { eventId, staffName },
       },
     });
-    return {
-      ...assignment,
-      user: {
-        id: user.id,
-        authEmail: user.authEmail,
-        firstName: user.firstName,
-        lastName: user.lastName,
+    return { ...entry, user: null };
+  });
+}
+
+/** Open a staff link. The entry's random id is the secret in the link; the first account to
+ *  open it is bound to it, and to that one event only. */
+export async function claimStaffLink(assignmentId: string, uid: string) {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "EventStaff" WHERE id = ${assignmentId}::uuid FOR UPDATE`;
+    const [entry, actor] = await Promise.all([
+      tx.eventStaff.findUnique({
+        where: { id: assignmentId },
+        include: { event: { include: { organizer: true } } },
+      }),
+      tx.user.findUnique({ where: { authId: uid } }),
+    ]);
+    if (!actor) throw new HttpError(403, "Sign in with an account to do this");
+    if (!entry || entry.revokedAt)
+      throw new HttpError(404, "This staff link no longer works. Ask the organizer for a new one");
+    const { eventId } = entry;
+    // An organizer or admin trying the link must not use it up.
+    if (entry.event.organizer.userId === actor.id || actor.role === "admin") return { eventId };
+    if (entry.userId === actor.id) return { eventId };
+    if (entry.userId) throw new HttpError(409, "This staff link is used by another account");
+
+    const previous = await tx.eventStaff.findUnique({
+      where: { eventId_userId: { eventId, userId: actor.id } },
+    });
+    // Already staff here through another link: leave this one for someone else.
+    if (previous && !previous.revokedAt) return { eventId };
+    // Removed before and added again: one account may hold only one entry per event.
+    if (previous)
+      await tx.eventStaff.update({ where: { id: previous.id }, data: { userId: null } });
+    await tx.eventStaff.update({ where: { id: entry.id }, data: { userId: actor.id } });
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "event.staff.link_claimed",
+        entityType: "EventStaff",
+        entityId: entry.id,
+        metadata: { eventId, staffName: entry.staffName },
       },
-    };
+    });
+    return { eventId };
   });
 }
 
@@ -206,21 +131,37 @@ export async function revokeEventStaff(eventId: string, staffRef: string, uid: s
   });
 }
 
-export async function listScannerEvents(uid: string) {
+/** Events this account may scan; pass an event to check just that one. */
+export async function listScannerEvents(uid: string, eventId?: string) {
   const actor = await db.user.findUnique({ where: { authId: uid } });
   if (!actor) return [];
-  return db.event.findMany({
+  const events = await db.event.findMany({
     where:
       actor.role === "admin"
-        ? {}
+        ? { id: eventId }
         : {
+            id: eventId,
             OR: [
               ...(actor.role === "organizer" ? [{ organizer: { userId: actor.id } }] : []),
               { staffAssignments: { some: { userId: actor.id, revokedAt: null } } },
             ],
           },
-    select: { id: true, title: true, status: true, startDate: true, venueName: true },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      startDate: true,
+      venueName: true,
+      staffAssignments: {
+        where: { userId: actor.id, revokedAt: null },
+        select: { gateLabel: true, staffName: true },
+      },
+    },
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+  return events.map(({ staffAssignments, ...event }) => ({
+    ...event,
+    gateLabel: staffAssignments[0]?.gateLabel || staffAssignments[0]?.staffName || null,
+  }));
 }

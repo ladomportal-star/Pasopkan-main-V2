@@ -558,7 +558,7 @@ describe("events", () => {
         await request(app)
           .post(`/api/events/${event.id}/staff`)
           .set(owner)
-          .send({ email: "somebody@test.local" })
+          .send({ identifier: "Somebody" })
       ).status,
     ).toBe(403);
   });

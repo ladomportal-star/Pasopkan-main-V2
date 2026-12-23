@@ -18,6 +18,10 @@ export async function getCheckins(req: Request, res: Response) {
 
 /** GET /api/checkins/lookup/:code — preview a scanned ticket without checking it in. */
 export async function getCheckinLookup(req: Request, res: Response) {
-  const ticket = await lookupTicket(req.params.code, req.user!.uid);
+  const ticket = await lookupTicket(
+    req.params.code,
+    req.user!.uid,
+    req.query.eventId as string | undefined,
+  );
   return ticket ? ok(res, { ticket }) : fail(res, "Ticket not found", 404);
 }

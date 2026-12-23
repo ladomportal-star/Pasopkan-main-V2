@@ -14,4 +14,8 @@ export const listCheckinsQuery = z.object({
   eventId: z.string().uuid(),
 });
 
+export const lookupQuery = z.object({
+  eventId: z.string().uuid().optional(),
+});
+
 export type CreateCheckinBody = z.infer<typeof createCheckinBody>;

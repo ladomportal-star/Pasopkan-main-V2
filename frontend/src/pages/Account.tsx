@@ -60,9 +60,10 @@ import {
   type EventStaffAssignment,
 } from "../lib/api";
 import { motion, AnimatePresence } from "motion/react";
-import { LaoEvent, Coupon } from "../data/events";
+import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
-import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
+import { cameraConstraints } from "../lib/cameraConstraints";
+import { formatEventDateDDMMYYYY, todayInLaos } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -191,29 +192,26 @@ const translations = {
     ticketDetails: "Ticket Verification Details",
     staffScannerLinks: "Staff QR Scanner Access Links",
     staffScannerDesc:
-      "Add a staff name now. Scanner access activates after they create or sign into a Pasopkan account.",
-    createStaffLink: "Assign Staff Scanner",
-    staffEmailLabel: "Staff Account Email or Name",
-    staffEmailPlaceholder: "Email or exact account name",
-    staffAccountHint: "Enter a name to add staff before they have an account. If they already have an account, an exact name or email activates scanner access now. Duplicate names require an email.",
-    staffEmailInvalid: "Enter a staff name or account email.",
-    staffAccountMissing: "No active account matches this email. Try the staff member’s name to add them before registration.",
-    staffAccountAmbiguous: "More than one account has that name. Use the staff member’s account email.",
-    staffAlreadyAssigned: "This person already has scanner access for this event.",
-    staffAlreadyAdded: "This staff name has already been added to this event.",
-    staffAddedPending: "Staff name added. They can scan after creating/signing into a Pasopkan account and being activated with the same name.",
+      "Add staff by name and send each person their own link. Each link opens this event only.",
+    createStaffLink: "Add staff",
+    staffEmailLabel: "Staff name",
+    staffEmailPlaceholder: "e.g. Noy",
+    staffAccountHint: "You will get a link for this person. They open it, sign in, and can scan this event only. The first account to open the link keeps it.",
+    staffEmailInvalid: "Enter the staff name.",
+    staffAlreadyAdded: "This name is already added to this event. Use another name, for example “Noy 2”.",
+    staffAddedPending: "Staff added. Send them this link.",
     staffNameLabel: "Gate / Label (Optional)",
     staffNamePlaceholder: "e.g., Gate 1 - Main Entrance",
-    generateLink: "Assign & Copy Link",
+    generateLink: "Add & get link",
     copyLink: "Copy Link",
     linkCopied: "Staff Link Copied to Clipboard!",
     showQrCode: "Show QR Code",
     openScanner: "Open Scanner",
     qrCodeModalDesc:
-      "Scan this QR code on a staff device (signed into the assigned account) to open the scanner portal immediately.",
+      "Send this link, or let this person scan the QR code with their phone. It works for one account and this event only.",
     revoke: "Revoke",
     noStaffLinks:
-      'No staff accounts assigned yet. Click "Assign Staff Scanner" above.',
+      "No staff yet. Tap “Add staff” to add the first person.",
     attendeeDirectory: "Ticket Buyers & Registration Directory",
     attendeeDirectoryDesc:
       "Track all registered ticket holders, check-in status, and their custom questionnaire responses.",
@@ -269,29 +267,26 @@ const translations = {
     ticketDetails: "ລາຍລະອຽດການຢືນຢັນປີ້",
     staffScannerLinks: "ລິ້ງສະແກນປີ້ QR ສຳລັບພະນັກງານ",
     staffScannerDesc:
-      "ເພີ່ມຊື່ພະນັກງານໄດ້ທັນທີ. ສິດສະແກນຈະເປີດໃຊ້ຫຼັງຈາກພະນັກງານສ້າງ ຫຼື ເຂົ້າບັນຊີ Pasopkan.",
-    createStaffLink: "ເພີ່ມພະນັກງານສະແກນປີ້",
-    staffEmailLabel: "ອີເມວ ຫຼື ຊື່ບັນຊີພະນັກງານ",
-    staffEmailPlaceholder: "ອີເມວ ຫຼື ຊື່ບັນຊີ",
-    staffAccountHint: "ພິມຊື່ເພື່ອເພີ່ມພະນັກງານກ່ອນມີບັນຊີໄດ້. ຖ້າມີບັນຊີແລ້ວ ໃຊ້ຊື່ທີ່ກົງກັນ ຫຼື ອີເມວເພື່ອເປີດສິດສະແກນທັນທີ. ຖ້າຊື່ຊ້ຳກັນໃຫ້ໃຊ້ອີເມວ.",
-    staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ ຫຼື ອີເມວບັນຊີ.",
-    staffAccountMissing: "ບໍ່ພົບບັນຊີຕາມອີເມວນີ້. ລອງໃສ່ຊື່ພະນັກງານເພື່ອເພີ່ມກ່ອນລົງທະບຽນ.",
-    staffAccountAmbiguous: "ພົບຫຼາຍກວ່າ 1 ບັນຊີທີ່ໃຊ້ຊື່ນີ້. ກະລຸນາໃຊ້ອີເມວຂອງພະນັກງານ.",
-    staffAlreadyAssigned: "ພະນັກງານຄົນນີ້ມີສິດສະແກນໃນ Event ນີ້ແລ້ວ.",
-    staffAlreadyAdded: "ຊື່ພະນັກງານນີ້ຖືກເພີ່ມໃນ Event ແລ້ວ.",
-    staffAddedPending: "ເພີ່ມຊື່ພະນັກງານແລ້ວ. ພະນັກງານຈະສະແກນໄດ້ຫຼັງສ້າງ/ເຂົ້າບັນຊີ Pasopkan ແລະເປີດສິດດ້ວຍຊື່ເດີມ.",
+      "ເພີ່ມພະນັກງານດ້ວຍຊື່ ແລ້ວສົ່ງລິ້ງໃຫ້ແຕ່ລະຄົນ. ແຕ່ລະລິ້ງໃຊ້ໄດ້ສະເພາະງານນີ້.",
+    createStaffLink: "ເພີ່ມພະນັກງານ",
+    staffEmailLabel: "ຊື່ພະນັກງານ",
+    staffEmailPlaceholder: "ຕົວຢ່າງ: ນ້ອຍ",
+    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງ, ເຂົ້າສູ່ລະບົບ ແລ້ວສະແກນໄດ້ສະເພາະງານນີ້. ບັນຊີທຳອິດທີ່ເປີດລິ້ງຈະເປັນເຈົ້າຂອງລິ້ງ.",
+    staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ.",
+    staffAlreadyAdded: "ຊື່ນີ້ມີໃນງານນີ້ແລ້ວ. ໃຊ້ຊື່ອື່ນ, ຕົວຢ່າງ “ນ້ອຍ 2”.",
+    staffAddedPending: "ເພີ່ມພະນັກງານແລ້ວ. ສົ່ງລິ້ງນີ້ໃຫ້ເຂົາ.",
     staffNameLabel: "ຊື່ປະຕູ / ຈຸດສະແກນ (ຖ້າມີ)",
     staffNamePlaceholder: "ເຊັ່ນ: ປະຕູ 1 - ທາງເຂົ້າຫຼັກ",
-    generateLink: "ເພີ່ມພະນັກງານ & ຄັດລອກລິ້ງ",
+    generateLink: "ເພີ່ມ ແລະ ຮັບລິ້ງ",
     copyLink: "ຄັດລອກລິ້ງ",
     linkCopied: "ຄັດລອກລິ້ງພະນັກງານສຳເລັດແລ້ວ!",
     showQrCode: "ສະແດງ QR Code",
     openScanner: "ເປີດເຄື່ອງສະແກນ",
     qrCodeModalDesc:
-      "ສະແກນ QR code ນີ້ໃນອຸປະກອນພະນັກງານ (ທີ່ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີທີ່ຖືກກຳນົດ) ເພື່ອເປີດໜ້າສະແກນທັນທີ.",
+      "ສົ່ງລິ້ງນີ້ ຫຼື ໃຫ້ຄົນນີ້ສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຊ້ໄດ້ກັບບັນຊີດຽວ ແລະ ງານນີ້ເທົ່ານັ້ນ.",
     revoke: "ຍົກເລີກ",
     noStaffLinks:
-      'ຍັງບໍ່ມີພະນັກງານສະແກນປີ້ເທື່ອ. ກົດ "ເພີ່ມພະນັກງານສະແກນປີ້" ດ້ານເທິງ.',
+      "ຍັງບໍ່ມີພະນັກງານ. ກົດ “ເພີ່ມພະນັກງານ” ເພື່ອເພີ່ມຄົນທຳອິດ.",
     attendeeDirectory: "ລາຍຊື່ຜູ້ຊື້ປີ້ ແລະ ຄຳຕອບແບບສອບຖາມ",
     attendeeDirectoryDesc:
       "ຕິດຕາມຜູ້ຖືປີ້ທັງໝົດ, ສະຖານະການເຊັກອິນ, ແລະ ຄຳຕອບແບບສອບຖາມຂອງພວກເຂົາ.",
@@ -470,6 +465,8 @@ export default function Account() {
     id: string;
     valid: boolean;
     alreadyScanned?: boolean;
+    visitDate?: string;
+    visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
     zone?: string;
@@ -782,21 +779,23 @@ export default function Account() {
     if (!res.ok || !res.data) {
       throw new Error(res.error || "Check-in failed");
     }
+    await refreshEventAttendees(selectedEventId);
     if (res.data.status === "already_checked_in") {
       addToast(t.alreadyScanned.replace("{id}", ticketCode), "warning");
+      return false;
     }
-    await refreshEventAttendees(selectedEventId);
+    return true;
   };
 
   const handleConfirmQuickCheckin = async () => {
     if (!checkinConfirmAttendee || isQuickCheckingIn) return;
     setIsQuickCheckingIn(true);
     try {
-      await handleBackendCheckIn(
+      const isNew = await handleBackendCheckIn(
         checkinConfirmAttendee.ticketId || checkinConfirmAttendee.id,
         "Organizer Desk",
       );
-      addToast(
+      if (isNew) addToast(
         lang === "en"
           ? `Checked in ${checkinConfirmAttendee.attendeeName}`
           : `ເຊັກອິນ ${checkinConfirmAttendee.attendeeName} ສຳເລັດແລ້ວ`,
@@ -844,16 +843,14 @@ export default function Account() {
   };
 
   // Staff Scanner Assignment Handlers (100% Backend)
-  const buildStaffScannerUrl = (staffLabel: string) => {
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
-    return `${origin}/staff-scanner?eventId=${encodeURIComponent(selectedEventId)}&staffLabel=${encodeURIComponent(staffLabel)}`;
-  };
+  /** The link itself gives access, to this event only, for the first account that opens it. */
+  const buildStaffScannerUrl = (assignmentId: string) =>
+    `${window.location.origin}/staff-scanner?eventId=${encodeURIComponent(selectedEventId)}&staff=${encodeURIComponent(assignmentId)}`;
 
   const handleAssignStaff = async () => {
-    const identifier = newStaffIdentifier.trim();
+    const name = newStaffIdentifier.trim();
     if (!selectedEventId || isAssigningStaff) return;
-    if (!identifier) {
+    if (!name) {
       setStaffFormError(t.staffEmailInvalid);
       return;
     }
@@ -862,68 +859,29 @@ export default function Account() {
     try {
       const res = await api.assignEventStaff(
         selectedEventId,
-        identifier,
+        name,
         { token },
         newStaffGateLabel.trim() || undefined,
       );
       if (!res.ok || !res.data?.staff) {
         setStaffFormError(
-          res.status === 404
-            ? t.staffAccountMissing
-            : res.status === 409
-              ? res.error?.startsWith("More than one account")
-                ? t.staffAccountAmbiguous
-                : res.error?.startsWith("A staff entry")
-                  ? t.staffAlreadyAdded
-                : t.staffAlreadyAssigned
-              : res.status === 400
-                ? t.staffEmailInvalid
-                : (res.error || (lang === "lo" ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້" : "Could not assign staff")),
+          res.status === 409
+            ? t.staffAlreadyAdded
+            : lang === "lo"
+              ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້. ກະລຸນາລອງໃໝ່."
+              : "Could not add this person. Please try again.",
         );
         return;
       }
-      const staffUser = res.data.staff.user;
-      if (!staffUser) {
-        addToast(t.staffAddedPending, "success");
-        setNewStaffIdentifier("");
-        setNewStaffGateLabel("");
-        setStaffFormError("");
-        setShowCreateStaffModal(false);
-        await refreshEventStaff(selectedEventId);
-        return;
-      }
-      const displayName =
-        res.data.staff.gateLabel ||
-        [staffUser.firstName, staffUser.lastName].filter(Boolean).join(" ") ||
-        staffUser.authEmail ||
-        identifier;
-      const url = buildStaffScannerUrl(displayName);
-      let copied = false;
-      try {
-        await copyToClipboard(url);
-        copied = true;
-      } catch {
-        // Keep the assignment even when the browser blocks clipboard access.
-      }
-      addToast(
-        copied
-          ? t.linkCopied
-          : lang === "lo"
-            ? "ເພີ່ມສິດແລ້ວ ແຕ່ຄັດລອກລິ້ງບໍ່ສຳເລັດ. ກົດປຸ່ມຄັດລອກອີກຄັ້ງ."
-            : "Staff assigned, but the link could not be copied. Use the Copy Link button.",
-        copied ? "success" : "warning",
-      );
       setNewStaffIdentifier("");
       setNewStaffGateLabel("");
-      setStaffFormError("");
       setShowCreateStaffModal(false);
+      setActiveStaffQrModal({
+        staffLabel: res.data.staff.staffName || name,
+        url: buildStaffScannerUrl(res.data.staff.id),
+      });
+      addToast(t.staffAddedPending, "success");
       await refreshEventStaff(selectedEventId);
-    } catch (error) {
-      setStaffFormError(
-        error instanceof Error
-          ? error.message
-          : (lang === "lo" ? "ບໍ່ສາມາດເພີ່ມພະນັກງານໄດ້" : "Could not assign staff"),
-      );
     } finally {
       setIsAssigningStaff(false);
     }
@@ -1091,16 +1049,41 @@ export default function Account() {
     setScanResult(null);
     setIsLookingUpTicket(true);
     try {
-      const result = await api.lookupTicket(code, { token });
+      const result = await api.lookupTicket(code, selectedEventId, { token });
       const ticket = result.data?.ticket;
+      if (!result.ok && result.status !== 404 && result.status !== 409) {
+        // A bad connection says nothing about the ticket.
+        throw new Error(
+          lang === "lo"
+            ? "ກວດສອບປີ້ບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+            : "Could not check this ticket. Check the internet and try again.",
+        );
+      }
       if (!result.ok || !ticket) {
-        throw new Error(result.error || t.invalidTicket);
+        throw new Error(
+          result.status === 409
+            ? lang === "lo"
+              ? "ປີ້ນີ້ເປັນຂອງງານອື່ນ"
+              : "Ticket belongs to another event"
+            : lang === "lo"
+              ? "ບໍ່ພົບປີ້ນີ້"
+              : "Ticket not found",
+        );
       }
       if (ticket.eventId !== selectedEventId) {
         throw new Error(
           lang === "lo"
             ? "ປີ້ນີ້ເປັນຂອງງານອື່ນ"
             : "Ticket belongs to another event",
+        );
+      }
+      if (
+        ticket.orderStatus === "pending" &&
+        ticket.itemStatus !== "void" &&
+        ticket.itemStatus !== "refunded"
+      ) {
+        throw new Error(
+          lang === "lo" ? "ປີ້ນີ້ຍັງບໍ່ໄດ້ຊຳລະເງິນ" : "This ticket is not paid",
         );
       }
       if (
@@ -1119,6 +1102,8 @@ export default function Account() {
         valid: true,
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
+        visitDate: ticket.selectedDate || undefined,
+        visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
         zone: ticket.zoneName || undefined,
@@ -1329,15 +1314,19 @@ export default function Account() {
     }
   };
 
+  const fillHostForm = (event: any) => {
+    setEventOrganizerName(event.organizer || "");
+    setEventOrganizerBio(event.organizerInfo || "");
+    setEventOrganizerLogo(event.organizerLogo || "");
+    setEventOrganizerEmail(event.organizerEmail || "");
+    setEventOrganizerPhone(event.organizerPhone || "");
+  };
+
   // Fill the host form when another event is opened. Background refreshes of the same event
   // must not run this: they would erase what the organizer is typing.
   useEffect(() => {
     if (!selectedEvent?.id) return;
-    setEventOrganizerName(selectedEvent.organizer || "");
-    setEventOrganizerBio(selectedEvent.organizerInfo || "");
-    setEventOrganizerLogo(selectedEvent.organizerLogo || "");
-    setEventOrganizerEmail(selectedEvent.organizerEmail || "");
-    setEventOrganizerPhone(selectedEvent.organizerPhone || "");
+    fillHostForm(selectedEvent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEvent?.id]);
 
@@ -1418,12 +1407,7 @@ export default function Account() {
 
       // Show what was stored: a new logo now has its own address and is not uploaded again.
       if (res.data?.event) {
-        const saved = fromBackendEvent(res.data.event);
-        setEventOrganizerName(saved.organizer || "");
-        setEventOrganizerBio(saved.organizerInfo || "");
-        setEventOrganizerLogo(saved.organizerLogo || "");
-        setEventOrganizerEmail(saved.organizerEmail || "");
-        setEventOrganizerPhone(saved.organizerPhone || "");
+        fillHostForm(fromBackendEvent(res.data.event));
       }
       await loadMyEvents();
 
@@ -2147,7 +2131,7 @@ export default function Account() {
                             : null;
                           const staffDisplayName = staffItem.staffName || accountName || "Gate Staff";
                           const staffUrl =
-                            buildStaffScannerUrl(staffItem.gateLabel || staffDisplayName);
+                            buildStaffScannerUrl(staffItem.id);
                           const assignedDateStr = staffItem.assignedAt
                             ? new Date(
                                 staffItem.assignedAt,
@@ -2176,11 +2160,14 @@ export default function Account() {
                                     · {staffItem.gateLabel}
                                   </span>
                                 )}
-                                {staffItem.user?.authEmail &&
-                                  staffDisplayName !==
-                                    staffItem.user.authEmail && (
-                                    <span className="text-[11px] text-gray-400 truncate">
-                                      ({staffItem.user.authEmail})
+                                {staffItem.userId ? (
+                                    <span className="text-xs font-bold text-emerald-700 truncate dark:text-emerald-400">
+                                      {lang === "lo" ? "ໃຊ້ງານໄດ້" : "Ready"}
+                                      {accountName && accountName !== staffDisplayName ? ` · ${accountName}` : ""}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                                      {lang === "lo" ? "ຍັງບໍ່ໄດ້ເປີດລິ້ງ" : "Link not opened yet"}
                                     </span>
                                   )}
                                 {assignedDateStr && (
@@ -2823,105 +2810,50 @@ export default function Account() {
             )}
 
             {manageEventSubTab === "owner_profile" && (
-              <div className="space-y-6">
-                {/* Notice / Context card */}
-                <div
-                  className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border flex items-start gap-3.5 transition-colors ${
-                    theme === "dark"
-                      ? "bg-zinc-900/70 border-zinc-800 text-zinc-300"
-                      : "bg-orange-50/60 border-orange-200/70 text-slate-700"
-                  }`}
-                >
-                  <div className="p-2 rounded-xl bg-adv-orange/10 text-adv-orange shrink-0 mt-0.5">
-                    <User className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1 text-xs sm:text-sm leading-relaxed">
-                    <h4 className="font-bold text-adv-slate dark:text-white text-sm sm:text-base">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="px-5 pt-5 sm:px-7 sm:pt-7">
+                    <h3 className="text-lg font-bold text-adv-slate dark:text-white">
+                      {lang === "lo" ? "ໂປຣໄຟລ໌ຜູ້ຈັດງານ" : "Host profile"}
+                    </h3>
+                    <p className="mt-1 text-sm font-medium text-gray-500 dark:text-zinc-400">
                       {lang === "lo"
-                        ? `ໂປຣໄຟລ໌ & Bio ສະເພາະສຳລັບງານ "${selectedEvent.title}"`
-                        : `Personal Profile & Bio for "${selectedEvent.title}"`}
-                    </h4>
-                    <p className="text-gray-500 dark:text-zinc-400">
-                      {lang === "lo"
-                        ? "ທຸກໆງານຂອງທ່ານຈະມີໂປຣໄຟລ໌, ໂລໂກ້ ແລະ Bio ສະເພາະເປັນຂອງຕົນເອງ. ການປັບປຸງຂໍ້ມູນໃນໜ້ານີ້ຈະສະແດງສະເພາະໃນໜ້າລາຍລະອຽດຂອງງານນີ້ເທົ່ານັ້ນ ແລະ ບໍ່ກະທົບກັບງານອື່ນຂອງທ່ານ."
-                        : "Every event has its own host name, logo and bio. Updates made here apply directly to this event's public details page without affecting your other events."}
+                        ? "ສະແດງໃນໜ້າຂອງງານນີ້ເທົ່ານັ້ນ. ງານອື່ນຂອງທ່ານບໍ່ປ່ຽນ."
+                        : "Shown on this event's page only. Your other events do not change."}
                     </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
-                  {/* Left: Edit Form (7 cols) */}
-                  <div
-                    className={`lg:col-span-7 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border shadow-sm space-y-6 transition-all ${
-                      theme === "dark"
-                        ? "bg-zinc-900 border-zinc-800 text-white"
-                        : "bg-white border-gray-150 text-adv-slate"
-                    }`}
-                  >
-                    <div>
-                      <h3 className="text-base sm:text-lg font-bold">
-                        {lang === "lo"
-                          ? "ແກ້ໄຂຂໍ້ມູນໂປຣໄຟລ໌ ແລະ Bio"
-                          : "Edit Event Profile & Bio"}
-                      </h3>
-                      <p className="text-xs text-gray-400 font-medium mt-0.5">
-                        {lang === "lo"
-                          ? "ຂໍ້ມູນນີ້ຈະສະແດງໃນກ່ອງຜູ້ຈັດງານໃນໜ້າລາຍລະອຽດກິດຈະກຳ"
-                          : "This information is publicly presented in the host card on the event page."}
-                      </p>
-                    </div>
-
                     {hostProfileClosed && (
-                      <p className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs font-semibold text-gray-600">
+                      <p className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm font-semibold text-gray-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
                         {lang === "lo"
                           ? "ງານນີ້ຈົບ ຫຼື ຖືກຍົກເລີກແລ້ວ, ຈຶ່ງແກ້ໄຂບໍ່ໄດ້."
                           : "This event is over or cancelled, so its profile can no longer be changed."}
                       </p>
                     )}
-                    <fieldset
-                      disabled={hostProfileClosed || isSavingEventProfile}
-                      className="space-y-6 min-w-0 disabled:opacity-60"
-                    >
-                    {/* Event Organizer / Host Name */}
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
-                        {lang === "lo" ? "ຊື່ຜູ້ຈັດງານ / ຍີ່ຫໍ້ (Host / Brand Name)" : "Host / Organizer Name"}
-                        <span className="text-adv-orange ml-1">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={eventOrganizerName}
-                        onChange={(e) => setEventOrganizerName(e.target.value)}
-                        placeholder={lang === "lo" ? "ຕົວຢ່າງ: Vang Vieng Rock Fest, Chef Somxay..." : "e.g. Vang Vieng Rock Fest, Chef Alex..."}
-                        className={`w-full px-4 py-3 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                          theme === "dark"
-                            ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                            : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                        }`}
-                      />
-                    </div>
+                  </div>
 
-                    {/* Logo / Avatar Upload */}
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
-                        {lang === "lo" ? "ຮູບໂປຣໄຟລ໌ / ໂລໂກ້ງານ (Logo / Avatar)" : "Event Host Logo / Avatar"}
-                      </label>
-                      <div className="flex flex-col sm:flex-row items-center gap-4">
-                        <div className="w-20 h-20 rounded-2xl border-2 border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-zinc-950 shadow-inner relative group">
+                  <fieldset
+                    disabled={hostProfileClosed || isSavingEventProfile}
+                    className="min-w-0 disabled:opacity-60"
+                  >
+                    <div className="space-y-6 px-5 py-6 sm:px-7">
+                      {/* Logo and name belong together, as on the event page */}
+                      <div className="flex items-center gap-4 sm:gap-5">
+                        <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-700">
                           {eventOrganizerLogo ? (
                             <img
                               src={eventOrganizerLogo}
-                              alt="Host Logo"
-                              className="w-full h-full object-cover"
+                              alt={lang === "lo" ? "ໂລໂກ້ຜູ້ຈັດງານ" : "Host logo"}
+                              className="h-full w-full object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full bg-gradient-to-tr from-adv-orange to-amber-500 flex items-center justify-center text-white font-black text-2xl">
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-adv-orange to-amber-500 text-3xl font-black text-white">
                               {(eventOrganizerName || selectedEvent.title || "P").charAt(0).toUpperCase()}
                             </div>
                           )}
                         </div>
-
-                        <div className="flex-1 space-y-2 text-center sm:text-left">
+                        <div className="min-w-0">
+                          <p className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                            {lang === "lo" ? "ໂລໂກ້ ຫຼື ຮູບ" : "Logo or photo"}
+                          </p>
                           <input
                             ref={eventLogoInputRef}
                             type="file"
@@ -2929,180 +2861,207 @@ export default function Account() {
                             onChange={handleEventLogoUpload}
                             className="hidden"
                           />
-                          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               onClick={() => eventLogoInputRef.current?.click()}
                               disabled={eventLogoUploading}
-                              className="px-3.5 py-2 rounded-xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-adv-slate transition-colors hover:border-adv-orange hover:text-adv-orange cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
                             >
                               {eventLogoUploading ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
-                                <Camera className="w-3.5 h-3.5" />
+                                <Camera className="h-4 w-4" />
                               )}
-                              <span>
-                                {eventOrganizerLogo
-                                  ? (lang === "lo" ? "ປ່ຽນຮູບໂລໂກ້" : "Change Logo")
-                                  : (lang === "lo" ? "ອັບໂຫຼດຮູບໂລໂກ້" : "Upload Logo")}
-                              </span>
+                              {eventOrganizerLogo
+                                ? lang === "lo"
+                                  ? "ປ່ຽນ"
+                                  : "Change"
+                                : lang === "lo"
+                                  ? "ອັບໂຫຼດ"
+                                  : "Upload"}
                             </button>
                             {eventOrganizerLogo && (
                               <button
                                 type="button"
                                 onClick={() => setEventOrganizerLogo("")}
-                                className="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-gray-600 dark:text-zinc-300 font-bold text-xs transition-colors cursor-pointer"
+                                className="min-h-11 rounded-xl px-3 text-sm font-bold text-gray-500 transition-colors hover:text-red-600 cursor-pointer disabled:cursor-not-allowed dark:text-zinc-400"
                               >
                                 {lang === "lo" ? "ລຶບຮູບ" : "Remove"}
                               </button>
                             )}
                           </div>
-                          <p className="text-[11px] text-gray-400 font-medium">
-                            {lang === "lo"
-                              ? "ແນະນຳຂະໜາດ 1:1, ຮູບແບບ JPG, PNG, WEBP (ລະບົບຈະປັບຂະໜາດໃຫ້ເໝາະສົມອັດຕະໂນມັດ)"
-                              : "Recommended: Square 1:1 format (JPG, PNG, WEBP). System optimizes image automatically."}
+                          <p className="mt-1.5 text-xs font-medium text-gray-500 dark:text-zinc-400">
+                            {lang === "lo" ? "ຮູບສີ່ຫຼ່ຽມຈັດຕຸລັດ. JPG, PNG ຫຼື WEBP." : "Square image. JPG, PNG or WEBP."}
                           </p>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Bio / Description */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-400">
-                          {lang === "lo" ? "ຄຳອະທິບາຍ Bio ຂອງງານ (Event Bio / Story)" : "Event Host Bio / Description"}
+                      <div>
+                        <label htmlFor="host-name" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                          {lang === "lo" ? "ຊື່ຜູ້ຈັດງານ" : "Host name"}
+                          <span className="ml-1 text-adv-orange" aria-hidden="true">*</span>
                         </label>
-                        <span className="text-[11px] text-gray-400 font-medium">
-                          {eventOrganizerBio.length} {lang === "lo" ? "ຕົວອັກສອນ" : "characters"}
-                        </span>
+                        <input
+                          id="host-name"
+                          type="text"
+                          required
+                          value={eventOrganizerName}
+                          onChange={(e) => setEventOrganizerName(e.target.value)}
+                          placeholder={lang === "lo" ? "ຕົວຢ່າງ: Vang Vieng Rock Fest, Chef Somxay" : "e.g. Vang Vieng Rock Fest, Chef Alex"}
+                          className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                        />
                       </div>
-                      <textarea
-                        rows={4}
-                        value={eventOrganizerBio}
-                        onChange={(e) => setEventOrganizerBio(e.target.value)}
-                        placeholder={
-                          lang === "lo"
-                            ? "ແນະນຳກ່ຽວກັບຜູ້ຈັດງານ, ປະສົບການ, ຄວາມຕັ້ງໃຈ ຫຼື ເລື່ອງລາວຂອງງານນີ້..."
-                            : "Tell attendees about yourself, the team, experience, mission, or history behind this event..."
-                        }
-                        className={`w-full px-4 py-3 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors leading-relaxed ${
-                          theme === "dark"
-                            ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                            : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                        }`}
-                      />
+
+                      <div>
+                        <label htmlFor="host-bio" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                          {lang === "lo" ? "ແນະນຳຕົວ (Bio)" : "Bio"}
+                        </label>
+                        <textarea
+                          id="host-bio"
+                          rows={6}
+                          value={eventOrganizerBio}
+                          onChange={(e) => setEventOrganizerBio(e.target.value)}
+                          aria-describedby="host-bio-hint"
+                          placeholder={
+                            lang === "lo"
+                              ? "ທ່ານແມ່ນໃຜ? ຈັດງານແບບໃດ? ເປັນຫຍັງຄົນຄວນມາຮ່ວມ?"
+                              : "Who are you? What events do you run? Why should people come?"
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white leading-relaxed"
+                        />
+                        <p id="host-bio-hint" className="mt-1.5 text-xs font-medium text-gray-500 dark:text-zinc-400">
+                          {lang === "lo"
+                            ? "ຜູ້ຊື້ເຫັນ 4 ແຖວທຳອິດກ່ອນ, ສ່ວນທີ່ເຫຼືອຢູ່ໃນປຸ່ມ \"ອ່ານຕໍ່\"."
+                            : "Buyers see the first 4 lines. The rest opens with “Read more”."}
+                        </p>
+                      </div>
                     </div>
 
-                    {/* Contact Channels */}
-                    <div className="pt-2 border-t border-gray-100 dark:border-zinc-800">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-                        {lang === "lo" ? "ຊ່ອງທາງຕິດຕໍ່" : "Contact Info"}
+                    {/* Private details look different from the public ones above */}
+                    <div className="border-t border-gray-200 bg-gray-50/80 px-5 py-6 sm:px-7 dark:border-zinc-800 dark:bg-zinc-950/40">
+                      <h4 className="flex items-center gap-2 text-sm font-bold text-adv-slate dark:text-white">
+                        <Lock className="h-4 w-4 text-gray-500" />
+                        {lang === "lo" ? "ຂໍ້ມູນຕິດຕໍ່ (ສ່ວນຕົວ)" : "Private contact"}
                       </h4>
-                      <p className="-mt-2 mb-3 text-xs text-gray-400 font-medium">
+                      <p className="mt-1 text-xs font-medium text-gray-500 dark:text-zinc-400">
                         {lang === "lo"
                           ? "ສຳລັບທີມງານ Pasopkan ເທົ່ານັ້ນ. ຜູ້ຊື້ປີ້ຈະບໍ່ເຫັນ."
                           : "Only for the Pasopkan team. Ticket buyers do not see this."}
                       </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[11px] font-bold text-gray-400 mb-1">
-                            {lang === "lo" ? "ອີເມວຕິດຕໍ່ (Email)" : "Contact Email"}
+                          <label htmlFor="host-email" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                            {lang === "lo" ? "ອີເມວ" : "Email"}
                           </label>
-                          <div className="relative">
-                            <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              type="email"
-                              value={eventOrganizerEmail}
-                              onChange={(e) => setEventOrganizerEmail(e.target.value)}
-                              placeholder="host@example.com"
-                              className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                                theme === "dark"
-                                  ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                  : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                              }`}
-                            />
-                          </div>
+                          <input
+                            id="host-email"
+                            type="email"
+                            value={eventOrganizerEmail}
+                            onChange={(e) => setEventOrganizerEmail(e.target.value)}
+                            placeholder="host@example.com"
+                            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                          />
                         </div>
-
                         <div>
-                          <label className="block text-[11px] font-bold text-gray-400 mb-1">
-                            {lang === "lo" ? "ເບີໂທຕິດຕໍ່ (Phone)" : "Contact Phone"}
+                          <label htmlFor="host-phone" className="mb-1.5 block text-sm font-bold text-adv-slate dark:text-white">
+                            {lang === "lo" ? "ເບີໂທ" : "Phone"}
                           </label>
-                          <div className="relative">
-                            <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              type="text"
-                              value={eventOrganizerPhone}
-                              onChange={(e) => setEventOrganizerPhone(e.target.value)}
-                              placeholder="+856 20 5555 1234"
-                              className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-colors ${
-                                theme === "dark"
-                                  ? "bg-zinc-950 border-zinc-800 text-white focus:border-adv-orange"
-                                  : "bg-white border-gray-200 text-adv-slate focus:border-adv-orange"
-                              }`}
-                            />
-                          </div>
+                          <input
+                            id="host-phone"
+                            type="tel"
+                            value={eventOrganizerPhone}
+                            onChange={(e) => setEventOrganizerPhone(e.target.value)}
+                            placeholder="+856 20 5555 1234"
+                            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base sm:text-sm font-medium text-adv-slate placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 focus:border-adv-orange dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                          />
                         </div>
                       </div>
                     </div>
+                  </fieldset>
 
-                    </fieldset>
-
-                    {/* Submit Action */}
-                    <div className="pt-3">
-                      {hostProfileDirty && (
-                        <p role="status" className="mb-2 text-center text-xs font-bold text-amber-600">
-                          {lang === "lo" ? "ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ" : "You have unsaved changes"}
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleSaveEventProfile}
-                        disabled={isSavingEventProfile || eventLogoUploading || !hostProfileDirty}
-                        className="w-full py-3.5 px-6 rounded-2xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-sm shadow-md shadow-orange-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  {!hostProfileClosed && (
+                    <div className="flex flex-col gap-3 border-t border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-zinc-800">
+                      <p
+                        role="status"
+                        className={`text-sm font-semibold ${hostProfileDirty ? "text-amber-700 dark:text-amber-400" : "text-gray-500 dark:text-zinc-400"}`}
                       >
-                        {isSavingEventProfile ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Save className="w-4 h-4" />
+                        {hostProfileDirty
+                          ? lang === "lo"
+                            ? "ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ"
+                            : "You have unsaved changes"
+                          : lang === "lo"
+                            ? "ບັນທຶກຄົບແລ້ວ"
+                            : "All changes saved"}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {hostProfileDirty && !isSavingEventProfile && (
+                          <button
+                            type="button"
+                            onClick={() => fillHostForm(selectedEvent)}
+                            className="min-h-11 rounded-xl px-4 text-sm font-bold text-gray-600 transition-colors hover:bg-gray-100 cursor-pointer dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          >
+                            {lang === "lo" ? "ຍົກເລີກ" : "Undo"}
+                          </button>
                         )}
-                        <span>
-                          {lang === "lo"
-                            ? "ບັນທຶກໂປຣໄຟລ໌ ແລະ Bio ຂອງງານນີ້"
-                            : "Save Event Profile & Bio"}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveEventProfile}
+                          disabled={isSavingEventProfile || eventLogoUploading || !hostProfileDirty}
+                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-adv-orange px-6 text-sm font-bold text-white transition-colors hover:bg-orange-600 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
+                        >
+                          {isSavingEventProfile ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Save className="h-4 w-4" />
+                          )}
+                          {lang === "lo" ? "ບັນທຶກ" : "Save profile"}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
+                </div>
 
-                  {/* Right: Live Preview (5 cols) */}
-                  <div className="lg:col-span-5 space-y-3 sticky top-24">
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider px-1">
-                      <Eye className="w-3.5 h-3.5 text-adv-orange" />
-                      <span>
-                        {lang === "lo"
-                          ? "ຕົວຢ່າງການສະແດງຜົນໃນໜ້າກິດຈະກຳ"
-                          : "Live Event Details Preview"}
-                      </span>
-                    </div>
-
-                    {/* The same card buyers see on the event page. */}
-                    <HostCard
-                      lang={lang}
-                      event={{
-                        ...selectedEvent,
-                        organizer: eventOrganizerName.trim(),
-                        organizerInfo: eventOrganizerBio,
-                        organizerBio: eventOrganizerBio,
-                        organizerLogo: eventOrganizerLogo,
-                        // WhatsApp is private: the event page never receives it.
-                        organizerSocialLinks: {
-                          ...(selectedEvent.organizerSocialLinks as Record<string, string>),
-                          whatsapp: "",
-                        },
-                      }}
-                    />
+                <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
+                  <div className="flex items-center justify-between gap-3 px-1">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-adv-slate dark:text-white">
+                      <Eye className="h-4 w-4 text-adv-orange" />
+                      {lang === "lo" ? "ຜູ້ຊື້ຈະເຫັນແບບນີ້" : "What buyers see"}
+                    </h3>
+                    {["published", "sold_out", "completed"].includes(String(selectedEvent.status)) && (
+                      <a
+                        href={eventPath(selectedEvent)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-adv-orange hover:underline"
+                      >
+                        {lang === "lo" ? "ເປີດໜ້າງານ" : "Open event page"}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
                   </div>
+                  <HostCard
+                    lang={lang}
+                    event={{
+                      ...selectedEvent,
+                      organizer: eventOrganizerName.trim(),
+                      organizerInfo: eventOrganizerBio,
+                      organizerBio: eventOrganizerBio,
+                      organizerLogo: eventOrganizerLogo,
+                      // WhatsApp is private: the event page never receives it.
+                      organizerSocialLinks: {
+                        ...(selectedEvent.organizerSocialLinks as Record<string, string>),
+                        whatsapp: "",
+                      },
+                    }}
+                  />
+                  {!eventOrganizerBio.trim() && !hostProfileClosed && (
+                    <p className="px-1 text-sm font-medium text-gray-500 dark:text-zinc-400">
+                      {lang === "lo"
+                        ? "ເພີ່ມ Bio ສັ້ນໆ ເພື່ອໃຫ້ຜູ້ຊື້ຮູ້ຈັກຜູ້ຈັດງານ."
+                        : "Add a short bio so buyers know who is hosting."}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -3821,6 +3780,7 @@ export default function Account() {
                           }
                         >
                           <LazyScanner
+                            constraints={cameraConstraints}
                             onScan={(detected) => {
                               const val = detected?.[0]?.rawValue;
                               if (val) void handleScan(val);
@@ -3898,6 +3858,36 @@ export default function Account() {
                           <span className="font-bold text-adv-slate dark:text-white">
                             {scanResult.attendeeName}
                           </span>
+                        </div>
+                      )}
+                      {scanResult.visitDate && (
+                        <div
+                          className={
+                            scanResult.visitDate !== todayInLaos()
+                              ? "rounded-xl border border-amber-400 bg-amber-100 p-3 text-amber-900"
+                              : ""
+                          }
+                        >
+                          <div className="flex justify-between">
+                            <span className="opacity-70">
+                              {lang === "lo" ? "ຈອງໄວ້" : "Booked for"}
+                            </span>
+                            <span className="font-bold">
+                              {[
+                                formatEventDateDDMMYYYY(scanResult.visitDate),
+                                scanResult.visitTime,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          </div>
+                          {scanResult.visitDate !== todayInLaos() && (
+                            <p className="pt-1 text-xs font-bold">
+                              {lang === "lo"
+                                ? "ປີ້ນີ້ບໍ່ແມ່ນສຳລັບມື້ນີ້."
+                                : "This ticket is not for today."}
+                            </p>
+                          )}
                         </div>
                       )}
                       {scanResult.ticketType && (
@@ -3985,13 +3975,12 @@ export default function Account() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 mb-1.5">
-                    {lang === "lo"
-                      ? "ອີເມວ ຫຼື ຊື່ບັນຊີພະນັກງານ *"
-                      : "Staff Account Email or Name *"}
+                    {t.staffEmailLabel} *
                   </label>
                   <input
                     type="text"
-                    autoComplete="username"
+                    autoComplete="off"
+                    maxLength={100}
                     required
                     value={newStaffIdentifier}
                     onChange={(e) => {

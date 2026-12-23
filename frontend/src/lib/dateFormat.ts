@@ -1,3 +1,7 @@
+/** Today in Laos, as YYYY-MM-DD, whatever the device's timezone is. */
+export const todayInLaos = (): string =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Vientiane" });
+
 /** Format an event date as DD/MM/YYYY without shifting date-only values by timezone. */
 export function formatEventDateDDMMYYYY(value?: string | null): string {
   if (!value?.trim()) return "";
