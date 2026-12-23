@@ -256,7 +256,11 @@ export async function approveRefund(uid: string, id: string) {
     });
     if (refund.status !== "pending_approval") throw new HttpError(409, "Refund already reviewed");
     if (refund.payment.state !== "completed") throw new HttpError(409, "Payment is not settled");
-    if (refund.payment.order.event.payout?.status === "paid")
+    // A late payment (order not confirmed) was never part of the organizer's payout.
+    if (
+      refund.payment.order.event.payout?.status === "paid" &&
+      refund.payment.order.status === "confirmed"
+    )
       throw new HttpError(
         409,
         "The organizer has already been paid out for this event. Recover the amount from the organizer before approving this refund.",

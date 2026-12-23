@@ -3184,7 +3184,7 @@ export default function Account() {
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>
                         {lang === "lo"
-                          ? "ໂອນເງິນອັດຕະໂນມັດຫຼັງຈົບງານ 3-5 ວັນລັດຖະການ"
+                          ? "ໂອນເງິນພາຍໃນ 3-5 ວັນລັດຖະການຫຼັງຈົບງານ"
                           : "Settled within 3-5 business days post-event"}
                       </span>
                     </div>

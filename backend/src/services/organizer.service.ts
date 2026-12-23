@@ -4,7 +4,12 @@ import { HttpError } from "../middlewares/error.middleware.ts";
 import { createNotification } from "./notification.service.ts";
 import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { bookingOverridesKey, readBookingOverrides } from "./booking-overrides.service.ts";
-import { computePayout, DEFAULT_PAYOUT_FEE_PERCENT, getPayoutBillUrl } from "./payout.service.ts";
+import {
+  computePayout,
+  DEFAULT_PAYOUT_FEE_PERCENT,
+  getPayoutBillUrl,
+  netSalesByEvent,
+} from "./payout.service.ts";
 import type {
   CreateWalkinBody,
   OrganizerAttendeesQuery,
@@ -434,12 +439,9 @@ export async function getOrganizerPayoutsAndBank(uid: string) {
   }
 
   const eventIds = events.map((e) => e.id);
-  const [grossRows, soldRows] = await Promise.all([
-    db.order.groupBy({
-      by: ["eventId"],
-      where: { status: "confirmed", eventId: { in: eventIds } },
-      _sum: { totalKip: true },
-    }),
+  // The same sum the admin pays from, so both sides always see one amount.
+  const [grossMap, soldRows] = await Promise.all([
+    netSalesByEvent(eventIds),
     db.orderItem.findMany({
       where: {
         order: { status: "confirmed", eventId: { in: eventIds } },
@@ -449,14 +451,18 @@ export async function getOrganizerPayoutsAndBank(uid: string) {
     }),
   ]);
 
-  const grossMap = new Map(grossRows.map((r) => [r.eventId, r._sum.totalKip ?? 0]));
   const soldMap = new Map<string, number>();
   for (const item of soldRows) {
     soldMap.set(item.order.eventId, (soldMap.get(item.order.eventId) ?? 0) + 1);
   }
 
   const payouts = events
-    .filter((e) => (grossMap.get(e.id) ?? 0) > 0 || e.payout != null)
+    // A cancelled event's sales go back to the buyers, so it is never waiting for a payout.
+    .filter(
+      (e) =>
+        e.payout?.status === "paid" ||
+        (e.status !== "cancelled" && ((grossMap.get(e.id) ?? 0) > 0 || e.payout != null)),
+    )
     .map((e) => {
       const paid = e.payout?.status === "paid";
       const feePercent = e.payout?.feePercent ?? DEFAULT_PAYOUT_FEE_PERCENT;
