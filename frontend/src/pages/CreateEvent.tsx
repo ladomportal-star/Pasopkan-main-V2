@@ -725,6 +725,7 @@ export interface AttendeeQuestion {
     | "url";
   label: string;
   required: boolean;
+  showToStaff?: boolean;
   options?: string[];
 }
 
@@ -5726,6 +5727,28 @@ export default function CreateEvent() {
                                       {lang === "lo"
                                         ? "ຈຳເປັນຕ້ອງຕອບ (Required)"
                                         : "Required question"}
+                                    </span>
+                                  </label>
+                                  <label className="mt-3 flex items-start gap-2 cursor-pointer w-fit">
+                                    <input
+                                      type="checkbox"
+                                      checked={q.showToStaff ?? false}
+                                      onChange={(e) => {
+                                        const next = [...attendeeQuestions];
+                                        next[idx].showToStaff = e.target.checked;
+                                        setAttendeeQuestions(next);
+                                      }}
+                                      className="mt-0.5 w-4 h-4 shrink-0 text-adv-orange border-gray-300 rounded focus:ring-adv-orange focus:ring-offset-0"
+                                    />
+                                    <span className="text-sm font-medium text-gray-700">
+                                      {lang === "lo"
+                                        ? "ສະແດງໃຫ້ພະນັກງານ (Show to staff)"
+                                        : "Show to staff"}
+                                      <span className="block text-xs font-normal text-gray-500">
+                                        {lang === "lo"
+                                          ? "ພະນັກງານຈະເຫັນຄຳຕອບເມື່ອສະແກນປີ້. ຖ້າປິດ ມີແຕ່ທ່ານທີ່ເຫັນ."
+                                          : "Staff see the answer when they scan the ticket. If off, only you see it."}
+                                      </span>
                                     </span>
                                   </label>
                                 </div>

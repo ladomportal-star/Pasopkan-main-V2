@@ -14,7 +14,7 @@ import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { alertAdmins } from "./admin-alert.service.ts";
 import { bookingBlockReason, readBookingOverrides } from "./booking-overrides.service.ts";
 import { getOrCreateUser } from "./user.service.ts";
-import { saleBoundary, validateAttendees } from "./event-registration.ts";
+import { guestAnswers, saleBoundary, validateAttendees } from "./event-registration.ts";
 import type { PaymentCheckoutMethod } from "./payment-provider.ts";
 import { paymentService } from "./payment.service.ts";
 import { releaseOrderStock } from "./order-reservation.ts";
@@ -59,7 +59,9 @@ export async function listOrders(uid: string) {
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
-      event: { select: eventDaysSelect },
+      event: {
+        select: { ...eventDaysSelect, privateDetails: { select: { attendeeQuestions: true } } },
+      },
       payments: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -72,6 +74,10 @@ export async function listOrders(uid: string) {
   });
   return orders.map(({ event, ...order }) => ({
     ...order,
+    items: order.items.map(({ customAnswers, ...item }) => ({
+      ...item,
+      answers: guestAnswers(customAnswers, event.privateDetails?.attendeeQuestions),
+    })),
     isOver: isTicketOver({ ...order, event }),
   }));
 }

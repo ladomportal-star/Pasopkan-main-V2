@@ -151,6 +151,17 @@ export function ScanResult({
                   </span>
                 </div>
               )}
+              {/* The organizer wants staff to read these, so they come before the ticket details. */}
+              {ticket.answers.length > 0 && (
+                <dl className="col-span-2 divide-y divide-amber-300 rounded-2xl border-2 border-amber-400 bg-amber-50 px-4">
+                  {ticket.answers.map((answer) => (
+                    <div key={answer.label} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+                      <dt className="min-w-0 break-words text-sm text-gray-700">{answer.label}</dt>
+                      <dd className="min-w-0 break-words text-lg font-black leading-snug">{answer.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               <div className={`${tile} ${inGroup ? '' : 'col-span-2'}`}>
                 <span className={label}>{t.ticketType}</span>
                 <span className={value}>{ticket.ticketType}</span>
@@ -180,12 +191,6 @@ export function ScanResult({
                   <span className={value}>{formatEventDateDDMMYYYY(todayInLaos())}</span>
                 </div>
               )}
-              {ticket.answers.map((answer) => (
-                <div key={answer.label} className={`${tile} col-span-2`}>
-                  <span className={label}>{answer.label}</span>
-                  <span className={value}>{answer.value}</span>
-                </div>
-              ))}
             </div>
           </>
         )}

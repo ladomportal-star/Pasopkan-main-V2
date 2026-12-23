@@ -10,11 +10,9 @@ const PAGE = 10;
 /** Guests already inside, newest first. A guest with answers opens them on tap. */
 export function CheckinList({
   checkins,
-  questions,
   t,
 }: {
   checkins: BackendCheckIn[];
-  questions?: { id?: string; label?: string; title?: string }[];
   t: ScannerText;
 }) {
   const [query, setQuery] = useState('');
@@ -60,7 +58,7 @@ export function CheckinList({
           ) : (
             <ul className="mt-2 divide-y divide-gray-100">
               {matches.slice(0, shown).map((checkin) => {
-                const hasAnswers = answerRows(checkin.customAnswers, questions, t).length > 0;
+                const hasAnswers = answerRows(checkin.customAnswers, t).length > 0;
                 const content = (
                   <>
                     <span className="min-w-0 flex-1">
@@ -120,7 +118,7 @@ export function CheckinList({
           onClose={() => setOpen(null)}
         >
           <dl className="divide-y divide-gray-200">
-            {answerRows(open.customAnswers, questions, t).map((row) => (
+            {answerRows(open.customAnswers, t).map((row) => (
               <div key={row.label} className="py-3">
                 <dt className="text-sm text-gray-600">{row.label}</dt>
                 <dd className="break-words text-lg font-bold">{row.value}</dd>

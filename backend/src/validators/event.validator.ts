@@ -75,6 +75,8 @@ const question = z.object({
     "options",
   ]),
   required: z.boolean().default(false),
+  /** Gate staff see the answer after a scan. Organizers always see every answer. */
+  showToStaff: z.boolean().optional(),
   options: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
 });
 /** Optional checkout details the organizer asks for; name and phone are always asked. */

@@ -43,6 +43,8 @@ export interface AttendeeQuestion {
   type: 'text' | 'long_text' | 'single_choice' | 'multi_choice' | 'options' | 'checkbox' | 'url';
   label: string;
   required: boolean;
+  /** Gate staff see the answer after a scan. */
+  showToStaff?: boolean;
   options?: string[];
 }
 

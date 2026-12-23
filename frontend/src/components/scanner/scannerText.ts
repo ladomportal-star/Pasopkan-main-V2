@@ -16,7 +16,7 @@ export const scannerText = {
     sound: 'Sound',
     soundHint: 'High sound: let in. Low sound: stop.',
     fastMode: 'Fast mode',
-    fastHint: 'Valid tickets are checked in at once, with no confirm tap.',
+    fastHint: 'Valid tickets are checked in at once, with no confirm tap. It stops when a guest has an answer to read.',
     typeCode: 'Type code',
     typeCodeTitle: 'Type the ticket ID',
     typeCodeHint: 'Type the numbers of the ticket ID, with the last number too. No need for PSK.',
@@ -62,7 +62,6 @@ export const scannerText = {
     today: 'Today',
     usedAt: 'Used',
     yes: 'Yes',
-    no: 'No',
   },
   lo: {
     openCamera: 'ເປີດກ້ອງ',
@@ -77,7 +76,7 @@ export const scannerText = {
     sound: 'ສຽງ',
     soundHint: 'ສຽງສູງ: ໃຫ້ເຂົ້າ. ສຽງຕ່ຳ: ຢຸດ.',
     fastMode: 'ໂໝດໄວ',
-    fastHint: 'ປີ້ຖືກຕ້ອງຈະເຊັກອິນທັນທີ ໂດຍບໍ່ຕ້ອງກົດຢືນຢັນ.',
+    fastHint: 'ປີ້ຖືກຕ້ອງຈະເຊັກອິນທັນທີ ໂດຍບໍ່ຕ້ອງກົດຢືນຢັນ. ຖ້າລູກຄ້າມີຄຳຕອບໃຫ້ອ່ານ ຈະຢຸດກ່ອນ.',
     typeCode: 'ພິມລະຫັດ',
     typeCodeTitle: 'ພິມລະຫັດປີ້',
     typeCodeHint: 'ພິມຕົວເລກຂອງລະຫັດປີ້ ລວມທັງເລກສຸດທ້າຍ. ບໍ່ຕ້ອງພິມ PSK.',
@@ -123,7 +122,6 @@ export const scannerText = {
     today: 'ມື້ນີ້',
     usedAt: 'ໃຊ້ແລ້ວ',
     yes: 'ແມ່ນ',
-    no: 'ບໍ່',
   },
 };
 export type ScannerText = typeof scannerText.en;
@@ -150,24 +148,14 @@ export function whenOf(at: string): string {
 }
 
 export type Answers = Record<string, string | string[]> | null | undefined;
-type Question = { id?: string; label?: string; title?: string };
 
-/** The guest's answers with the question's own words, without the empty ones. */
-export function answerRows(answers: Answers, questions: Question[] | undefined, t: ScannerText) {
+/** The answers the organizer shows to staff. The server sends them under the question's words. */
+export function answerRows(answers: Answers, t: ScannerText) {
   return Object.entries(answers ?? {})
-    .map(([key, value]) => {
-      const question = questions?.find((q) => q.id === key || q.label === key || q.title === key);
-      const raw: unknown = value;
-      return {
-        label: question?.label || question?.title || key,
-        value: Array.isArray(raw)
-          ? raw.join(', ')
-          : typeof raw === 'boolean'
-            ? raw
-              ? t.yes
-              : t.no
-            : String(raw ?? ''),
-      };
-    })
+    .map(([key, value]) => ({
+      label: key,
+      // A ticked checkbox is saved as "true".
+      value: Array.isArray(value) ? value.join(', ') : value === 'true' ? t.yes : String(value ?? ''),
+    }))
     .filter((row) => row.value !== '');
 }
