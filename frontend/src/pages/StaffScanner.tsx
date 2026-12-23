@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Camera,
@@ -34,6 +34,7 @@ import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 
+import { fromStaffKey, scannerPath } from '../lib/staffLink';
 import { cameraConstraints } from '../lib/cameraConstraints';
 
 const LazyScanner = React.lazy(
@@ -167,6 +168,9 @@ const translations = {
 
 export default function StaffScanner() {
   const [searchParams] = useSearchParams();
+  const { eventRef } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { lang, toggleLanguage } = useLanguage();
   const { theme } = useTheme();
   const { user, token, loading: authLoading } = useAuth();
@@ -174,7 +178,7 @@ export default function StaffScanner() {
 
 
   const [scannerEvents, setScannerEvents] = useState<ScannerEvent[]>([]);
-  const [eventId, setEventId] = useState<string>(searchParams.get('eventId') || '');
+  const [eventId, setEventId] = useState<string>('');
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState(false);
   const [eventsAttempt, setEventsAttempt] = useState(0);
@@ -214,8 +218,14 @@ export default function StaffScanner() {
     const load = async () => {
       setEventsError(false);
       setLinkProblem(null);
-      let requested = searchParams.get('eventId') || '';
-      const staffLink = searchParams.get('staff');
+      let requested = eventRef || searchParams.get('eventId') || '';
+      const key = searchParams.get('k');
+      const staffLink = key ? fromStaffKey(key) : searchParams.get('staff');
+      if (key && !staffLink) {
+        setEventId('');
+        setLinkProblem('removed');
+        return;
+      }
       if (staffLink) {
         // The first account to open a staff link becomes that staff member.
         const claim = await api.claimStaffLink(staffLink, { token });
@@ -234,12 +244,15 @@ export default function StaffScanner() {
       const allowed = res.data?.events ?? [];
       // One scanner is for one event. Never pick one: staff would scan at the wrong gate.
       const match = requested
-        ? allowed.find((ev) => ev.id === requested)
+        ? allowed[0]
         : allowed.length === 1
           ? allowed[0]
           : undefined;
       setScannerEvents(match ? [match] : []);
       setEventId(match?.id ?? '');
+      // Show only the event name. This also keeps the private key out of the address bar.
+      if (match && (location.search || location.pathname !== scannerPath(match)))
+        navigate(scannerPath(match), { replace: true });
       if (!match) setLinkProblem(!requested && allowed.length > 1 ? 'noEvent' : 'noAccess');
     };
     load()
@@ -701,7 +714,7 @@ export default function StaffScanner() {
           </p>
           <Link
             to="/login"
-            state={{ returnTo: `/staff-scanner${window.location.search}` }}
+            state={{ returnTo: location.pathname + location.search }}
             className="inline-block px-6 py-3 rounded-xl bg-adv-orange text-black font-black text-xs shadow-sm hover:opacity-90"
           >
             {lang === 'lo' ? 'ເຂົ້າສູ່ລະບົບ' : 'Sign In'}
@@ -845,7 +858,7 @@ export default function StaffScanner() {
                     {selectedEvent.date && (
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3 h-3 text-adv-orange shrink-0" />{' '}
-                        {selectedEvent.date}
+                        {formatEventDateDDMMYYYY(selectedEvent.date)}
                       </span>
                     )}
                     {(selectedEvent.venue || selectedEvent.location) && (

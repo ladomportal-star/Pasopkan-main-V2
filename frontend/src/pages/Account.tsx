@@ -62,6 +62,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
+import { scannerPath, toStaffKey } from "../lib/staffLink";
 import { cameraConstraints } from "../lib/cameraConstraints";
 import { formatEventDateDDMMYYYY, todayInLaos } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
@@ -845,7 +846,7 @@ export default function Account() {
   // Staff Scanner Assignment Handlers (100% Backend)
   /** The link itself gives access, to this event only, for the first account that opens it. */
   const buildStaffScannerUrl = (assignmentId: string) =>
-    `${window.location.origin}/staff-scanner?eventId=${encodeURIComponent(selectedEventId)}&staff=${encodeURIComponent(assignmentId)}`;
+    `${window.location.origin}${scannerPath(selectedEvent ?? { id: selectedEventId })}?k=${toStaffKey(assignmentId)}`;
 
   const handleAssignStaff = async () => {
     const name = newStaffIdentifier.trim();

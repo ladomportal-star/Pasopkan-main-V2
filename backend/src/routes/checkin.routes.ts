@@ -5,6 +5,7 @@ import {
   createCheckinBody,
   listCheckinsQuery,
   lookupQuery,
+  scannerEventsQuery,
 } from "../validators/checkin.validator.ts";
 import { getCheckinLookup, getCheckins, postCheckin } from "../controllers/checkin.controller.ts";
 import { listScannerEvents } from "../services/staff.service.ts";
@@ -15,10 +16,10 @@ router.get(
   "/checkins/events",
   requireAuth,
   requireRegisteredUser,
-  validate({ query: lookupQuery }),
+  validate({ query: scannerEventsQuery }),
   async (req, res) => {
-    const eventId = req.query.eventId as string | undefined;
-    res.json({ events: await listScannerEvents(req.user!.uid, eventId) });
+    const event = (req.query.event ?? req.query.eventId) as string | undefined;
+    res.json({ events: await listScannerEvents(req.user!.uid, event) });
   },
 );
 router.get(

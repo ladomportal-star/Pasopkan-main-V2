@@ -108,7 +108,9 @@ function isOperationalPatch(patch: UpdateEventBody) {
 }
 const isLive = (status?: string | null) =>
   !!status && (liveStates as readonly string[]).includes(status);
-const refWhere = (ref: string) => (/^[0-9a-f-]{36}$/i.test(ref) ? { id: ref } : { slug: ref });
+/** An event by its id or by its readable address name. */
+export const refWhere = (ref: string) =>
+  /^[0-9a-f-]{36}$/i.test(ref) ? { id: ref } : { slug: ref };
 function columns(body: Partial<CreateEventBody>) {
   const {
     organizer: _o,

@@ -173,6 +173,9 @@ describe("check-ins", () => {
     expect(events.body.events).toEqual([
       expect.objectContaining({ id: event.id, gateLabel: "Gate 2" }),
     ]);
+    const { slug } = await db.event.findUniqueOrThrow({ where: { id: event.id } });
+    const named = await request(app).get("/api/checkins/events").query({ event: slug! }).set(noy);
+    expect(named.body.events).toEqual([expect.objectContaining({ id: event.id, slug })]);
     const one = await request(app).get(`/api/checkins/events?eventId=${otherEvent.id}`).set(noy);
     expect(one.body.events).toEqual([]);
     expect(await look(noy)).toBe(200);

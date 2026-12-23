@@ -1,5 +1,6 @@
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
+import { refWhere } from "./event.service.ts";
 import type { Prisma } from "../lib/prisma.ts";
 
 async function managerFor(tx: Prisma.TransactionClient, eventId: string, uid: string) {
@@ -131,16 +132,17 @@ export async function revokeEventStaff(eventId: string, staffRef: string, uid: s
   });
 }
 
-/** Events this account may scan; pass an event to check just that one. */
-export async function listScannerEvents(uid: string, eventId?: string) {
+/** Events this account may scan; pass an event (id or address name) to check just that one. */
+export async function listScannerEvents(uid: string, event?: string) {
   const actor = await db.user.findUnique({ where: { authId: uid } });
   if (!actor) return [];
+  const only = event ? refWhere(event) : {};
   const events = await db.event.findMany({
     where:
       actor.role === "admin"
-        ? { id: eventId }
+        ? only
         : {
-            id: eventId,
+            ...only,
             OR: [
               ...(actor.role === "organizer" ? [{ organizer: { userId: actor.id } }] : []),
               { staffAssignments: { some: { userId: actor.id, revokedAt: null } } },
@@ -148,6 +150,7 @@ export async function listScannerEvents(uid: string, eventId?: string) {
           },
     select: {
       id: true,
+      slug: true,
       title: true,
       status: true,
       startDate: true,

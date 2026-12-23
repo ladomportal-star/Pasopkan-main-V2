@@ -82,6 +82,7 @@ export interface BackendUser {
 
 export interface ScannerEvent {
   id: string;
+  slug?: string | null;
   title: string;
   status: string;
   startDate: string | null;
@@ -690,10 +691,10 @@ export const api = {
       opts,
     ),
 
-  listScannerEvents: (eventId?: string, opts?: RequestOptions) =>
+  listScannerEvents: (event?: string, opts?: RequestOptions) =>
     request<{ events: ScannerEvent[] }>(
       "GET",
-      `/checkins/events${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`,
+      `/checkins/events${event ? `?event=${encodeURIComponent(event)}` : ""}`,
       undefined,
       opts,
     ),
