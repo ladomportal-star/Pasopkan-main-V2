@@ -278,9 +278,6 @@ const translations = {
     fixedDate: "Fixed Date",
     flexibleDate: "Event Date",
     bookingDate: "Booking",
-    singleDateTypeRule: "Single Schedule Type Rule",
-    singleDateTypeNote:
-      "An event can only have 1 schedule type: either specific Event Dates or Booking. You cannot create or combine both schedule types in the same event.",
     bookingScheduleDisabledNote:
       "Note: Event Dates schedule is currently active. Booking settings are inactive and will not be applied.",
     eventDatesDisabledNote:
@@ -564,9 +561,6 @@ const translations = {
     fixedDate: "ວັນທີຄົງທີ່",
     flexibleDate: "ວັນທີຈັດງານ",
     bookingDate: "ການຈອງ",
-    singleDateTypeRule: "ກົດລະບຽບປະເພດວັນທີ (ເລືອກໄດ້ 1 ປະເພດ)",
-    singleDateTypeNote:
-      "ຜູ້ຈັດງານສາມາດສ້າງວັນທີໄດ້ພຽງ 1 ປະເພດເທົ່ານັ້ນ (ວັນທີຈັດງານ ຫຼື ການຈອງ) ບໍ່ສາມາດສ້າງທັງ 2 ປະເພດພ້ອມກັນໃນ event ດຽວກັນໄດ້.",
     bookingScheduleDisabledNote:
       "ໝາຍເຫດ: ຕາຕະລາງວັນທີຈັດງານກຳລັງເປີດໃຊ້ງານຢູ່. ການຕັ້ງຄ່າການຈອງຈະບໍ່ຖືກນຳໃຊ້.",
     eventDatesDisabledNote:
@@ -5764,51 +5758,6 @@ export default function CreateEvent() {
                       </AnimatePresence>
 
                       <div className="space-y-6">
-                        {/* Single Schedule Type Rule Info - Only show when organizer has selected data from both types */}
-                        {availableDates.length > 0 &&
-                          (bookingAvailableDays.length > 0 ||
-                            bookingTimeSlots.length > 0) && (
-                            <div className="p-3.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl flex items-start justify-between gap-3 text-amber-900 text-xs shadow-xs animate-in fade-in duration-200">
-                              <div className="flex items-start gap-2.5">
-                                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                                <div className="space-y-1">
-                                  <div className="font-bold text-amber-950 flex items-center gap-1.5">
-                                    <span>{t.singleDateTypeRule}</span>
-                                    <span className="text-[10px] uppercase font-black bg-amber-200/70 text-amber-900 px-2 py-0.5 rounded-full">
-                                      {lang === "en"
-                                        ? "1 Type Only"
-                                        : "ເລືອກໄດ້ 1 ປະເພດ"}
-                                    </span>
-                                  </div>
-                                  <p className="text-amber-800/90 leading-relaxed font-medium">
-                                    {t.singleDateTypeNote}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (dateType === "flexible") {
-                                    setBookingAvailableDays([]);
-                                    setBookingTimeSlots([]);
-                                    setBookingSlotCapacities({});
-                                  } else {
-                                    setAvailableDates([]);
-                                  }
-                                }}
-                                className="shrink-0 text-[11px] font-bold text-amber-800 hover:text-amber-950 underline underline-offset-2 px-2 py-1 hover:bg-amber-100/60 rounded-lg transition-colors"
-                              >
-                                {dateType === "flexible"
-                                  ? lang === "en"
-                                    ? "Clear Inactive Booking Data"
-                                    : "ລຶບຂໍ້ມູນການຈອງທີ່ບໍ່ໃຊ້"
-                                  : lang === "en"
-                                    ? "Clear Inactive Event Dates"
-                                    : "ລຶບວັນທີຈັດງານທີ່ບໍ່ໃຊ້"}
-                              </button>
-                            </div>
-                          )}
-
                         {/* Date Type Selection */}
                         <div>
                           <label className="block text-xs font-bold text-adv-slate mb-2">
