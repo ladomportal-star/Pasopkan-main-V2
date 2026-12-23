@@ -49,7 +49,7 @@ describe("protected application pages", () => {
     "/create?new=1",
     "/admin",
     "/staff-scanner",
-    "/scan/workshop-pizza",
+    "/staff-scan/workshop-pizza",
     "/organizer",
     "/past-events",
     "/edit-profile",

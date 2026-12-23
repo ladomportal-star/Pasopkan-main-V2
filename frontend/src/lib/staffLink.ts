@@ -19,6 +19,6 @@ export function fromStaffKey(key: string): string | null {
   }
 }
 
-/** The scanner's address for one event, e.g. "/scan/workshop-pizza". */
+/** The scanner's address for one event, e.g. "/staff-scan/workshop-pizza". */
 export const scannerPath = (event: { id: string | number; slug?: string | null }): string =>
-  `/scan/${encodeURIComponent(String(event.slug || event.id))}`;
+  `/staff-scan/${encodeURIComponent(String(event.slug || event.id))}`;
