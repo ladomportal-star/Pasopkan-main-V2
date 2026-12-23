@@ -71,3 +71,17 @@ export function lastBookableDay(now = new Date()): string {
   const today = laosToday(now);
   return dayOf(new Date(Date.parse(`${today}T00:00:00Z`) + (BOOKING_WINDOW_DAYS - 1) * DAY_MS));
 }
+
+/**
+ * May a booking be used now? Only on its own day in Laos; a session that runs past midnight
+ * ("20:00 - 01:00") stays open until it ends.
+ */
+export function isBookedNow(day: string, time: string | null | undefined, now = new Date()) {
+  const lao = (at: number) => new Date(at + 7 * 60 * 60 * 1000).toISOString();
+  if (day === lao(now.getTime()).slice(0, 10)) return true;
+  if (day !== lao(now.getTime() - 24 * 60 * 60 * 1000).slice(0, 10)) return false;
+  const range = /^\s*(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})\s*$/.exec(time ?? "");
+  if (!range) return false;
+  const [start, end] = [range[1].padStart(5, "0"), range[2].padStart(5, "0")];
+  return end < start && lao(now.getTime()).slice(11, 16) < end;
+}

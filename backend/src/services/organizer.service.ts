@@ -1,3 +1,4 @@
+import { isBookedNow } from "./booking-window.service.ts";
 import { checkedInBy, checkedInBySelect } from "./checkin.service.ts";
 import { randomBytes } from "node:crypto";
 import { db } from "../config/database.ts";
@@ -49,6 +50,7 @@ async function assertEventOwnerOrAdmin(eventId: string, uid: string) {
         id: true,
         title: true,
         status: true,
+        dateType: true,
         organizerId: true,
         organizer: { select: { userId: true } },
       },
@@ -300,6 +302,10 @@ export async function createOrganizerWalkinBooking(
       throw new HttpError(409, "Selected ticket tier does not have enough remaining capacity");
     }
 
+    // A booking for another day cannot be checked in yet.
+    const checkInNow =
+      body.markCheckedIn &&
+      (event.dateType !== "booking" || isBookedNow(body.selectedDate, body.selectedTime));
     const now = new Date();
     const orderNumber = `WLK-${now.getTime().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
     const cleanEmail = body.attendeeEmail?.trim() || null;
@@ -337,7 +343,7 @@ export async function createOrganizerWalkinBooking(
           tierName: tier.name,
           unitPriceKip: tier.priceKip,
           ticketCode,
-          status: body.markCheckedIn ? "checked_in" : "valid",
+          status: checkInNow ? "checked_in" : "valid",
           attendeeName: body.attendeeName,
           attendeeEmail: cleanEmail,
           attendeePhone: cleanPhone,
@@ -347,7 +353,7 @@ export async function createOrganizerWalkinBooking(
           },
         },
       });
-      if (body.markCheckedIn) {
+      if (checkInNow) {
         await tx.checkIn.create({
           data: {
             orderItemId: item.id,

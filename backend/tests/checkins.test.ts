@@ -1,3 +1,4 @@
+import { isBookedNow } from "../src/services/booking-window.service.ts";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
@@ -287,6 +288,79 @@ describe("check-ins", () => {
       selectedDate: "2026-12-30",
       selectedTime: "09:00 - 11:00",
     });
+  });
+
+  it("refuses a booking on any day but its own", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const day = (offset: number) =>
+      new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    const book = (selectedDate: string) =>
+      db.order.updateMany({
+        where: { eventId: event.id },
+        data: { selectedDate, selectedTime: "09:00 - 11:00" },
+      });
+    const wrongDay = async () =>
+      (await request(app).get(`/api/checkins/lookup/${code}`).set(host)).body.ticket.wrongDay;
+    await db.event.update({ where: { id: event.id }, data: { dateType: "booking" } });
+    for (const offset of [-1, 1]) {
+      await book(day(offset));
+      expect(await wrongDay()).toBe(true);
+      const res = await scan({ ticketCode: code, eventId: event.id });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain(day(offset).split("-").reverse().join("/"));
+    }
+    expect(await db.checkIn.count({ where: { orderItem: { ticketCode: code } } })).toBe(0);
+
+    // A desk sale for tomorrow is sold, not checked in.
+    const sell = async (selectedDate: string) => {
+      const res = await request(app)
+        .post(`/api/organizer/events/${event.id}/walkin`)
+        .set(host)
+        .send({ attendeeName: "Desk", quantity: 1, selectedDate, markCheckedIn: true });
+      expect(res.status).toBe(201);
+      const item = await db.orderItem.findFirstOrThrow({
+        where: { attendeeName: "Desk" },
+        orderBy: { createdAt: "desc" },
+      });
+      return item.status;
+    };
+    expect(await sell(day(1))).toBe("valid");
+    expect(await sell(day(0))).toBe("checked_in");
+
+    await book(day(0));
+    expect(await wrongDay()).toBe(false);
+    expect((await scan({ ticketCode: code, eventId: event.id })).status).toBe(201);
+  });
+
+  it("keeps a session that runs past midnight open until it ends", () => {
+    const at = (lao: string) => new Date(`${lao}:00+07:00`);
+    const late = "20:00 - 01:00";
+    expect(isBookedNow("2026-12-23", late, at("2026-12-23T19:00"))).toBe(true);
+    expect(isBookedNow("2026-12-23", late, at("2026-12-24T00:30"))).toBe(true);
+    expect(isBookedNow("2026-12-23", late, at("2026-12-24T01:00"))).toBe(false);
+    expect(isBookedNow("2026-12-23", "09:00 - 11:00", at("2026-12-24T00:30"))).toBe(false);
+    expect(isBookedNow("2026-12-23", null, at("2026-12-24T06:00"))).toBe(false);
+    expect(isBookedNow("2026-12-24", null, at("2026-12-24T06:00"))).toBe(true);
+  });
+
+  it("tells staff which ticket of the order this is", async () => {
+    const { code } = await ticketCode("Free");
+    const { orderId, ...item } = await db.orderItem.findUniqueOrThrow({
+      where: { ticketCode: code },
+      select: { orderId: true, tierId: true, tierName: true, unitPriceKip: true },
+    });
+    const extra = (suffix: string, status: "valid" | "checked_in" | "refunded") =>
+      db.orderItem.create({
+        data: { ...item, orderId, status, ticketCode: `${code}-${suffix}` },
+      });
+    await extra("2", "checked_in");
+    await extra("10", "valid");
+    await extra("3", "refunded");
+    const res = await request(app)
+      .get(`/api/checkins/lookup/${code}-10`)
+      .set(await as("gate-host"));
+    expect(res.body.ticket.group).toEqual({ position: 3, total: 3, checkedIn: 1 });
   });
 
   it("names phone-only staff and gives the scanner their gate", async () => {

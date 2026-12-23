@@ -64,7 +64,7 @@ import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
 import { scannerPath, toStaffKey } from "../lib/staffLink";
 import { cameraConstraints } from "../lib/cameraConstraints";
-import { formatEventDateDDMMYYYY, todayInLaos } from "../lib/dateFormat";
+import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -467,6 +467,7 @@ export default function Account() {
     valid: boolean;
     alreadyScanned?: boolean;
     visitDate?: string;
+    wrongDay?: boolean;
     visitTime?: string;
     attendeeName?: string;
     ticketType?: string;
@@ -1104,6 +1105,7 @@ export default function Account() {
         alreadyScanned:
           ticket.alreadyCheckedIn || ticket.itemStatus === "checked_in",
         visitDate: ticket.selectedDate || undefined,
+        wrongDay: ticket.wrongDay,
         visitTime: ticket.selectedTime || undefined,
         attendeeName: ticket.attendeeName || undefined,
         ticketType: ticket.tierName,
@@ -3830,12 +3832,12 @@ export default function Account() {
                   <div className="space-y-4">
                     <div
                       className={`p-5 rounded-2xl border text-center ${
-                        scanResult.alreadyScanned
+                        scanResult.alreadyScanned || scanResult.wrongDay
                           ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800"
                           : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
                       }`}
                     >
-                      {scanResult.alreadyScanned ? (
+                      {scanResult.alreadyScanned || scanResult.wrongDay ? (
                         <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto mb-2" />
                       ) : (
                         <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2" />
@@ -3843,7 +3845,11 @@ export default function Account() {
                       <h4 className="font-black text-lg text-adv-slate dark:text-white">
                         {scanResult.alreadyScanned
                           ? t.alreadyScanned.replace("{id}", scanResult.id)
-                          : t.validTicket}
+                          : scanResult.wrongDay
+                            ? lang === "lo"
+                              ? "ຜິດວັນ"
+                              : "Wrong day"
+                            : t.validTicket}
                       </h4>
                       <p className="text-xs font-mono text-gray-500 dark:text-zinc-400 mt-1">
                         {scanResult.id}
@@ -3864,7 +3870,7 @@ export default function Account() {
                       {scanResult.visitDate && (
                         <div
                           className={
-                            scanResult.visitDate !== todayInLaos()
+                            scanResult.wrongDay
                               ? "rounded-xl border border-amber-400 bg-amber-100 p-3 text-amber-900"
                               : ""
                           }
@@ -3882,11 +3888,11 @@ export default function Account() {
                                 .join(" · ")}
                             </span>
                           </div>
-                          {scanResult.visitDate !== todayInLaos() && (
+                          {scanResult.wrongDay && (
                             <p className="pt-1 text-xs font-bold">
                               {lang === "lo"
-                                ? "ປີ້ນີ້ບໍ່ແມ່ນສຳລັບມື້ນີ້."
-                                : "This ticket is not for today."}
+                                ? "ເຊັກອິນມື້ນີ້ບໍ່ໄດ້. ຖ້າລູກຄ້າຢາກປ່ຽນວັນ, ໃຫ້ປ່ຽນວັນຈອງກ່ອນ."
+                                : "It cannot be checked in today. To let this guest in, change the booking day first."}
                             </p>
                           )}
                         </div>
@@ -3921,7 +3927,7 @@ export default function Account() {
                       >
                         {lang === "lo" ? "ສະແກນໃບຕໍ່ໄປ" : "Scan Next"}
                       </button>
-                      {!scanResult.alreadyScanned && (
+                      {!scanResult.alreadyScanned && !scanResult.wrongDay && (
                         <button
                           type="button"
                           onClick={() => void handleConfirmEntry()}

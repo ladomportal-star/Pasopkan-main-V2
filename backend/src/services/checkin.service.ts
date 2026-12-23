@@ -1,4 +1,5 @@
 import { db } from "../config/database.ts";
+import { isBookedNow } from "./booking-window.service.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import type { CreateCheckinBody } from "../validators/checkin.validator.ts";
 import type { Prisma } from "../lib/prisma.ts";
@@ -73,6 +74,11 @@ function bookedFor(order: {
       : null,
     selectedTime: booking ? order.selectedTime : null,
   };
+}
+/** A booking ticket can be used on its own day only. */
+function isWrongDay(order: Parameters<typeof bookedFor>[0]) {
+  const { selectedDate, selectedTime } = bookedFor(order);
+  return selectedDate !== null && !isBookedNow(selectedDate, selectedTime);
 }
 const include = {
   order: { include: { event: { select: { dateType: true } } } },
@@ -152,6 +158,11 @@ export async function scanTicket(body: CreateCheckinBody, who: Scanner) {
         checkIn: checkinApi(existing, current, who),
       };
     if (current.status !== "valid") throw new HttpError(409, "Ticket has already been used");
+    if (isWrongDay(current.order))
+      throw new HttpError(
+        409,
+        `This ticket is booked for ${bookedFor(current.order).selectedDate!.split("-").reverse().join("/")}, not today`,
+      );
     const row = await tx.checkIn.create({
       data: { orderItemId: item.id, ...scanner, gate: body.gate, note: body.note },
       include: checkedInBySelect,
@@ -177,6 +188,12 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
   if (eventId && item.order.eventId !== eventId)
     throw new HttpError(409, "Ticket belongs to another event");
   if (!eventId) await scannerFor(db, item.order.eventId, who);
+  // Guests who bought together: which ticket this is, and how many are already inside.
+  const group = await db.orderItem.findMany({
+    where: { orderId: item.orderId, status: { in: ["valid", "checked_in"] } },
+    select: { ticketCode: true, status: true },
+  });
+  group.sort((a, b) => a.ticketCode.localeCompare(b.ticketCode, "en", { numeric: true }));
   return {
     ticketCode: item.ticketCode,
     itemStatus: item.status,
@@ -196,6 +213,12 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
     alreadyCheckedIn: !!item.checkIn,
     checkedInAt: item.checkIn?.checkedInAt ?? null,
     ...bookedFor(item.order),
+    wrongDay: isWrongDay(item.order),
+    group: {
+      position: group.findIndex((ticket) => ticket.ticketCode === item.ticketCode) + 1,
+      total: group.length,
+      checkedIn: group.filter((ticket) => ticket.status === "checked_in").length,
+    },
     checkedInBy: checkedInBy(item.checkIn),
     gate: item.checkIn?.gate ?? null,
   };

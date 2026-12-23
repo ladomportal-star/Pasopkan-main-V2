@@ -739,6 +739,9 @@ export const api = {
         customAnswers: Record<string, string | string[]> | null;
         selectedDate?: string | null;
         selectedTime?: string | null;
+        /** A booking for another day: the server refuses to check it in. */
+        wrongDay?: boolean;
+        group?: { position: number; total: number; checkedIn: number };
         alreadyCheckedIn: boolean;
         checkedInAt: string | null;
         checkedInBy?: string | null;

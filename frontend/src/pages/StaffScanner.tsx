@@ -13,7 +13,6 @@ import {
   MapPin,
   Clock,
   Search,
-  RotateCcw,
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +22,6 @@ import {
   X,
   Eye,
   CheckSquare,
-  AlertTriangle,
 } from 'lucide-react';
 import { LaoEvent } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
@@ -104,10 +102,15 @@ const translations = {
     validTicket: 'VALID TICKET - UNCHECKED',
     alreadyScanned: 'ALREADY CHECKED IN',
     invalidTicket: 'INVALID OR UNKNOWN TICKET',
-    confirmCheckIn: 'CONFIRM ENTRY / CHECK-IN',
+    confirmCheckIn: 'Confirm Entry',
+    letIn: 'LET IN',
+    letInReason: 'Valid ticket. Tap confirm first.',
+    stop: 'STOP',
+    usedReason: 'This ticket was already used.',
+    cancelledReason: 'Cancelled ticket. Do not let in.',
+    wrongDay: 'WRONG DAY',
+    wrongDayReason: 'Do not let in. Only the organizer can change the day.',
     checkInSuccess: 'Attendee Checked In Successfully!',
-    alreadyCheckedInBy: 'Already checked in at {time} by {staff}',
-    attendeeDetails: 'Attendee & Ticket Details',
     attendeeName: 'Attendee Name',
     contactEmail: 'Contact Email',
     ticketTier: 'Ticket Tier',
@@ -143,10 +146,15 @@ const translations = {
     validTicket: 'ປີ້ຖືກຕ້ອງ - ຍັງບໍ່ທັນເຊັກອິນ',
     alreadyScanned: 'ເຊັກອິນແລ້ວ',
     invalidTicket: 'ປີ້ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ພົບໃນລະບົບ',
-    confirmCheckIn: 'ຢືນຢັນການເຂົ້າ / ເຊັກອິນ',
+    confirmCheckIn: 'ຢືນຢັນການເຂົ້າ',
+    letIn: 'ໃຫ້ເຂົ້າ',
+    letInReason: 'ປີ້ຖືກຕ້ອງ. ກົດຢືນຢັນກ່ອນ.',
+    stop: 'ຢຸດ',
+    usedReason: 'ປີ້ນີ້ຖືກໃຊ້ແລ້ວ.',
+    cancelledReason: 'ປີ້ຖືກຍົກເລີກແລ້ວ. ຫ້າມໃຫ້ເຂົ້າ.',
+    wrongDay: 'ຜິດວັນ',
+    wrongDayReason: 'ຫ້າມໃຫ້ເຂົ້າ. ມີແຕ່ຜູ້ຈັດງານທີ່ປ່ຽນວັນໄດ້.',
     checkInSuccess: 'ເຊັກອິນຜູ້ເຂົ້າຮ່ວມສຳເລັດແລ້ວ!',
-    alreadyCheckedInBy: 'ຖືກເຊັກອິນແລ້ວເມື່ອ {time} ໂດຍ {staff}',
-    attendeeDetails: 'ລາຍລະອຽດຜູ້ເຂົ້າຮ່ວມ ແລະ ປີ້',
     attendeeName: 'ຊື່ຜູ້ເຂົ້າຮ່ວມ',
     contactEmail: 'ອີເມວຕິດຕໍ່',
     ticketTier: 'ປະເພດປີ້',
@@ -381,6 +389,8 @@ export default function StaffScanner() {
     wrongDay?: boolean;
     /** Checked in by this scan, so it is good news and not a ticket used twice. */
     justCheckedIn?: boolean;
+    checkedInAt?: string;
+    group?: { position: number; total: number; checkedIn: number };
   } | null>(null);
   const [soundOn, setSoundOn] = useState(() => safeStorage.getItem('scannerSound') !== 'off');
   const [fastMode, setFastMode] = useState(() => safeStorage.getItem('scannerFast') === 'on');
@@ -566,7 +576,7 @@ export default function StaffScanner() {
       }
 
       const visitDate = ticket.selectedDate?.slice(0, 10) || '';
-      const wrongDay = Boolean(visitDate) && visitDate !== todayInLaos();
+      const wrongDay = Boolean(ticket.wrongDay);
       const alreadyChecked = Boolean(ticket.alreadyCheckedIn || existingCheckin);
       const checked = {
         ticketId: ticket.ticketCode,
@@ -587,6 +597,8 @@ export default function StaffScanner() {
         visitDate,
         visitTime: ticket.selectedTime || '',
         wrongDay,
+        checkedInAt: ticket.checkedInAt || existingCheckin?.checkedInAt || undefined,
+        group: ticket.group,
       };
 
       // Only a ticket with nothing to question goes through without a tap.
@@ -717,13 +729,14 @@ export default function StaffScanner() {
         alreadyCheckedIn: true,
         justCheckedIn: isNew,
         checkedInTime: formatTimeToHHMM(confirmed.checkedInAt),
+        checkedInAt: confirmed.checkedInAt,
         checkedInStaff: confirmed.checkedInBy || staffLabel,
       },
     };
   };
 
   const confirmCheckIn = async () => {
-    if (!scannedTicket || !scannedTicket.isValid || scannedTicket.alreadyCheckedIn || !eventId || busy)
+    if (!scannedTicket || !scannedTicket.isValid || scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay || !eventId || busy)
       return;
 
     setBusy(true);
@@ -745,12 +758,40 @@ export default function StaffScanner() {
     }
   };
 
-  // Amber: staff should stop and look before letting this guest in.
-  const needsCare = Boolean(
-    scannedTicket &&
-      !scannedTicket.justCheckedIn &&
-      (scannedTicket.alreadyCheckedIn || scannedTicket.wrongDay),
-  );
+  // One answer staff can read at arm's length, and the reason under it.
+  const verdict = !scannedTicket
+    ? null
+    : scannedTicket.justCheckedIn
+      ? { tone: 'go', title: t.checkedIn, reason: '' }
+      : !scannedTicket.isValid
+        ? {
+            tone: 'stop',
+            title: t.stop,
+            reason:
+              scannedTicket.problem === 'cancelled'
+                ? t.cancelledReason
+                : problemText[scannedTicket.problem ?? 'unknown'],
+          }
+        : scannedTicket.alreadyCheckedIn
+          ? { tone: 'care', title: t.stop, reason: t.usedReason }
+          : scannedTicket.wrongDay
+            ? { tone: 'stop', title: t.wrongDay, reason: t.wrongDayReason }
+            : { tone: 'go', title: t.letIn, reason: t.letInReason };
+
+  /** "5 minutes ago": seconds means a double scan, hours may mean a shared ticket. */
+  const usedAgo = (at: string) => {
+    const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60_000));
+    const count = (n: number, en: string, lo: string) =>
+      lang === 'lo' ? `${n} ${lo}ກ່ອນ` : `${n} ${en}${n === 1 ? '' : 's'} ago`;
+    if (minutes < 1) return lang === 'lo' ? 'ຫາກໍໃຊ້' : 'Just now';
+    if (minutes < 60) return count(minutes, 'minute', 'ນາທີ');
+    if (minutes < 1440) return count(Math.floor(minutes / 60), 'hour', 'ຊົ່ວໂມງ');
+    return count(Math.floor(minutes / 1440), 'day', 'ມື້');
+  };
+  const laosDateTime = (at: string) => {
+    const lao = new Date(Date.parse(at) + 7 * 3_600_000).toISOString();
+    return `${formatEventDateDDMMYYYY(lao.slice(0, 10))} ${lao.slice(11, 16)}`;
+  };
 
   const filteredCheckins = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1197,112 +1238,59 @@ export default function StaffScanner() {
 
               {/* Right Column: Ticket & Attendee Verification Card + Checked-in List */}
               <div className="lg:col-span-7 space-y-3.5">
-                {scannedTicket ? (
+                {scannedTicket && verdict ? (
                   <motion.div
                   ref={resultRef}
                   initial={{ opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className={`p-4 sm:p-5 rounded-2xl border shadow-md transition-all relative overflow-hidden ${
-                      !scannedTicket.isValid
-                        ? 'bg-red-500/10 border-red-500/30'
-                        : needsCare
-                      ? 'bg-amber-500/10 border-amber-500/30'
-                          : 'bg-emerald-500/10 border-emerald-500/30'
-                    }`}
+                    className="overflow-hidden rounded-2xl border border-gray-200 bg-white text-adv-slate shadow-md"
                   >
-                    {/* Status Badge */}
-                    <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-gray-200/50 dark:border-zinc-800">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                            !scannedTicket.isValid
-                              ? 'bg-red-500 text-black shadow-md shadow-red-500/30'
-                              : needsCare
-                              ? 'bg-amber-500 text-black'
-                                : 'bg-emerald-500 text-black shadow-md shadow-emerald-500/30'
-                          }`}
-                        >
-                          {!scannedTicket.isValid ? (
-                            <XCircle className="w-5 h-5 stroke-[2.5]" />
-                          ) : needsCare ? (
-                          <AlertCircle className="w-5 h-5 stroke-[2.5]" />
-                          ) : (
-                            <CheckCircle2 className="w-5 h-5 animate-bounce" />
-                          )}
-                        </div>
-                        <div>
-                          <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
-                            {!scannedTicket.isValid
-                              ? problemText[scannedTicket.problem ?? 'unknown']
-                            : scannedTicket.justCheckedIn
-                              ? t.checkedIn
-                            : scannedTicket.alreadyCheckedIn
-                              ? t.alreadyScanned
-                              : scannedTicket.wrongDay
-                                ? lang === 'lo'
-                                  ? 'ປີ້ນີ້ຈອງໄວ້ວັນອື່ນ'
-                                  : 'BOOKED FOR ANOTHER DAY'
-                                : t.validTicket}
-                          </h4>
-                          <p className="text-[10px] font-mono font-bold opacity-80">
-                            ID: {scannedTicket.ticketId}
-                          </p>
-                        </div>
+                    <div
+                      role="status"
+                      className={`flex items-center gap-3 p-4 ${
+                        verdict.tone === 'go'
+                          ? 'bg-emerald-500 text-black'
+                          : verdict.tone === 'care'
+                            ? 'bg-amber-400 text-black'
+                            : 'bg-red-700 text-white'
+                      }`}
+                    >
+                      {verdict.tone === 'go' ? (
+                        <CheckCircle2 className="h-12 w-12 shrink-0" />
+                      ) : verdict.tone === 'care' ? (
+                        <AlertCircle className="h-12 w-12 shrink-0" />
+                      ) : (
+                        <XCircle className="h-12 w-12 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        {/* The site colours every heading dark; this one needs its box's colour. */}
+                        <h4 className="text-3xl font-black uppercase leading-tight" style={{ color: 'inherit' }}>
+                          {verdict.title}
+                        </h4>
+                        {verdict.reason && (
+                          <p className="text-sm font-bold leading-snug">{verdict.reason}</p>
+                        )}
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setScannedTicket(null)}
-                        className="p-1.5 rounded-lg bg-gray-200/50 dark:bg-zinc-800 hover:opacity-80 text-xs font-bold cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
                     </div>
 
-                    {scannedTicket.problem === 'cancelled' && (
-                      <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-400 mb-3 flex items-start gap-2.5">
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="text-xs font-bold uppercase tracking-wide">
-                            {lang === 'lo'
-                              ? 'ປີ້ໂມຄະ - ຫ້າມເຂົ້າຮ່ວມງານ'
-                              : 'Void Ticket - Entry Prohibited'}
-                          </div>
-                          <div className="text-[11px] font-medium leading-relaxed mt-0.5 opacity-90">
-                            {lang === 'lo'
-                              ? 'ປີ້ໃບນີ້ຖືກຍົກເລີກແລ້ວ ລະຫັດ QR Code ຖືກຍົກເລີກ ແລະ ບໍ່ສາມາດໃຊ້ເຂົ້າງານໄດ້ໂດຍເດັດຂາດ.'
-                              : 'This ticket has been cancelled. The QR code is permanently void and check-in is strictly prohibited.'}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
+                    <div className="space-y-3 p-4">
                     {scannedTicket.isValid && (
-                      <div className="space-y-2.5">
-                        <div
-                          className={`p-3 rounded-xl border transition-colors ${
-                            theme === 'dark'
-                              ? 'bg-zinc-900/80 border-zinc-800'
-                              : 'bg-white border-gray-200'
-                          }`}
-                        >
-                          <div className="text-[9px] font-bold uppercase tracking-wider text-gray-400 mb-0.5">
-                            {t.attendeeDetails}
+                      <div className="space-y-3">
+                        <div className="space-y-2">
+                          <div className="break-words text-2xl font-black leading-tight">
+                            {scannedTicket.attendeeName}
                           </div>
-                          <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-adv-orange/10 text-adv-orange shrink-0 flex items-center justify-center font-bold text-sm">
-                                {(scannedTicket.attendeeName || 'A').charAt(0)}
-                              </div>
-                              <div className="min-w-0 flex flex-col items-start gap-1">
-                                <div className="text-sm font-black truncate">
-                                  {scannedTicket.attendeeName}
-                                </div>
-                                <span className="w-fit px-2 py-0.5 bg-adv-slate dark:bg-zinc-800 text-white rounded-lg text-[9px] font-black uppercase tracking-widest">
-                                  {scannedTicket.ticketType}
-                                </span>
-                              </div>
-                            </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                            <span className="rounded-lg bg-adv-slate px-3 py-1 text-base font-black text-white">
+                              {scannedTicket.ticketType}
+                            </span>
+                            {scannedTicket.group && scannedTicket.group.total > 1 && (
+                              <span className="text-sm font-bold">
+                                {lang === 'lo'
+                                  ? `ໃບທີ ${scannedTicket.group.position} ຈາກ ${scannedTicket.group.total} · ເຂົ້າແລ້ວ ${scannedTicket.group.checkedIn + (scannedTicket.justCheckedIn ? 1 : 0)}`
+                                  : `Ticket ${scannedTicket.group.position} of ${scannedTicket.group.total} · ${scannedTicket.group.checkedIn + (scannedTicket.justCheckedIn ? 1 : 0)} already in`}
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -1343,8 +1331,8 @@ export default function StaffScanner() {
                         {(scannedTicket.visitDate || scannedTicket.visitTime) && (
                         <div
                           className={`rounded-xl border p-3 text-sm font-bold ${
-                            scannedTicket.wrongDay
-                              ? 'border-amber-400 bg-amber-100 text-amber-900'
+                            scannedTicket.wrongDay && !scannedTicket.alreadyCheckedIn
+                              ? 'border-red-300 bg-red-50 text-red-800'
                               : 'border-gray-200 bg-white text-adv-slate'
                           }`}
                         >
@@ -1352,42 +1340,47 @@ export default function StaffScanner() {
                           {[formatEventDateDDMMYYYY(scannedTicket.visitDate), scannedTicket.visitTime]
                             .filter(Boolean)
                             .join(' · ')}
-                          {scannedTicket.wrongDay && (
-                            <span className="block pt-0.5 text-xs font-semibold">
+                          {scannedTicket.wrongDay && !scannedTicket.alreadyCheckedIn && (
+                            <span className="block pt-0.5 text-sm font-semibold">
                               {lang === 'lo'
-                                ? `ມື້ນີ້ແມ່ນ ${formatEventDateDDMMYYYY(todayInLaos())}. ຖາມຜູ້ຈັດງານກ່ອນໃຫ້ເຂົ້າ.`
-                                : `Today is ${formatEventDateDDMMYYYY(todayInLaos())}. Ask the organizer before you let them in.`}
+                                ? `ມື້ນີ້ແມ່ນ ${formatEventDateDDMMYYYY(todayInLaos())}`
+                                : `Today is ${formatEventDateDDMMYYYY(todayInLaos())}`}
                             </span>
                           )}
                         </div>
                       )}
-                      {!scannedTicket.alreadyCheckedIn ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void confirmCheckIn()}
-                            className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-black font-black text-sm shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-5 h-5" />
-                            <span>{t.confirmCheckIn}</span>
-                          </button>
-                        ) : (
+                        {scannedTicket.alreadyCheckedIn ? (
                           <div
-                            className={`p-2.5 rounded-xl font-bold text-xs text-center border ${
-                              needsCare
-                                ? 'bg-amber-100 text-amber-900 border-amber-400'
-                                : 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                            className={`rounded-xl border p-3 text-sm font-bold ${
+                              verdict.tone === 'go'
+                                ? 'border-emerald-400 bg-emerald-100 text-emerald-900'
+                                : 'border-amber-400 bg-amber-100 text-amber-900'
                             }`}
                           >
-                            {(scannedTicket.justCheckedIn
-                              ? lang === 'lo'
-                                ? 'ເຊັກອິນເວລາ {time} ໂດຍ {staff}'
-                                : 'Checked in at {time} by {staff}'
-                              : t.alreadyCheckedInBy
-                            )
-                              .replace('{time}', scannedTicket.checkedInTime || 'earlier')
-                              .replace('{staff}', scannedTicket.checkedInStaff || staffLabel)}
+                            {scannedTicket.checkedInAt && !scannedTicket.justCheckedIn && (
+                              <span className="block text-lg font-black">
+                                {usedAgo(scannedTicket.checkedInAt)}
+                              </span>
+                            )}
+                            {[
+                              scannedTicket.checkedInAt && laosDateTime(scannedTicket.checkedInAt),
+                              scannedTicket.checkedInStaff || staffLabel,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </div>
+                        ) : (
+                          !scannedTicket.wrongDay && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void confirmCheckIn()}
+                              className="flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-500 text-lg font-black text-black transition-colors hover:bg-emerald-400 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-6 w-6" />
+                              <span>{t.confirmCheckIn}</span>
+                            </button>
+                          )
                         )}
                       </div>
                     )}
@@ -1398,11 +1391,13 @@ export default function StaffScanner() {
                       setManualCode('');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white text-sm font-bold text-adv-slate cursor-pointer"
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white text-sm font-bold text-adv-slate cursor-pointer"
                   >
                     <QrCode className="h-4 w-4 text-adv-orange" />
                     {t.resetScan}
                   </button>
+                  <p className="text-center font-mono text-xs text-gray-600">{scannedTicket.ticketId}</p>
+                  </div>
                 </motion.div>
               ) : null}
 
