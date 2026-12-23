@@ -1,5 +1,6 @@
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
+import { staffLinkEntry, type Scanner } from "./checkin.service.ts";
 import { refWhere } from "./event.service.ts";
 import type { Prisma } from "../lib/prisma.ts";
 
@@ -26,8 +27,7 @@ export async function listEventStaff(eventId: string, uid: string) {
   });
 }
 
-/** Add staff by name. Names are not unique, so a name alone never gives an account access:
- *  the account that opens this entry's link first (claimStaffLink) becomes this staff member. */
+/** Add staff by name. They need no account: the link made from this entry's id is their pass. */
 export async function assignEventStaff(
   eventId: string,
   name: string,
@@ -64,49 +64,6 @@ export async function assignEventStaff(
   });
 }
 
-/** Open a staff link. The entry's random id is the secret in the link; the first account to
- *  open it is bound to it, and to that one event only. */
-export async function claimStaffLink(assignmentId: string, uid: string) {
-  return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "EventStaff" WHERE id = ${assignmentId}::uuid FOR UPDATE`;
-    const [entry, actor] = await Promise.all([
-      tx.eventStaff.findUnique({
-        where: { id: assignmentId },
-        include: { event: { include: { organizer: true } } },
-      }),
-      tx.user.findUnique({ where: { authId: uid } }),
-    ]);
-    if (!actor) throw new HttpError(403, "Sign in with an account to do this");
-    if (!entry || entry.revokedAt)
-      throw new HttpError(404, "This staff link no longer works. Ask the organizer for a new one");
-    const { eventId } = entry;
-    // An organizer or admin trying the link must not use it up.
-    if (entry.event.organizer.userId === actor.id || actor.role === "admin") return { eventId };
-    if (entry.userId === actor.id) return { eventId };
-    if (entry.userId) throw new HttpError(409, "This staff link is used by another account");
-
-    const previous = await tx.eventStaff.findUnique({
-      where: { eventId_userId: { eventId, userId: actor.id } },
-    });
-    // Already staff here through another link: leave this one for someone else.
-    if (previous && !previous.revokedAt) return { eventId };
-    // Removed before and added again: one account may hold only one entry per event.
-    if (previous)
-      await tx.eventStaff.update({ where: { id: previous.id }, data: { userId: null } });
-    await tx.eventStaff.update({ where: { id: entry.id }, data: { userId: actor.id } });
-    await tx.auditLog.create({
-      data: {
-        actorId: actor.id,
-        action: "event.staff.link_claimed",
-        entityType: "EventStaff",
-        entityId: entry.id,
-        metadata: { eventId, staffName: entry.staffName },
-      },
-    });
-    return { eventId };
-  });
-}
-
 export async function revokeEventStaff(eventId: string, staffRef: string, uid: string) {
   return db.$transaction(async (tx) => {
     const actor = await managerFor(tx, eventId, uid);
@@ -132,8 +89,22 @@ export async function revokeEventStaff(eventId: string, staffRef: string, uid: s
   });
 }
 
-/** Events this account may scan; pass an event (id or address name) to check just that one. */
-export async function listScannerEvents(uid: string, event?: string) {
+/** Events this scanner may scan: a staff link opens its own event only. For an account, pass an event (id or address name) to check just that one. */
+export async function listScannerEvents(who: Scanner, event?: string) {
+  if ("staffKey" in who) {
+    const entry = await staffLinkEntry(db, who.staffKey);
+    if (!entry.openedAt)
+      await db.eventStaff.updateMany({
+        where: { id: entry.id, openedAt: null },
+        data: { openedAt: new Date() },
+      });
+    const own = await db.event.findUniqueOrThrow({
+      where: { id: entry.eventId },
+      select: { id: true, slug: true, title: true, status: true, startDate: true, venueName: true },
+    });
+    return [{ ...own, gateLabel: entry.gateLabel || entry.staffName }];
+  }
+  const { uid } = who;
   const actor = await db.user.findUnique({ where: { authId: uid } });
   if (!actor) return [];
   const only = event ? refWhere(event) : {};

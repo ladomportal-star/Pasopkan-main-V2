@@ -197,7 +197,7 @@ const translations = {
     createStaffLink: "Add staff",
     staffEmailLabel: "Staff name",
     staffEmailPlaceholder: "e.g. Noy",
-    staffAccountHint: "You will get a link for this person. They open it, sign in, and can scan this event only. The first account to open the link keeps it.",
+    staffAccountHint: "You will get a link for this person. They open it and scan. No account needed. The link works for this event only.",
     staffEmailInvalid: "Enter the staff name.",
     staffAlreadyAdded: "This name is already added to this event. Use another name, for example “Noy 2”.",
     staffAddedPending: "Staff added. Send them this link.",
@@ -209,7 +209,7 @@ const translations = {
     showQrCode: "Show QR Code",
     openScanner: "Open Scanner",
     qrCodeModalDesc:
-      "Send this link, or let this person scan the QR code with their phone. It works for one account and this event only.",
+      "Send this link only to this person, or let them scan the QR code with their phone. Anyone with the link can scan tickets for this event. If it is shared by mistake, remove this person and add them again.",
     revoke: "Revoke",
     noStaffLinks:
       "No staff yet. Tap “Add staff” to add the first person.",
@@ -272,7 +272,7 @@ const translations = {
     createStaffLink: "ເພີ່ມພະນັກງານ",
     staffEmailLabel: "ຊື່ພະນັກງານ",
     staffEmailPlaceholder: "ຕົວຢ່າງ: ນ້ອຍ",
-    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງ, ເຂົ້າສູ່ລະບົບ ແລ້ວສະແກນໄດ້ສະເພາະງານນີ້. ບັນຊີທຳອິດທີ່ເປີດລິ້ງຈະເປັນເຈົ້າຂອງລິ້ງ.",
+    staffAccountHint: "ທ່ານຈະໄດ້ລິ້ງສຳລັບຄົນນີ້. ເຂົາເປີດລິ້ງແລ້ວສະແກນໄດ້ເລີຍ, ບໍ່ຕ້ອງມີບັນຊີ. ລິ້ງໃຊ້ໄດ້ສະເພາະງານນີ້.",
     staffEmailInvalid: "ກະລຸນາໃສ່ຊື່ພະນັກງານ.",
     staffAlreadyAdded: "ຊື່ນີ້ມີໃນງານນີ້ແລ້ວ. ໃຊ້ຊື່ອື່ນ, ຕົວຢ່າງ “ນ້ອຍ 2”.",
     staffAddedPending: "ເພີ່ມພະນັກງານແລ້ວ. ສົ່ງລິ້ງນີ້ໃຫ້ເຂົາ.",
@@ -284,7 +284,7 @@ const translations = {
     showQrCode: "ສະແດງ QR Code",
     openScanner: "ເປີດເຄື່ອງສະແກນ",
     qrCodeModalDesc:
-      "ສົ່ງລິ້ງນີ້ ຫຼື ໃຫ້ຄົນນີ້ສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຊ້ໄດ້ກັບບັນຊີດຽວ ແລະ ງານນີ້ເທົ່ານັ້ນ.",
+      "ສົ່ງລິ້ງນີ້ໃຫ້ຄົນນີ້ເທົ່ານັ້ນ ຫຼື ໃຫ້ເຂົາສະແກນ QR ດ້ວຍໂທລະສັບ. ໃຜກໍຕາມທີ່ມີລິ້ງນີ້ ສາມາດສະແກນປີ້ຂອງງານນີ້ໄດ້. ຖ້າສົ່ງຜິດຄົນ, ໃຫ້ລຶບພະນັກງານຄົນນີ້ ແລ້ວເພີ່ມໃໝ່.",
     revoke: "ຍົກເລີກ",
     noStaffLinks:
       "ຍັງບໍ່ມີພະນັກງານ. ກົດ “ເພີ່ມພະນັກງານ” ເພື່ອເພີ່ມຄົນທຳອິດ.",
@@ -2161,7 +2161,7 @@ export default function Account() {
                                     · {staffItem.gateLabel}
                                   </span>
                                 )}
-                                {staffItem.userId ? (
+                                {staffItem.userId || staffItem.openedAt ? (
                                     <span className="text-xs font-bold text-emerald-700 truncate dark:text-emerald-400">
                                       {lang === "lo" ? "ໃຊ້ງານໄດ້" : "Ready"}
                                       {accountName && accountName !== staffDisplayName ? ` · ${accountName}` : ""}

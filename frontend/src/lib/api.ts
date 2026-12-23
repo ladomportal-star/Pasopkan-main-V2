@@ -54,6 +54,8 @@ export interface ApiResult<T = unknown> {
 
 interface RequestOptions {
   token?: string | null;
+  /** A gate staff link, used in place of an account. */
+  staffKey?: string;
   throwOnError?: boolean;
   signal?: AbortSignal;
 }
@@ -216,6 +218,7 @@ export interface EventStaffAssignment {
   userId: string | null;
   staffName: string | null;
   gateLabel: string | null;
+  openedAt: string | null;
   assignedAt: string;
   user: {
     id: string;
@@ -240,6 +243,7 @@ async function request<T>(
     "Content-Type": "application/json",
   };
   const token = authToken(opts.token);
+  if (opts.staffKey) headers["X-Staff-Key"] = opts.staffKey;
   if (token) {
     headers.Authorization = `Bearer ${token}`;
     recordUserActivity();
@@ -680,14 +684,6 @@ export const api = {
       "GET",
       `/checkins?eventId=${encodeURIComponent(eventId)}`,
       undefined,
-      opts,
-    ),
-
-  claimStaffLink: (assignmentId: string, opts?: RequestOptions) =>
-    request<{ eventId: string }>(
-      "POST",
-      `/staff-links/${encodeURIComponent(assignmentId)}/claim`,
-      {},
       opts,
     ),
 

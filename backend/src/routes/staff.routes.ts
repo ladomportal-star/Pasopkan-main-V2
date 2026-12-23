@@ -2,17 +2,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
 import { validate } from "../middlewares/validate.middleware.ts";
-import {
-  assignEventStaff,
-  claimStaffLink,
-  listEventStaff,
-  revokeEventStaff,
-} from "../services/staff.service.ts";
+import { assignEventStaff, listEventStaff, revokeEventStaff } from "../services/staff.service.ts";
 
 const router = Router();
 const eventParams = z.object({ id: z.string().uuid() });
 const staffAssignmentParams = z.object({ id: z.string().uuid(), assignmentId: z.string().uuid() });
-const claimParams = z.object({ assignmentId: z.string().uuid() });
 const assignStaffBody = z.object({
   identifier: z.string().trim().min(1, "Enter a staff name").max(100),
   gateLabel: z.string().trim().max(100).optional(),
@@ -57,16 +51,6 @@ router.delete(
     res.json({
       staff: await revokeEventStaff(req.params.id, req.params.assignmentId, req.user!.uid),
     });
-  },
-);
-
-router.post(
-  "/staff-links/:assignmentId/claim",
-  requireAuth,
-  requireRegisteredUser,
-  validate({ params: claimParams }),
-  async (req, res) => {
-    res.json(await claimStaffLink(req.params.assignmentId, req.user!.uid));
   },
 );
 

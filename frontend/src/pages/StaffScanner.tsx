@@ -34,7 +34,8 @@ import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 
-import { fromStaffKey, scannerPath } from '../lib/staffLink';
+import { hasAccountSession } from '../lib/authAccess';
+import { fromStaffKey, inChatAppBrowser, savedStaffPass, scannerPath, toStaffKey } from '../lib/staffLink';
 import { cameraConstraints } from '../lib/cameraConstraints';
 
 const LazyScanner = React.lazy(
@@ -173,7 +174,22 @@ export default function StaffScanner() {
   const navigate = useNavigate();
   const { lang, toggleLanguage } = useLanguage();
   const { theme } = useTheme();
-  const { user, token, loading: authLoading } = useAuth();
+  const { user, token, loading: accountLoading } = useAuth();
+  // A staff link is a pass of its own: it works with no account and wins over a signed-in one.
+  const [pass] = useState(() => {
+    const key = searchParams.get('k');
+    const linked = key ? fromStaffKey(key) : searchParams.get('staff');
+    const ref = eventRef || searchParams.get('eventId') || '';
+    return { id: linked || (key ? null : savedStaffPass.get(ref)), broken: Boolean(key) && !linked, ref };
+  });
+  const usesLink = Boolean(pass.id) || pass.broken;
+  const signedIn = hasAccountSession(user, token);
+  const authLoading = !usesLink && accountLoading;
+  const canScan = usesLink || signedIn;
+  const auth = useMemo(
+    () => (pass.id ? { token: null, staffKey: pass.id } : { token }),
+    [pass.id, pass.id ? null : token],
+  );
   const t = translations[lang] as unknown as Record<string, string>;
 
 
@@ -182,8 +198,8 @@ export default function StaffScanner() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState(false);
   const [eventsAttempt, setEventsAttempt] = useState(0);
-  // Why the scanner did not open: each staff link is for one event and one account.
-  const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'taken' | 'noEvent' | null>(null);
+  // Why the scanner did not open: each staff link is for one event.
+  const [linkProblem, setLinkProblem] = useState<'noAccess' | 'removed' | 'noEvent' | null>(null);
   const staffLabel =
     scannerEvents.find((ev) => ev.id === eventId)?.gateLabel ||
     searchParams.get('staffLabel') ||
@@ -209,7 +225,7 @@ export default function StaffScanner() {
   const [selectedEvent, setSelectedEvent] = useState<LaoEvent>(emptyEvent);
 
   useEffect(() => {
-    if (authLoading || !user || !token) {
+    if (authLoading || !canScan) {
       setEventsLoading(false);
       return;
     }
@@ -218,41 +234,28 @@ export default function StaffScanner() {
     const load = async () => {
       setEventsError(false);
       setLinkProblem(null);
-      let requested = eventRef || searchParams.get('eventId') || '';
-      const key = searchParams.get('k');
-      const staffLink = key ? fromStaffKey(key) : searchParams.get('staff');
-      if (key && !staffLink) {
-        setEventId('');
-        setLinkProblem('removed');
-        return;
-      }
-      if (staffLink) {
-        // The first account to open a staff link becomes that staff member.
-        const claim = await api.claimStaffLink(staffLink, { token });
-        if (!active) return;
-        if (claim.status === 409 || claim.status === 404) {
-          setEventId('');
-          setLinkProblem(claim.status === 409 ? 'taken' : 'removed');
-          return;
-        }
-        if (!claim.ok || !claim.data) return setEventsError(true);
-        requested = claim.data.eventId;
-      }
-      const res = await api.listScannerEvents(requested || undefined, { token });
+      if (pass.broken) return setLinkProblem('removed');
+      const requested = pass.ref;
+      const res = await api.listScannerEvents(requested || undefined, auth);
       if (!active) return;
+      if (res.status === 410) {
+        savedStaffPass.remove(pass.ref);
+        setEventId('');
+        return setLinkProblem('removed');
+      }
       if (!res.ok) return setEventsError(true);
       const allowed = res.data?.events ?? [];
       // One scanner is for one event. Never pick one: staff would scan at the wrong gate.
-      const match = requested
-        ? allowed[0]
-        : allowed.length === 1
-          ? allowed[0]
-          : undefined;
+      const match = requested || allowed.length === 1 ? allowed[0] : undefined;
       setScannerEvents(match ? [match] : []);
       setEventId(match?.id ?? '');
-      // Show only the event name. This also keeps the private key out of the address bar.
-      if (match && (location.search || location.pathname !== scannerPath(match)))
-        navigate(scannerPath(match), { replace: true });
+      if (match) {
+        if (pass.id) savedStaffPass.set(match.slug || match.id, pass.id);
+        // Show only the event name. This also keeps the private key out of the address bar.
+        const address =
+          scannerPath(match) + (pass.id && inChatAppBrowser() ? `?k=${toStaffKey(pass.id)}` : '');
+        if (address !== location.pathname + location.search) navigate(address, { replace: true });
+      }
       if (!match) setLinkProblem(!requested && allowed.length > 1 ? 'noEvent' : 'noAccess');
     };
     load()
@@ -262,7 +265,7 @@ export default function StaffScanner() {
     return () => {
       active = false;
     };
-  }, [authLoading, user?.id, token, eventsAttempt]);
+  }, [authLoading, canScan, usesLink ? null : user?.id, auth, eventsAttempt]);
 
   useEffect(() => {
     if (!eventId) {
@@ -270,7 +273,7 @@ export default function StaffScanner() {
       return;
     }
     let cancelled = false;
-    api.getEvent(eventId, { token }).then((res) => {
+    api.getEvent(eventId, { token: auth.token }).then((res) => {
       if (cancelled) return;
       if (res.data?.event) {
         const event = fromBackendEvent(res.data.event);
@@ -301,7 +304,7 @@ export default function StaffScanner() {
     return () => {
       cancelled = true;
     };
-  }, [eventId, token, scannerEvents, emptyEvent]);
+  }, [eventId, auth, scannerEvents, emptyEvent]);
 
   const totalCapacity = useMemo(() => {
     if (selectedEvent.ticketTiers && selectedEvent.ticketTiers.length > 0) {
@@ -415,24 +418,24 @@ export default function StaffScanner() {
 
   const refreshCheckins = useCallback(
     async (targetEventId: string) => {
-      if (!targetEventId || !token) {
+      if (!targetEventId) {
         setCheckins([]);
         return;
       }
-      const res = await api.listCheckins(targetEventId, { token });
+      const res = await api.listCheckins(targetEventId, auth);
       if (res.ok && res.data) {
         setCheckins(res.data.checkIns ?? []);
       }
     },
-    [token],
+    [auth],
   );
 
   useEffect(() => {
     setScannedTicket(null);
     setManualCode('');
-    if (!eventId || !token) return;
+    if (!eventId) return;
     void refreshCheckins(eventId);
-  }, [eventId, token, refreshCheckins]);
+  }, [eventId, refreshCheckins]);
 
   const lookupTicket = async (code: string) => {
     const cleanCode = code.trim();
@@ -440,13 +443,13 @@ export default function StaffScanner() {
 
     setBusy(true);
     try {
-      const res = await api.lookupTicket(cleanCode, eventId, { token });
+      const res = await api.lookupTicket(cleanCode, eventId, auth);
       if (activeEventRef.current !== eventId) return;
       // A bad connection says nothing about the ticket, so never call it invalid.
       if (!res.ok && res.status !== 404 && res.status !== 409) {
         setScannedTicket(null);
         showToast(
-          res.status === 403
+          res.status === 403 || res.status === 410
             ? lang === 'lo'
               ? 'ທ່ານບໍ່ມີສິດສະແກນງານນີ້ແລ້ວ. ຕິດຕໍ່ຜູ້ຈັດງານ.'
               : 'You can no longer scan this event. Contact the organizer.'
@@ -633,7 +636,7 @@ export default function StaffScanner() {
           seatLabel: scannedTicket.seat || undefined,
           gate: staffLabel || undefined,
         },
-        { token },
+        auth,
       );
 
       if (!res.ok || !res.data?.checkIn) {
@@ -699,7 +702,7 @@ export default function StaffScanner() {
     );
   }
 
-  if (!user || !token) {
+  if (!canScan) {
     return (
       <div className="min-h-screen grid place-items-center bg-gray-50 p-6 text-adv-slate">
         <div className="max-w-md w-full bg-white rounded-3xl border border-gray-200 p-8 text-center shadow-sm space-y-4">
@@ -709,15 +712,15 @@ export default function StaffScanner() {
           <h1 className="text-xl font-black">{t.staffPortal}</h1>
           <p className="text-sm text-gray-500 font-medium">
             {lang === 'lo'
-              ? 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນເພື່ອກວດສອບປີ້ເຂົ້າງານ.'
-              : 'Please sign in first to verify event tickets.'}
+              ? 'ພະນັກງານ: ເປີດລິ້ງທີ່ຜູ້ຈັດງານສົ່ງໃຫ້ທ່ານອີກຄັ້ງ. ບໍ່ຕ້ອງມີບັນຊີ.'
+              : 'Staff: open the link the organizer sent you again. You do not need an account.'}
           </p>
           <Link
             to="/login"
             state={{ returnTo: location.pathname + location.search }}
             className="inline-block px-6 py-3 rounded-xl bg-adv-orange text-black font-black text-xs shadow-sm hover:opacity-90"
           >
-            {lang === 'lo' ? 'ເຂົ້າສູ່ລະບົບ' : 'Sign In'}
+            {lang === 'lo' ? 'ຜູ້ຈັດງານ: ເຂົ້າສູ່ລະບົບ' : 'Organizer: sign in'}
           </Link>
         </div>
       </div>
@@ -819,10 +822,6 @@ export default function StaffScanner() {
                   lang === 'lo'
                     ? 'ລິ້ງນີ້ໃຊ້ບໍ່ໄດ້ແລ້ວ. ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
                     : 'This link no longer works. Ask the organizer for a new one.',
-                taken:
-                  lang === 'lo'
-                    ? 'ລິ້ງນີ້ຖືກໃຊ້ກັບບັນຊີອື່ນແລ້ວ. ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີນັ້ນ ຫຼື ຂໍລິ້ງໃໝ່ຈາກຜູ້ຈັດງານ.'
-                    : 'Another account already uses this link. Sign in with that account, or ask the organizer for a new link.',
                 noEvent:
                   lang === 'lo'
                     ? 'ເປີດເຄື່ອງສະແກນຈາກລິ້ງພະນັກງານຂອງງານນັ້ນ.'

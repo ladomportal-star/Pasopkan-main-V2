@@ -126,10 +126,11 @@ function AnimatedRoutes() {
         <Route path="/PskAdmin" element={<PageTransition><ApprovalCenter admin /></PageTransition>} />
         <Route path="/admin" element={<Navigate to="/PskAdmin" replace />} />
         <Route path="/create" element={<PageTransition><OrganizerCreateGate /></PageTransition>} />
+        </Route>
+        {/* Gate staff scan with their link and need no account */}
         <Route path="/staff-scan/:eventRef" element={<PageTransition><StaffScanner /></PageTransition>} />
         {/* Staff links sent before the readable address */}
         <Route path="/staff-scanner" element={<PageTransition><StaffScanner /></PageTransition>} />
-        </Route>
         <Route path="/login" element={<PageTransition><Login /></PageTransition>} />
         <Route path="/register" element={<PageTransition><Register /></PageTransition>} />
       </Routes>

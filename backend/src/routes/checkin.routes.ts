@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireRegisteredUser } from "../middlewares/auth.middleware.ts";
+import { requireScanner, scannerOf } from "../middlewares/scanner.middleware.ts";
 import { validate } from "../middlewares/validate.middleware.ts";
 import {
   createCheckinBody,
@@ -14,34 +14,20 @@ const router = Router();
 
 router.get(
   "/checkins/events",
-  requireAuth,
-  requireRegisteredUser,
+  requireScanner,
   validate({ query: scannerEventsQuery }),
   async (req, res) => {
     const event = (req.query.event ?? req.query.eventId) as string | undefined;
-    res.json({ events: await listScannerEvents(req.user!.uid, event) });
+    res.json({ events: await listScannerEvents(scannerOf(req), event) });
   },
 );
-router.get(
-  "/checkins",
-  requireAuth,
-  requireRegisteredUser,
-  validate({ query: listCheckinsQuery }),
-  getCheckins,
-);
+router.get("/checkins", requireScanner, validate({ query: listCheckinsQuery }), getCheckins);
 router.get(
   "/checkins/lookup/:code",
-  requireAuth,
-  requireRegisteredUser,
+  requireScanner,
   validate({ query: lookupQuery }),
   getCheckinLookup,
 );
-router.post(
-  "/checkins",
-  requireAuth,
-  requireRegisteredUser,
-  validate({ body: createCheckinBody }),
-  postCheckin,
-);
+router.post("/checkins", requireScanner, validate({ body: createCheckinBody }), postCheckin);
 
 export default router;

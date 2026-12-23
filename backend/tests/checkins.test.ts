@@ -119,103 +119,115 @@ describe("check-ins", () => {
     expect(after.body.ticket.alreadyCheckedIn).toBe(true);
   });
 
-  it("gives a named staff member access through their link, for that event only", async () => {
+  it("lets a named staff member scan with their link and no account, for that event only", async () => {
     const { event, code } = await ticketCode("Free");
     const host = await as("gate-host");
     const otherEvent = await createEvent(app, host);
-    const account = async (id: string) => {
-      const auth = await as(id);
-      await request(app)
-        .post("/api/account/sync")
-        .set(auth)
-        .send({ email: `${id}@test.local` });
-      return auth;
-    };
     const add = async (name: string) =>
       request(app)
         .post(`/api/events/${event.id}/staff`)
         .set(host)
         .send({ identifier: name, gateLabel: "Gate 2" });
-    const claim = async (id: string, auth: Record<string, string>) =>
-      request(app).post(`/api/staff-links/${id}/claim`).set(auth);
-    const look = async (auth: Record<string, string>, eventId = event.id) =>
-      (await request(app).get(`/api/checkins/lookup/${code}?eventId=${eventId}`).set(auth)).status;
+    const events = (key: string) =>
+      request(app).get("/api/checkins/events").set("X-Staff-Key", key);
+    const look = async (key: string, eventId = event.id) =>
+      request(app).get(`/api/checkins/lookup/${code}?eventId=${eventId}`).set("X-Staff-Key", key);
 
-    const noy = await account("staff-noy");
-    const namesake = await account("staff-namesake");
-    await db.user.updateMany({
-      where: { authId: { in: ["staff-noy", "staff-namesake"] } },
-      data: { firstName: "Noy" },
-    });
-
-    // The name alone opens nothing, whoever has that name.
     const added = await add("Noy");
     expect(added.status).toBe(201);
-    expect(added.body.staff.userId).toBeNull();
+    expect(added.body.staff.openedAt).toBeNull();
     expect((await add(" noy ")).status).toBe(409);
-    expect(await look(noy)).toBe(403);
-    expect(await look(namesake)).toBe(403);
-    expect(
-      (await request(app).post(`/api/events/${event.id}/staff`).set(noy).send({ identifier: "X" }))
-        .status,
-    ).toBe(403);
+    const noy = added.body.staff.id as string;
+    const kham = (await add("Kham")).body.staff.id as string;
 
-    // The organizer can try the link without using it up; then the first account keeps it.
-    const link = added.body.staff.id as string;
-    expect((await claim(link, host)).status).toBe(200);
-    expect((await claim(link, noy)).body.eventId).toBe(event.id);
-    expect((await claim(link, noy)).status).toBe(200);
-    expect((await claim(link, namesake)).status).toBe(409);
-    expect(await look(namesake)).toBe(403);
-
-    // This event only.
-    const events = await request(app).get("/api/checkins/events").set(noy);
-    expect(events.body.events).toEqual([
+    // The link opens its own event only, whatever event is asked for.
+    const mine = await events(noy).query({ event: otherEvent.id });
+    expect(mine.body.events).toEqual([
       expect.objectContaining({ id: event.id, gateLabel: "Gate 2" }),
     ]);
-    const { slug } = await db.event.findUniqueOrThrow({ where: { id: event.id } });
-    const named = await request(app).get("/api/checkins/events").query({ event: slug! }).set(noy);
-    expect(named.body.events).toEqual([expect.objectContaining({ id: event.id, slug })]);
-    const one = await request(app).get(`/api/checkins/events?eventId=${otherEvent.id}`).set(noy);
-    expect(one.body.events).toEqual([]);
-    expect(await look(noy)).toBe(200);
-    expect(await look(noy, otherEvent.id)).toBe(403);
-    expect((await request(app).get(`/api/checkins?eventId=${otherEvent.id}`).set(noy)).status).toBe(
-      403,
-    );
-    const scanned = await request(app)
-      .post("/api/checkins")
-      .set(noy)
-      .send({ ticketCode: code, eventId: event.id });
-    expect(scanned.status).toBe(201);
+    const list = await request(app).get(`/api/events/${event.id}/staff`).set(host);
+    const opened = (id: string) =>
+      list.body.staff.find((s: { id: string }) => s.id === id).openedAt;
+    expect(opened(noy)).toBeTruthy();
+    expect(opened(kham)).toBeNull();
+    expect((await look(noy, otherEvent.id)).status).toBe(403);
+    expect(
+      (await request(app).get(`/api/checkins?eventId=${otherEvent.id}`).set("X-Staff-Key", noy))
+        .status,
+    ).toBe(403);
+    // It is not a login: nothing else opens with it.
+    expect(
+      (await request(app).get(`/api/events/${event.id}/staff`).set("X-Staff-Key", noy)).status,
+    ).toBe(401);
 
-    // Removing them works at once, and the old link stays dead.
-    const removed = await request(app).delete(`/api/events/${event.id}/staff/${link}`).set(host);
-    expect(removed.status).toBe(200);
-    expect(await look(noy)).toBe(403);
-    expect((await claim(link, noy)).status).toBe(404);
+    // Contact details stay hidden from a link that could be forwarded.
+    await db.orderItem.update({
+      where: { ticketCode: code },
+      data: { attendeeEmail: "guest@test.local", attendeePhone: "+8562055501234" },
+    });
+    const seen = await look(noy);
+    expect(seen.status).toBe(200);
+    expect(seen.body.ticket).toMatchObject({ attendeeEmail: null, attendeePhone: "••••1234" });
 
-    // The same person can be added again.
-    const again = await add("Noy");
-    expect(again.status).toBe(201);
-    expect((await claim(again.body.staff.id, noy)).status).toBe(200);
-    expect(await look(noy)).toBe(200);
+    const scanAs = (key: string) =>
+      request(app)
+        .post("/api/checkins")
+        .set("X-Staff-Key", key)
+        .send({ ticketCode: code, eventId: event.id });
+    const first = await scanAs(noy);
+    expect(first.status).toBe(201);
+    expect(first.body.checkIn.checkedInBy).toBe("Noy");
+    expect((await scanAs(noy)).body).toMatchObject({
+      status: "already_checked_in",
+      checkedInByYou: true,
+    });
+    const second = await scanAs(kham);
+    expect(second.body).toMatchObject({ status: "already_checked_in", checkedInByYou: false });
+    // One staff member must never receive another's link secret.
+    const kept = await request(app)
+      .get(`/api/checkins?eventId=${event.id}`)
+      .set("X-Staff-Key", kham);
+    expect(kept.body.checkIns[0].checkedInBy).toBe("Noy");
+    for (const res of [second, kept, await look(kham)]) expect(res.text).not.toContain(noy);
+    const attendees = await request(app)
+      .get(`/api/organizer/events/${event.id}/attendees`)
+      .set(host);
+    expect(attendees.body.attendees[0].checkedInBy).toBe("Noy");
+
+    // Removing them works at once; unknown and broken links are refused the same way.
+    await request(app).delete(`/api/events/${event.id}/staff/${noy}`).set(host).expect(200);
+    expect((await look(noy)).status).toBe(410);
+    expect((await scanAs(noy)).status).toBe(410);
+    expect((await events(noy)).status).toBe(410);
+    expect((await events("00000000-0000-4000-8000-000000000000")).status).toBe(410);
+    expect((await events("not-a-key")).status).toBe(410);
+    expect((await request(app).get("/api/checkins/events")).status).toBe(401);
+    expect((await add("Noy")).status).toBe(201);
   });
 
-  it("lets only one account take a staff link opened by two at once", async () => {
-    const { event } = await ticketCode("Free");
+  it("keeps access for staff whose account was already linked", async () => {
+    const { event, code } = await ticketCode("Free");
+    const host = await as("gate-host");
+    const staff = await as("linked-staff");
+    await request(app).post("/api/account/sync").set(staff).send({});
+    const look = async () =>
+      (await request(app).get(`/api/checkins/lookup/${code}?eventId=${event.id}`).set(staff))
+        .status;
+    expect(await look()).toBe(403);
     const added = await request(app)
       .post(`/api/events/${event.id}/staff`)
-      .set(await as("gate-host"))
-      .send({ identifier: "Kham" });
-    const auths = await Promise.all([as("race-one"), as("race-two")]);
-    for (const auth of auths) await request(app).post("/api/account/sync").set(auth).send({});
-    const results = await Promise.all(
-      auths.map((auth) =>
-        request(app).post(`/api/staff-links/${added.body.staff.id}/claim`).set(auth),
-      ),
-    );
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      .set(host)
+      .send({ identifier: "Linked" });
+    const user = await db.user.findUniqueOrThrow({ where: { authId: "linked-staff" } });
+    await db.eventStaff.update({ where: { id: added.body.staff.id }, data: { userId: user.id } });
+    const events = await request(app).get("/api/checkins/events").set(staff);
+    expect(events.body.events).toEqual([expect.objectContaining({ id: event.id })]);
+    expect(await look()).toBe(200);
+    await request(app)
+      .delete(`/api/events/${event.id}/staff/${added.body.staff.id}`)
+      .set(host)
+      .expect(200);
+    expect(await look()).toBe(403);
   });
 
   it("does not move a used ticket to another day or sell past the limit at the desk", async () => {
