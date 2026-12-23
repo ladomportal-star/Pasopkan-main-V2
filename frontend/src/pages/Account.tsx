@@ -15,7 +15,6 @@ import {
   MapPin,
   Plus,
   CheckCircle2,
-  XCircle,
   X,
   AlertCircle,
   AlertTriangle,
@@ -63,7 +62,7 @@ import {
 } from "../lib/api";
 import { motion, AnimatePresence } from "motion/react";
 import { LaoEvent, Coupon } from "../data/events";
-import { fromBackendEvent, toEventPayload } from "../lib/eventPayload";
+import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import { formatLocationDisplay } from "../lib/laosLocations";
 import { useAuth } from "../context/AuthContext";
@@ -373,6 +372,8 @@ export default function Account() {
   const organizerAccess = Boolean(user?.id && organizerAccessUid === user.id);
   const eventOwnerRef = useRef(user?.id);
   eventOwnerRef.current = user?.id;
+  const loadedUserRef = useRef<string | undefined>(undefined);
+  const [accountReload, setAccountReload] = useState(0);
 
   const noEvent = useMemo(
     () =>
@@ -444,6 +445,7 @@ export default function Account() {
     accountName: "",
     accountNumber: "",
   });
+  const [revokingStaffId, setRevokingStaffId] = useState("");
   const [showBankConfirmModal, setShowBankConfirmModal] = useState(false);
   const [isSavingBank, setIsSavingBank] = useState(false);
   const [payoutRows, setPayoutRows] = useState<OrganizerPayoutRow[]>([]);
@@ -608,9 +610,14 @@ export default function Account() {
 
   useEffect(() => {
     let cancelled = false;
-    setOrganizerAccessUid(null);
-    setMyEvents([]);
-    setSelectedEventId("");
+    // A renewed sign-in token (about hourly) reloads in the background, without closing the
+    // event the organizer is working on.
+    if (loadedUserRef.current !== user?.id) {
+      loadedUserRef.current = user?.id;
+      setOrganizerAccessUid(null);
+      setMyEvents([]);
+      setSelectedEventId("");
+    }
     setEventsLoadError(false);
     if (user && token) {
       api
@@ -631,7 +638,7 @@ export default function Account() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, token, loadMyEvents]);
+  }, [user?.id, token, loadMyEvents, accountReload]);
 
   useEffect(() => {
     setAttendeeRows([]);
@@ -697,7 +704,7 @@ export default function Account() {
       unitPriceKip: row.unitPriceKip || 0,
       purchaseDate: row.paidAt || row.createdAt || "",
       visitDate:
-        row.selectedDate || (row.paidAt ? row.paidAt.slice(0, 10) : ""),
+        row.selectedDate || "",
       timeSlot: row.selectedTime || "",
       isCheckedIn:
         row.status === "checked_in" || Boolean(row.checkedInAt),
@@ -1322,36 +1329,17 @@ export default function Account() {
     }
   };
 
+  // Fill the host form when another event is opened. Background refreshes of the same event
+  // must not run this: they would erase what the organizer is typing.
   useEffect(() => {
     if (!selectedEvent?.id) return;
-    const osl = (selectedEvent.organizerSocialLinks || {}) as Record<string, any>;
-    setEventOrganizerName(osl.eventOrganizerName || selectedEvent.organizer || "");
-    setEventOrganizerBio(
-      osl.eventOrganizerBio ||
-      osl.eventOrganizerInfo ||
-      selectedEvent.organizerBio ||
-      selectedEvent.organizerInfo ||
-      ""
-    );
-    setEventOrganizerLogo(osl.eventOrganizerLogo || selectedEvent.organizerLogo || "");
-    setEventOrganizerEmail(osl.eventOrganizerEmail || selectedEvent.organizerEmail || "");
-    setEventOrganizerPhone(
-      osl.eventOrganizerPhone ||
-      selectedEvent.organizerPhone ||
-      selectedEvent.organizerContact ||
-      ""
-    );
-  }, [
-    selectedEvent?.id,
-    selectedEvent?.organizer,
-    selectedEvent?.organizerBio,
-    selectedEvent?.organizerInfo,
-    selectedEvent?.organizerLogo,
-    selectedEvent?.organizerEmail,
-    selectedEvent?.organizerPhone,
-    selectedEvent?.organizerContact,
-    selectedEvent?.organizerSocialLinks,
-  ]);
+    setEventOrganizerName(selectedEvent.organizer || "");
+    setEventOrganizerBio(selectedEvent.organizerInfo || "");
+    setEventOrganizerLogo(selectedEvent.organizerLogo || "");
+    setEventOrganizerEmail(selectedEvent.organizerEmail || "");
+    setEventOrganizerPhone(selectedEvent.organizerPhone || "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedEvent?.id]);
 
   const handleEventLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1379,52 +1367,45 @@ export default function Account() {
 
   const handleSaveEventProfile = async () => {
     if (!selectedEvent?.id) return;
+    const name = eventOrganizerName.trim();
+    const email = eventOrganizerEmail.trim();
+    if (!name || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      addToast(
+        !name
+          ? lang === "lo"
+            ? "ກະລຸນາປ້ອນຊື່ຜູ້ຈັດງານ"
+            : "Please enter the host name"
+          : lang === "lo"
+            ? "ອີເມວບໍ່ຖືກຕ້ອງ"
+            : "Please enter a valid email",
+        "error",
+      );
+      return;
+    }
     setIsSavingEventProfile(true);
     try {
       const updatedSocialLinks: Record<string, any> = {
-        ...((selectedEvent.organizerSocialLinks || {}) as Record<string, any>),
-        eventOrganizerName: eventOrganizerName.trim(),
+        ...withoutDisplayUrls(selectedEvent.organizerSocialLinks as any),
+        eventOrganizerName: name,
         eventOrganizerBio: eventOrganizerBio.trim(),
-        eventOrganizerLogo: eventOrganizerLogo,
-        eventOrganizerEmail: eventOrganizerEmail.trim(),
+        eventOrganizerLogo:
+          selectedEvent.mediaReferences?.[eventOrganizerLogo] ?? eventOrganizerLogo,
+        eventOrganizerEmail: email,
         eventOrganizerPhone: eventOrganizerPhone.trim(),
       };
 
-      const payload = {
-        privateDetails: {
-          ...(selectedEvent.privateDetails || {}),
-          organizerSocialLinks: updatedSocialLinks,
-        },
-        organizer: {
-          name: eventOrganizerName.trim() || selectedEvent.organizer || "Organizer",
-          description: eventOrganizerBio.trim() || selectedEvent.organizerInfo || "",
-          logoUrl: eventOrganizerLogo || selectedEvent.organizerLogo || null,
-          contactEmail: eventOrganizerEmail.trim() || null,
-          contactPhone: eventOrganizerPhone.trim() || null,
-        },
-      };
-
-      const res = await api.updateEvent(String(selectedEvent.id), payload, { token });
+      // Only this event's host details: the account's own organizer record is shared by all
+      // of the organizer's events.
+      const res = await api.updateEvent(
+        String(selectedEvent.id),
+        { privateDetails: { organizerSocialLinks: updatedSocialLinks } },
+        { token },
+      );
       if (!res.ok) {
         throw new Error(res.error || "Failed to update event owner profile");
       }
 
-      setMyEvents((prev) =>
-        prev.map((e) =>
-          String(e.id) === String(selectedEvent.id)
-            ? {
-                ...e,
-                organizer: eventOrganizerName.trim() || e.organizer,
-                organizerInfo: eventOrganizerBio.trim(),
-                organizerBio: eventOrganizerBio.trim(),
-                organizerLogo: eventOrganizerLogo,
-                organizerEmail: eventOrganizerEmail.trim(),
-                organizerPhone: eventOrganizerPhone.trim(),
-                organizerSocialLinks: updatedSocialLinks,
-              }
-            : e
-        )
-      );
+      await loadMyEvents();
 
       addToast(
         lang === "lo"
@@ -1479,6 +1460,15 @@ export default function Account() {
       }
     }
   }, [showScanner, lang]);
+
+  /** Named only when the event is not simply on sale. */
+  const statusLabel = (status: unknown) =>
+    ({
+      pending_review: lang === "lo" ? "ລໍຖ້າອະນຸມັດ" : "Pending Approval",
+      sold_out: lang === "lo" ? "ຂາຍໝົດແລ້ວ" : "Sold out",
+      cancelled: lang === "lo" ? "ຍົກເລີກແລ້ວ" : "Cancelled",
+      completed: lang === "lo" ? "ຈົບແລ້ວ" : "Completed",
+    })[String(status)] ?? "";
 
   const menuItems = [
     {
@@ -1564,6 +1554,24 @@ export default function Account() {
             {t.settings}
           </h1>
         </div>
+
+        {eventsLoadError && (
+          <div
+            role="alert"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          >
+            {lang === "lo"
+              ? "ໂຫຼດຂໍ້ມູນບັນຊີບໍ່ຄົບ. ກະລຸນາລອງໃໝ່."
+              : "Some of your account could not be loaded. Please try again."}
+            <button
+              type="button"
+              onClick={() => setAccountReload((n) => n + 1)}
+              className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              {lang === "lo" ? "ລອງໃໝ່" : "Try again"}
+            </button>
+          </div>
+        )}
 
         {/* Tabs - Mobile Segmented Pill Bar */}
         {organizerAccess && (
@@ -1770,17 +1778,6 @@ export default function Account() {
         {/* TAB 2: MANAGE EVENT */}
         {organizerAccess && (
           <div className={activeTab === "my-event" ? "block" : "hidden"}>
-            {eventsLoadError && (
-              <p
-                role="alert"
-                className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-              >
-                {lang === "lo"
-                  ? "ບໍ່ສາມາດໂຫຼດງານຂອງທ່ານໄດ້. ກະລຸນາໂຫຼດໜ້າໃໝ່."
-                  : "Could not load your events. Please reload the page."}
-              </p>
-            )}
-
             <div className="mb-6 sm:mb-8">
               <h2
                 className={`text-xl sm:text-2xl font-bold transition-colors ${
@@ -1819,7 +1816,7 @@ export default function Account() {
                       }
                     >
                       {event.title}
-                      {event.status === "pending" ? " (Pending Approval)" : ""}
+                      {statusLabel(event.status) ? ` (${statusLabel(event.status)})` : ""}
                     </option>
                   ))}
                 </select>
@@ -1829,7 +1826,7 @@ export default function Account() {
               </div>
             </div>
 
-            {myEvents.length === 0 && (
+            {myEvents.length === 0 && !eventsLoadError && (
               <div className="rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
                 {lang === "lo"
                   ? "ຍັງບໍ່ມີກິດຈະກຳຂອງທ່ານໃນລະບົບ"
@@ -1882,7 +1879,24 @@ export default function Account() {
 
                 {manageEventSubTab === "overview" && (
                   <>
-                    <AccountMiniDashboard
+                    {attendeesLoadError && (
+                  <div
+                    role="alert"
+                    className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+                  >
+                    {lang === "lo"
+                      ? "ໂຫຼດລາຍຊື່ຜູ້ຊື້ປີ້ບໍ່ສຳເລັດ. ຕົວເລກລຸ່ມນີ້ອາດບໍ່ຄົບ."
+                      : "Could not load ticket buyers. The numbers below may be incomplete."}
+                    <button
+                      type="button"
+                      onClick={() => void refreshEventAttendees(selectedEventId)}
+                      className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      {lang === "lo" ? "ລອງໃໝ່" : "Try again"}
+                    </button>
+                  </div>
+                )}
+                <AccountMiniDashboard
                       theme={theme}
                       lang={lang}
                       isSingleEvent={true}
@@ -1944,17 +1958,17 @@ export default function Account() {
                               {lang === "lo" ? "ການຈອງ" : "Booking"}
                             </span>
                           )}
-                          {selectedEvent.status === "pending" && (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase tracking-wider shrink-0 border border-amber-200 dark:border-amber-800">
-                              {lang === "lo"
-                                ? "ລໍຖ້າອະນຸມັດ"
-                                : "Pending Approval"}
-                            </span>
-                          )}
-                          {selectedEvent.status === "rejected" && (
-                            <span className="px-2.5 py-1 rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-[10px] font-black uppercase tracking-wider shrink-0 border border-red-200 dark:border-red-800 flex items-center gap-1">
-                              <XCircle className="w-3 h-3" />
-                              {lang === "lo" ? "ຖືກປະຕິເສດ" : "Rejected"}
+                          {statusLabel(selectedEvent.status) && (
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 border ${
+                                selectedEvent.status === "pending_review"
+                                  ? "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800"
+                                  : selectedEvent.status === "cancelled"
+                                    ? "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800"
+                                    : "bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 border-gray-200 dark:border-zinc-700"
+                              }`}
+                            >
+                              {statusLabel(selectedEvent.status)}
                             </span>
                           )}
                         </div>
@@ -2040,40 +2054,6 @@ export default function Account() {
                       </div>
                     </div>
 
-                    {selectedEvent.status === "rejected" && (
-                      <div className="mt-4 p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-left">
-                        <div className="flex items-start gap-3">
-                          <div className="p-2 rounded-xl bg-red-100 dark:bg-red-900/60 text-red-600 dark:text-red-400 shrink-0">
-                            <AlertCircle className="w-5 h-5" />
-                          </div>
-                          <div className="flex-1">
-                            <h4 className="font-bold text-red-900 dark:text-red-200 text-sm">
-                              {lang === "lo"
-                                ? "ກິດຈະກຳນີ້ຖືກປະຕິເສດໂດຍແອດມິນ"
-                                : "Event Submission Rejected by Administrator"}
-                            </h4>
-                            <p className="text-xs text-red-700 dark:text-red-300 mt-1 leading-relaxed">
-                              {selectedEvent.rejectionReason
-                                ? `${lang === "lo" ? "ເຫດຜົນ: " : "Reason: "}${selectedEvent.rejectionReason}`
-                                : lang === "lo"
-                                  ? "ກະລຸນາກວດສອບ ແລະ ແກ້ໄຂຂໍ້ມູນກິດຈະກຳ ຈາກນັ້ນສົ່ງໃໝ່ເພື່ອຮັບການກວດສອບ."
-                                  : "Please update your event details, ticket setup, or cover image and resubmit."}
-                            </p>
-                            <Link
-                              to={`/create?adminEdit=${selectedEvent.id}`}
-                              className="inline-flex items-center gap-1.5 mt-3 px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition-colors shadow-sm"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                              <span>
-                                {lang === "lo"
-                                  ? "ແກ້ໄຂ ແລະ ສົ່ງໃໝ່"
-                                  : "Edit & Resubmit"}
-                              </span>
-                            </Link>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
 
                   {/* Scan QR Code Primary Button */}
@@ -2230,13 +2210,25 @@ export default function Account() {
 
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    void handleRevokeStaff(staffItem.id)
-                                  }
+                                  onClick={() => {
+                                    // Two taps: a slip would lock staff out at the gate.
+                                    if (revokingStaffId !== staffItem.id) {
+                                      setRevokingStaffId(staffItem.id);
+                                      return;
+                                    }
+                                    setRevokingStaffId("");
+                                    void handleRevokeStaff(staffItem.id);
+                                  }}
+                                  onBlur={() => setRevokingStaffId("")}
                                   title={t.revoke}
-                                  className="h-10 w-10 shrink-0 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 text-xs font-bold transition-all flex items-center justify-center cursor-pointer"
+                                  aria-label={t.revoke}
+                                  className="h-10 min-w-10 px-2 shrink-0 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 text-xs font-bold transition-all flex items-center justify-center cursor-pointer"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  {revokingStaffId === staffItem.id ? (
+                                    lang === "lo" ? "ຢືນຢັນລຶບ?" : "Remove?"
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
                                 </button>
                               </div>
                             </div>
@@ -2270,8 +2262,7 @@ export default function Account() {
                   ) : (
                     <>
                       {/* Seating Map (Only visible if event has one) */}
-                      {(selectedEvent.hasSeating === true ||
-                        String(selectedEvent.hasSeating) === "true") && (
+                      {selectedEvent.hasSeating && selectedEvent.zoneImage && (
                         <div
                           className={`rounded-3xl sm:rounded-[2.5rem] p-5 sm:p-8 shadow-sm border transition-all ${
                             theme === "dark"
@@ -2298,10 +2289,7 @@ export default function Account() {
                             }`}
                           >
                             <img
-                              src={
-                                selectedEvent.zoneImage ||
-                                "/src/assets/images/seating_map_layout_1782798956470.jpg"
-                              }
+                              src={selectedEvent.zoneImage}
                               alt="Seating Map Layout"
                               className="w-full h-auto max-h-60 sm:max-h-80 object-contain rounded-xl"
                               referrerPolicy="no-referrer"
@@ -2426,17 +2414,6 @@ export default function Account() {
                           </div>
                         </div>
 
-                        {attendeesLoadError && (
-                          <div
-                            role="alert"
-                            className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-                          >
-                            {lang === "lo"
-                              ? "ໂຫຼດລາຍຊື່ຈາກ Backend ບໍ່ສຳເລັດ. ກະລຸນາລອງໃໝ່."
-                              : "Could not load attendees from the backend. Please try again."}
-                          </div>
-                        )}
-
                         {/* 3 Status Pills */}
                         <div className="mb-5">
                           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 p-1.5 bg-gray-100/80 dark:bg-zinc-950/60 rounded-xl sm:rounded-2xl border border-gray-200/50 dark:border-zinc-850">
@@ -2537,7 +2514,7 @@ export default function Account() {
                                   : "Loading ticket buyers..."}
                               </span>
                             </div>
-                          ) : filteredAttendees.length === 0 ? (
+                          ) : attendeesLoadError && eventAttendees.length === 0 ? null : filteredAttendees.length === 0 ? (
                             <div
                               className={`py-12 px-4 text-center rounded-2xl border border-dashed ${
                                 theme === "dark"
@@ -2834,8 +2811,8 @@ export default function Account() {
                     </h4>
                     <p className="text-gray-500 dark:text-zinc-400">
                       {lang === "lo"
-                        ? "ທຸກໆງານຂອງທ່ານຈະມີໂປຣໄຟລ໌, ໂລໂກ້, Bio ແລະ ຊ່ອງທາງຕິດຕໍ່ສະເພາະເປັນຂອງຕົນເອງ. ການປັບປຸງຂໍ້ມູນໃນໜ້ານີ້ຈະສະແດງສະເພາະໃນໜ້າລາຍລະອຽດຂອງງານນີ້ເທົ່ານັ້ນ ແລະ ບໍ່ກະທົບກັບງານອື່ນຂອງທ່ານ."
-                        : "Every event has its own independent owner profile, logo, bio, and contact channels. Updates made here apply directly to this event's public details page without affecting your other events."}
+                        ? "ທຸກໆງານຂອງທ່ານຈະມີໂປຣໄຟລ໌, ໂລໂກ້ ແລະ Bio ສະເພາະເປັນຂອງຕົນເອງ. ການປັບປຸງຂໍ້ມູນໃນໜ້ານີ້ຈະສະແດງສະເພາະໃນໜ້າລາຍລະອຽດຂອງງານນີ້ເທົ່ານັ້ນ ແລະ ບໍ່ກະທົບກັບງານອື່ນຂອງທ່ານ."
+                        : "Every event has its own host name, logo and bio. Updates made here apply directly to this event's public details page without affecting your other events."}
                     </p>
                   </div>
                 </div>
@@ -2976,8 +2953,13 @@ export default function Account() {
                     {/* Contact Channels */}
                     <div className="pt-2 border-t border-gray-100 dark:border-zinc-800">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-                        {lang === "lo" ? "ຊ່ອງທາງຕິດຕໍ່ໂດຍກົງ" : "Direct Contact Info"}
+                        {lang === "lo" ? "ຊ່ອງທາງຕິດຕໍ່" : "Contact Info"}
                       </h4>
+                      <p className="-mt-2 mb-3 text-xs text-gray-400 font-medium">
+                        {lang === "lo"
+                          ? "ສຳລັບທີມງານ Pasopkan ເທົ່ານັ້ນ. ຜູ້ຊື້ປີ້ຈະບໍ່ເຫັນ."
+                          : "Only for the Pasopkan team. Ticket buyers do not see this."}
+                      </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] font-bold text-gray-400 mb-1">
@@ -3100,23 +3082,6 @@ export default function Account() {
                         </p>
                       </div>
 
-                      {/* Contact badges preview */}
-                      {(eventOrganizerEmail || eventOrganizerPhone) && (
-                        <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-1.5">
-                          {eventOrganizerEmail && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200/60 text-[10px] font-semibold">
-                              <Mail className="w-2.5 h-2.5 text-adv-orange" />
-                              <span className="truncate max-w-[120px]">{eventOrganizerEmail}</span>
-                            </span>
-                          )}
-                          {eventOrganizerPhone && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200/60 text-[10px] font-semibold">
-                              <Phone className="w-2.5 h-2.5 text-adv-orange" />
-                              <span>{eventOrganizerPhone}</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>

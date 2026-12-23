@@ -294,3 +294,50 @@ describe("server enforcement of organizer settings", () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   });
 });
+
+describe("host details of one event", () => {
+  const organizer = {
+    name: "Account name",
+    description: "Account bio",
+    logoUrl: "https://x/a.png",
+  };
+  const load = (organizerSocialLinks: Record<string, unknown>) =>
+    fromBackendEvent({ id: "e", title: "E", organizer, privateDetails: { organizerSocialLinks } });
+
+  it("uses the account's details only where the event has none", () => {
+    expect(load({})).toMatchObject({
+      organizer: "Account name",
+      organizerInfo: "Account bio",
+      organizerLogo: "https://x/a.png",
+    });
+    // Cleared for this event: the account's must not come back.
+    const cleared = load({
+      eventOrganizerName: "Event host",
+      eventOrganizerBio: "",
+      eventOrganizerLogo: "",
+      eventOrganizerLogoDisplay: "https://x/old.png",
+    });
+    expect(cleared).toMatchObject({
+      organizer: "Event host",
+      organizerInfo: "",
+      organizerLogo: "",
+    });
+  });
+
+  it("saves what the event form says, without temporary display URLs", () => {
+    const event = load({
+      facebook: "fb",
+      eventOrganizerName: "Old host",
+      eventOrganizerLogo: "storage://listing-media/u/1.png",
+      eventOrganizerLogoDisplay: "https://x/1.png",
+    });
+    const links = toEventPayload({ ...event, organizer: "New host" }).privateDetails
+      .organizerSocialLinks;
+    expect(links).toMatchObject({
+      facebook: "fb",
+      eventOrganizerName: "New host",
+      eventOrganizerLogo: "storage://listing-media/u/1.png",
+    });
+    expect(links).not.toHaveProperty("eventOrganizerLogoDisplay");
+  });
+});
