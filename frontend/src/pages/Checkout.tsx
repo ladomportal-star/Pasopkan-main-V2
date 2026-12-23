@@ -262,6 +262,13 @@ export default function Checkout() {
     string
   >;
   const currency = lang === "lo" ? "ກີບ" : "Kip";
+  // Prices read "Free" instead of "0 Kip", as they do on the event page.
+  const formatPrice = (amount: number) =>
+    amount === 0
+      ? lang === "lo"
+        ? "ຟຣີ"
+        : "Free"
+      : `${amount.toLocaleString()} ${currency}`;
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as CheckoutState;
@@ -600,6 +607,10 @@ export default function Checkout() {
     return true;
   };
 
+  // Each free ticket type is its own order. Remember the confirmed ones so trying again
+  // after a later type fails does not register the attendee twice.
+  const confirmedTierIds = useRef(new Set<string>());
+
   // The backend calculates the authoritative total. Free orders are confirmed
   // immediately; paid orders return a provider checkout/deep link.
   const createRealOrder = async (bankId: string | null): Promise<{
@@ -654,9 +665,15 @@ export default function Checkout() {
         lastName: o.lastName.trim() || undefined,
         email: o.email.trim() || undefined,
         phone: o.phone.trim() || undefined,
-        customAnswers: o.customAnswers,
+        // The organizer sees these next to the answers to their own questions.
+        customAnswers: {
+          ...o.customAnswers,
+          ...(asked.has("gender") && o.gender ? { "Gender / ເພດ": o.gender } : {}),
+          ...(asked.has("dob") && o.dob ? { "Date of birth / ວັນເດືອນປີເກີດ": o.dob } : {}),
+        },
       }));
       offset += group.quantity;
+      if (confirmedTierIds.current.has(String(group.tier.id))) continue;
 
       const paymentMethod = (bankId as
         | "bcel"
@@ -702,8 +719,16 @@ export default function Checkout() {
                   : lang === "lo"
                     ? "ບໍ່ສາມາດຈອງປີ້ໄດ້. ກະລຸນາກວດຂໍ້ມູນແລ້ວລອງໃໝ່."
                     : "We couldn't complete your ticket order. Please review your details and try again.";
+        const confirmedNames = groups
+          .filter((g) => confirmedTierIds.current.has(String(g.tier.id)))
+          .map((g) => g.tier.name)
+          .join(", ");
         void showErrorAlert(
-          message,
+          confirmedNames
+            ? lang === "lo"
+              ? `"${confirmedNames}" ຈອງສຳເລັດແລ້ວ ແລະ ຢູ່ໃນປີ້ຂອງຂ້ອຍ. "${group.tier.name}" ຍັງຈອງບໍ່ໄດ້: ${message}`
+              : `"${confirmedNames}" is confirmed and is in My Tickets. "${group.tier.name}" was not booked: ${message}`
+            : message,
           lang,
           lang === "lo" ? "ຈອງປີ້ບໍ່ສຳເລັດ" : "Ticket order failed",
         );
@@ -749,6 +774,7 @@ export default function Checkout() {
         );
         return null;
       }
+      confirmedTierIds.current.add(String(group.tier.id));
     }
     return { checkoutUrl: null, qrCode: null, deepLink: null, reference: null, expiresAt: null };
   };
@@ -933,7 +959,7 @@ export default function Checkout() {
                   {qty}x {tItem.name}
                 </span>
                 <span className="font-mono text-adv-orange">
-                  {(tItem.price * qty).toLocaleString()} {currency}
+                  {formatPrice(tItem.price * qty)}
                 </span>
               </div>
             ))}
@@ -944,7 +970,7 @@ export default function Checkout() {
               {quantity}x {itemName}
             </span>
             <span>
-              {subtotal.toLocaleString()} {currency}
+              {formatPrice(subtotal)}
             </span>
           </div>
         )}
@@ -968,7 +994,7 @@ export default function Checkout() {
             {t.total}
           </span>
           <span className="text-xl sm:text-2xl font-black text-adv-orange">
-            {total.toLocaleString()} {currency}
+            {formatPrice(total)}
           </span>
         </div>
       </div>
@@ -1040,7 +1066,7 @@ export default function Checkout() {
                 {lang === "lo" ? "ຍອດຊຳລະ" : "Amount due"}
               </p>
               <p className="mt-1 text-xl font-black tracking-tight text-adv-orange sm:text-2xl">
-                {total.toLocaleString()} {currency}
+                {formatPrice(total)}
               </p>
             </div>
             <div className="flex items-center justify-between gap-3 px-1 py-2">
@@ -1146,11 +1172,11 @@ export default function Checkout() {
                   Ticket Detail
                 </div>
                 <div className="font-bold text-adv-slate text-lg">
-                  {quantity}x {itemName}
+                  {selectedTiersList.length > 0 ? itemName : `${quantity}x ${itemName}`}
                 </div>
               </div>
               <div className="text-xl font-bold text-adv-orange">
-                {total.toLocaleString()} {currency}
+                {formatPrice(total)}
               </div>
             </div>
           </div>
@@ -1356,17 +1382,6 @@ export default function Checkout() {
                             <input
                               type="tel"
                               inputMode="numeric"
-                              maxLength={
-                                owner.phone.startsWith("856020")
-                                  ? 14
-                                  : owner.phone.startsWith("85620")
-                                    ? 13
-                                    : owner.phone.startsWith("856")
-                                      ? 14
-                                      : owner.phone.startsWith("020")
-                                        ? 11
-                                        : 10
-                              }
                               value={owner.phone || ""}
                               onChange={(e) =>
                                 handleTicketOwnerChange(
