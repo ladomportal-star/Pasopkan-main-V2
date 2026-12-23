@@ -699,8 +699,12 @@ export default function Checkout() {
         attendees,
       });
       if (!res.ok) {
-        const message =
-          res.status === 409
+        const limit = /limit is (\d+) per person and you already have (\d+)/.exec(res.error ?? "");
+        const message = limit
+          ? lang === "lo"
+            ? `ຈຳກັດ ${limit[1]} ປີ້ຕໍ່ຄົນ${event.dateType === "booking" ? "ຕໍ່ມື້" : ""}. ທ່ານມີແລ້ວ ${limit[2]} ປີ້.`
+            : `The limit is ${limit[1]} ticket(s) per person${event.dateType === "booking" ? " per day" : ""}. You already have ${limit[2]}.`
+          : res.status === 409
             ? lang === "lo"
               ? "ປີ້ອາດຈະໝົດ ຫຼືຂໍ້ມູນການຈອງປ່ຽນແປງ. ກະລຸນາເລືອກອີກຄັ້ງ."
               : "Tickets may have sold out or the booking changed. Please review your selection."

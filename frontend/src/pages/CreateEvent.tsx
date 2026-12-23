@@ -271,7 +271,7 @@ const translations = {
       "Let attendees request refunds up to 48 hours before the event starts. Free tickets can always be cancelled until then.",
     maxTicketsPerUser: "Max Tickets Per User",
     maxTicketsPerUserDesc:
-      "Limit the number of tickets a single user can purchase.",
+      "The most tickets one person can have for this event, across all their orders. For bookings, this is per day.",
     ticketUnit: "Ticket",
     ticketsUnit: "Tickets",
     dateType: "Date Type",
@@ -554,7 +554,7 @@ const translations = {
     allowRefundsDesc:
       "ໃຫ້ຜູ້ເຂົ້າຮ່ວມຮ້ອງຂໍຄືນເງິນໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນ event ເລີ່ມຕົ້ນ. ປີ້ຟຣີຍົກເລີກໄດ້ສະເໝີພາຍໃນເວລານີ້.",
     maxTicketsPerUser: "ຈຳນວນປີ້ສູງສຸດຕໍ່ຜູ້ໃຊ້",
-    maxTicketsPerUserDesc: "ຈຳກັດຈຳນວນປີ້ທີ່ຜູ້ໃຊ້ໜຶ່ງຄົນສາມາດຊື້ໄດ້.",
+    maxTicketsPerUserDesc: "ຈຳນວນປີ້ສູງສຸດທີ່ 1 ຄົນມີໄດ້ ລວມທຸກຄັ້ງທີ່ສັ່ງ. ສຳລັບການຈອງ ແມ່ນນັບຕໍ່ມື້.",
     ticketUnit: "ປີ້",
     ticketsUnit: "ປີ້",
     dateType: "ປະເພດວັນທີ",

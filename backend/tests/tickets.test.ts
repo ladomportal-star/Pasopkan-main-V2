@@ -130,6 +130,41 @@ describe("tickets", () => {
     ).toBe(422);
   });
 
+  it("counts every ticket a person holds toward the organizer's limit", async () => {
+    const event = await createEvent(app, await as("org"), {
+      tiers: [
+        { name: "Free A", priceKip: 0, quantityTotal: 20 },
+        { name: "Free B", priceKip: 0, quantityTotal: 20 },
+      ],
+    });
+    await db.event.update({ where: { id: event.id }, data: { maxTicketsPerOrder: 2 } });
+    const [a, b] = event.tiers.map((t) => t.id);
+    const take = (who: string, tierId: string, quantity: number) =>
+      buy(who, { eventId: event.id, tierId, quantity });
+
+    expect((await take("limited", a, 3)).status).toBe(422);
+    const first = await take("limited", a, 2);
+    expect(first.status).toBe(200);
+    // Neither a second order nor another ticket type gets around the limit.
+    const more = await take("limited", a, 1);
+    expect(more.status).toBe(422);
+    expect(more.body.error).toBe("The limit is 2 per person and you already have 2");
+    expect((await take("limited", b, 1)).status).toBe(422);
+    // Other people are not affected.
+    expect((await take("someone-new", a, 2)).status).toBe(200);
+
+    // Cancelling makes room again.
+    await request(app)
+      .post(`/api/tickets/${first.body.order.id}/refund`)
+      .set(await as("limited"))
+      .send({});
+    expect((await take("limited", b, 2)).status).toBe(200);
+
+    // Simultaneous orders cannot both pass the check.
+    const race = await Promise.all([take("racer", a, 2), take("racer", a, 2), take("racer", b, 2)]);
+    expect(race.map((r) => r.status).sort()).toEqual([200, 422, 422]);
+  });
+
   it("lists only the caller's own orders", async () => {
     const event = await createEvent(app, await as("org"));
     await buy("owner-of-order", {
