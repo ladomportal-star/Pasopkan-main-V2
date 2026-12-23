@@ -82,6 +82,8 @@ const translations = {
       cancel: 'Cancel',
       refundSuccess: 'Refund request submitted successfully!',
       refundInProgress: 'Refund in Progress',
+      refundWaiting: 'Refund waiting for approval',
+      refundWaitingDesc: 'Your ticket still works until the refund is approved. If you use it, you will not get a refund.',
       refundStepSubmitted: 'Request Sent',
       refundStepProcessing: 'Bank Review',
       refundStepCompleted: 'Funds Credited',
@@ -168,6 +170,8 @@ const translations = {
       cancel: 'ຍົກເລີກ',
       refundSuccess: 'ສົ່ງຄຳຮ້ອງຂໍຄືນເງິນສຳເລັດແລ້ວ!',
       refundInProgress: 'ກຳລັງດຳເນີນການຄືນເງິນ',
+      refundWaiting: 'ລໍຖ້າອະນຸມັດຄືນເງິນ',
+      refundWaitingDesc: 'ປີ້ຍັງໃຊ້ໄດ້ຈົນກວ່າຈະອະນຸມັດຄືນເງິນ. ຖ້າໃຊ້ປີ້ເຂົ້າງານແລ້ວ ຈະບໍ່ໄດ້ເງິນຄືນ.',
       refundStepSubmitted: 'ສົ່ງຄຳຮ້ອງແລ້ວ',
       refundStepProcessing: 'ກວດສອບທະນາຄານ',
       refundStepCompleted: 'ໂອນເງິນສຳເລັດ',
@@ -203,6 +207,8 @@ interface PurchasedTicket {
   scannedCount: number;
   selectedDate?: string;
   selectedTime?: string;
+  /** Asked for a refund that nobody approved yet: the ticket still works at the gate. */
+  refundWaiting: boolean;
   /** Nothing was paid, so it is cancelled on the spot instead of refunded. */
   isFree: boolean;
 }
@@ -277,10 +283,11 @@ export default function Dashboard() {
           // The event was cancelled: its tickets stop working before any refund is sent.
           const isVoid = items.length > 0 && items.every((item) => item.status === 'void');
           const refundStatus = o.payments?.[0]?.refunds?.[0]?.status;
+          const refundWaiting = refundStatus === 'pending_approval' && o.status === 'confirmed' && !isVoid;
           const status: PurchasedTicket['status'] =
             // Approval marks the order refunded before the money is sent, so "refunded" is
             // only shown once PhaJay confirms it.
-            refundStatus === 'pending_approval' ||
+            (refundStatus === 'pending_approval' && !refundWaiting) ||
             refundStatus === 'approved' ||
             refundStatus === 'processing' ||
             (refundStatus === 'failed' && o.status === 'refunded')
@@ -305,6 +312,7 @@ export default function Dashboard() {
             scannedCount: items.filter((it) => it.status === 'checked_in').length,
             selectedDate: o.selectedDate,
             selectedTime: o.selectedTime,
+            refundWaiting,
             isFree: Number(o.totalKip) === 0,
           };
         });
@@ -373,7 +381,7 @@ export default function Dashboard() {
   };
 
   const isRefundEligible = (ticket: PurchasedTicket): boolean => {
-    if (isTicketRefunded(ticket)) return false;
+    if (isTicketRefunded(ticket) || ticket.refundWaiting) return false;
     if (ticket.scannedCount > 0) return false;
     if (!ticket.isFree && ticket.event && ticket.event.allowRefunds === false) return false;
     return true;
@@ -425,12 +433,12 @@ export default function Dashboard() {
         );
         return;
       }
-      const nextStatus: PurchasedTicket['status'] = res.data?.refund
-        ? 'pending_refund'
-        : 'refunded';
-      setTickets((prev) =>
-        prev.map((t) => (t.id === ticket.id ? { ...t, status: nextStatus } : t)),
-      );
+      if (res.data?.refund) {
+        // Waiting for approval: the ticket keeps working, so it stays where it is.
+        setTickets((prev) => prev.map((t) => (t.id === ticket.id ? { ...t, refundWaiting: true } : t)));
+        return;
+      }
+      setTickets((prev) => prev.map((t) => (t.id === ticket.id ? { ...t, status: 'refunded' } : t)));
       setActiveTab('past');
     } catch (err) {
       void showErrorAlert(
@@ -582,6 +590,12 @@ export default function Dashboard() {
                                 <span>{ticket.isFree || ticket.status === 'cancelled' ? t.cancelledBadge : ticket.status === 'pending_refund' ? t.refundInProgress : t.refundSuccessBadge}</span>
                               </span>
                             )}
+                            {ticket.refundWaiting && (
+                              <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                                <Clock className="w-2.5 h-2.5 stroke-[2.5]" />
+                                <span>{t.refundWaiting}</span>
+                              </span>
+                            )}
                             {!isTicketPastStatus && !isTicketRefunded(ticket) && ticket.scannedCount > 0 && (
                               <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5 stroke-[2.5]" />
@@ -627,6 +641,11 @@ export default function Dashboard() {
                           </div>
                         </div>
 
+                        {ticket.refundWaiting && !isTicketPastStatus && ticket.scannedCount === 0 && (
+                          <p className={`text-xs font-medium ${theme === 'dark' ? 'text-zinc-300' : 'text-gray-600'}`}>
+                            {t.refundWaitingDesc}
+                          </p>
+                        )}
                         {!isTicketRefunded(ticket) && (
                           <div className={`pt-2.5 mt-2 border-t ${theme === 'dark' ? 'border-zinc-800/80' : 'border-gray-100'}`}>
                             {!isTicketPastStatus ? (
@@ -643,7 +662,7 @@ export default function Dashboard() {
                                   <span>{t.viewTicket}</span>
                                 </button>
                                 
-                                {ticket.scannedCount === 0 && (
+                                {ticket.scannedCount === 0 && !ticket.refundWaiting && (
                                 <button
                                   type="button"
                                   onClick={() => void handleRefundTicket(ticket)}
