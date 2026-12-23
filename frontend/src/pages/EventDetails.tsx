@@ -1056,9 +1056,13 @@ export default function EventDetails({
       setSelectedTimeSlot("");
   }, [event, selectedVisitDate, selectedTimeSlot]);
 
-  const parsedMaxTickets = event?.maxTickets
-    ? parseInt(String(event.maxTickets), 10)
-    : 4;
+  // "Unlimited" still stops at 50 per order: the server refuses larger orders.
+  const parsedMaxTickets =
+    event?.maxTickets === "unlimited"
+      ? 50
+      : event?.maxTickets
+        ? parseInt(String(event.maxTickets), 10)
+        : 4;
   const baseMaxTickets =
     isNaN(parsedMaxTickets) || parsedMaxTickets <= 0 ? 4 : parsedMaxTickets;
   const effectiveMaxTickets =
