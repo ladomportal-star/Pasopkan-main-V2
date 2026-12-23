@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { AlertCircle, Camera, Loader2, ShieldCheck } from 'lucide-react';
 import { LaoEvent } from '../data/events';
@@ -14,13 +14,20 @@ import { ScanCamera } from '../components/scanner/ScanCamera';
 import {
   ScanResult,
   ScanSuccess,
+  verdictOf,
   type CheckedIn,
   type ScannedTicket,
   type TicketProblem,
 } from '../components/scanner/ScanResult';
 import { answerRows, laosDateTime, scannerText } from '../components/scanner/scannerText';
 import { hasAccountSession } from '../lib/authAccess';
-import { fromStaffKey, inChatAppBrowser, savedStaffPass, scannerPath, toStaffKey } from '../lib/staffLink';
+import {
+  fromStaffKey,
+  inChatAppBrowser,
+  savedStaffPass,
+  scannerPath,
+  toStaffKey,
+} from '../lib/staffLink';
 import { playScanSound, unlockScanSound } from '../lib/scanSound';
 import { safeStorage } from '../lib/storage';
 
@@ -42,7 +49,11 @@ export default function StaffScanner() {
     const key = searchParams.get('k');
     const linked = key ? fromStaffKey(key) : searchParams.get('staff');
     const ref = eventRef || searchParams.get('eventId') || '';
-    return { id: linked || (key ? null : savedStaffPass.get(ref)), broken: Boolean(key) && !linked, ref };
+    return {
+      id: linked || (key ? null : savedStaffPass.get(ref)),
+      broken: Boolean(key) && !linked,
+      ref,
+    };
   });
   const usesLink = Boolean(pass.id) || pass.broken;
   const signedIn = hasAccountSession(user, token);
@@ -119,10 +130,9 @@ export default function StaffScanner() {
       }
       if (!match) setLinkProblem(!requested && allowed.length > 1 ? 'noEvent' : 'noAccess');
     };
-    load()
-      .finally(() => {
-        if (active) setEventsLoading(false);
-      });
+    load().finally(() => {
+      if (active) setEventsLoading(false);
+    });
     return () => {
       active = false;
     };
@@ -183,7 +193,10 @@ export default function StaffScanner() {
       if (sumTiers > 0) return sumTiers;
     }
     if (selectedEvent.seatingZones && selectedEvent.seatingZones.length > 0) {
-      const sumZones = selectedEvent.seatingZones.reduce((sum, z) => sum + (Number(z.capacity) || 0), 0);
+      const sumZones = selectedEvent.seatingZones.reduce(
+        (sum, z) => sum + (Number(z.capacity) || 0),
+        0,
+      );
       if (sumZones > 0) return sumZones;
     }
     if (
@@ -211,7 +224,6 @@ export default function StaffScanner() {
   const ignored = useRef({ code: '', until: 0, held: false });
   // A check-in whose reply was lost: it may have worked on the server.
   const lostReplyFor = useRef('');
-  const codeField = useRef<HTMLInputElement>(null);
   const lastListAt = useRef(0);
   const activeEventRef = useRef(eventId);
   activeEventRef.current = eventId;
@@ -275,7 +287,11 @@ export default function StaffScanner() {
     setScannedTicket(null);
     setManualCode('');
     setToastMessage(null);
-    ignored.current = { code: ticket.code, until: Date.now() + SUCCESS_MS + SAME_TICKET_MS, held: true };
+    ignored.current = {
+      code: ticket.code,
+      until: Date.now() + SUCCESS_MS + SAME_TICKET_MS,
+      held: true,
+    };
     setSuccess(ticket);
     clearTimeout(successTimer.current);
     successTimer.current = window.setTimeout(() => setSuccess(null), SUCCESS_MS);
@@ -283,7 +299,11 @@ export default function StaffScanner() {
 
   const nextTicket = () => {
     if (scannedTicket)
-      ignored.current = { code: scannedTicket.code, until: Date.now() + SAME_TICKET_MS, held: false };
+      ignored.current = {
+        code: scannedTicket.code,
+        until: Date.now() + SAME_TICKET_MS,
+        held: false,
+      };
     setScannedTicket(null);
     setManualCode('');
   };
@@ -319,7 +339,14 @@ export default function StaffScanner() {
 
       const refuse = (problem: TicketProblem, ticketId = code) => {
         signal('stop');
-        setScannedTicket({ code, ticketId, attendeeName: '', ticketType: '', problem, answers: [] });
+        setScannedTicket({
+          code,
+          ticketId,
+          attendeeName: '',
+          ticketType: '',
+          problem,
+          answers: [],
+        });
       };
       const ticket = res.data?.ticket;
       if (!res.ok || !ticket) return refuse(res.status === 409 ? 'otherEvent' : 'unknown');
@@ -343,7 +370,11 @@ export default function StaffScanner() {
         wrongDay: Boolean(ticket.wrongDay || ticket.opensOn),
         opensOn: ticket.opensOn || undefined,
         group: ticket.group,
-        answers: answerRows(ticket.customAnswers || known?.customAnswers, selectedEvent.attendeeQuestions, t),
+        answers: answerRows(
+          ticket.customAnswers || known?.customAnswers,
+          selectedEvent.attendeeQuestions,
+          t,
+        ),
       };
       const good = !scanned.alreadyCheckedIn && !scanned.wrongDay;
 
@@ -443,6 +474,7 @@ export default function StaffScanner() {
   const insideCount = isBooking
     ? checkins.filter((c) => laosDateTime(c.checkedInAt).day === today).length
     : checkins.length;
+  const total = isBooking ? 0 : totalCapacity;
 
   const languageButton = (
     <button
@@ -568,176 +600,186 @@ export default function StaffScanner() {
     },
   ];
 
+  const answered = Boolean(scannedTicket || success);
+  const good = success || (scannedTicket && verdictOf(scannedTicket, t).good);
+
   return (
-    <div className="min-h-dvh bg-adv-gray text-adv-slate" inert={isCameraActive || Boolean(scannedTicket || success)}>
+    // One screen: the camera is always on top and what staff need now is always below it.
+    <div className="flex h-dvh flex-col overflow-hidden bg-white text-adv-slate">
       <SEO
         title={lang === 'lo' ? 'ສະແກນກວດປີ້' : 'Staff Ticket Scanner'}
         description="Gate staff QR ticket verification scanner for Pasopkan events."
         noindex={true}
       />
 
-      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
-            <p className="truncate text-sm text-gray-600">
-              {[
-                staffLabel,
-                !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
-                selectedEvent.venue || selectedEvent.location,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          </div>
-          {languageButton}
+      <header className="mx-auto flex w-full max-w-5xl shrink-0 items-center gap-3 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
+          <p className="truncate text-sm text-gray-600">
+            {[
+              staffLabel,
+              !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
+              selectedEvent.venue || selectedEvent.location,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
         </div>
+        <p className="shrink-0 text-right leading-none">
+          <span className="block text-2xl font-black leading-none tabular-nums text-emerald-700">
+            {insideCount.toLocaleString()}
+            {total > 0 && (
+              <span className="text-sm text-gray-600"> / {total.toLocaleString()}</span>
+            )}
+          </span>
+          <span className="mt-1 block text-xs font-bold text-gray-600">
+            {isBooking ? t.checkedInToday : t.checkedIn}
+          </span>
+        </p>
+        {languageButton}
       </header>
 
-      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 p-4 lg:grid-cols-2 lg:items-start">
-        <div className="min-w-0 space-y-4">
-          <button
-            type="button"
-            onClick={openCamera}
-            className="flex min-h-64 w-full cursor-pointer flex-col items-center justify-center gap-4 rounded-3xl bg-adv-deep p-6 text-center text-white"
+      <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col lg:flex-row lg:gap-4 lg:pb-4">
+        <div className="shrink-0 px-3 lg:w-1/2">
+          <div
+            className={`h-[38dvh] max-lg:[@media(max-height:640px)]:h-[29dvh] overflow-hidden rounded-3xl border-4 bg-adv-deep text-center text-white lg:h-full ${
+              !answered ? 'border-adv-deep' : good ? 'border-emerald-500' : 'border-red-700'
+            }`}
           >
-            <span className="grid h-20 w-20 place-items-center rounded-full bg-adv-orange text-black">
-              <Camera className="h-10 w-10" aria-hidden="true" />
-            </span>
-            <span>
-              <span className="block text-2xl font-black">{t.openCamera}</span>
-              {!cameraError && (
-                <span className="mt-1 block text-base text-gray-300">{t.openCameraHint}</span>
-              )}
-            </span>
-            {cameraError && (
-              <span
-                role="alert"
-                className="flex items-start gap-2 rounded-xl bg-white p-3 text-left text-sm font-bold text-red-700"
-              >
-                <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                {t.cameraError}
-              </span>
-            )}
-          </button>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (soundOn) unlockScanSound();
-              void lookupTicket(manualCode);
-            }}
-          >
-            <label htmlFor="ticket-code" className="block pb-1.5 text-sm font-bold">
-              {t.typeCode}
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="ticket-code"
-                ref={codeField}
-                type="text"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                placeholder="PSK-123456789012-1"
-                autoCapitalize="characters"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="search"
-                className="h-12 min-w-0 flex-1 rounded-2xl border border-gray-300 bg-white px-4 font-mono text-base text-adv-slate placeholder:text-gray-500 focus:border-adv-orange focus:outline-none focus:ring-2 focus:ring-adv-orange/40"
+            {isCameraActive ? (
+              <ScanCamera
+                t={t}
+                busy={busy}
+                answered={answered}
+                onCode={handleScan}
+                onClose={() => setIsCameraActive(false)}
+                onError={() => {
+                  setIsCameraActive(false);
+                  setCameraError(true);
+                }}
+                onNoLight={() => showToast(t.noLight)}
               />
+            ) : (
               <button
-                type="submit"
-                disabled={busy || !manualCode.trim()}
-                className="h-12 shrink-0 cursor-pointer rounded-2xl bg-adv-slate px-5 text-base font-black text-white disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
-              >
-                {t.check}
-              </button>
-            </div>
-          </form>
-
-          <div className="grid grid-cols-2 gap-3">
-            {options.map((option) => (
-              <button
-                key={option.label}
                 type="button"
-                role="switch"
-                aria-checked={option.on}
-                onClick={() => option.change(!option.on)}
-                className="cursor-pointer rounded-2xl bg-white p-3.5 text-left shadow-sm"
+                onClick={openCamera}
+                className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-3 p-4 text-center text-white"
               >
-                <span className="flex items-center justify-between gap-2">
-                  <span className="text-base font-black">{option.label}</span>
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                      option.on ? 'bg-emerald-600' : 'bg-gray-400'
-                    }`}
-                  >
-                    <span
-                      className={`h-5 w-5 rounded-full bg-white transition-transform ${
-                        option.on ? 'translate-x-5' : ''
-                      }`}
-                    />
+                {!cameraError && (
+                  <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-adv-orange text-black">
+                    <Camera className="h-8 w-8" aria-hidden="true" />
                   </span>
+                )}
+                <span>
+                  <span className="block text-2xl font-black">{t.openCamera}</span>
+                  {!cameraError && (
+                    <span className="mt-1 block text-base text-gray-300 max-lg:[@media(max-height:640px)]:hidden">
+                      {t.openCameraHint}
+                    </span>
+                  )}
                 </span>
-                <span className="mt-1 block text-sm text-gray-600">{option.hint}</span>
+                {cameraError && (
+                  <span
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl bg-white p-3 text-left text-sm font-bold text-red-700"
+                  >
+                    <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    {t.cameraError}
+                  </span>
+                )}
               </button>
-            ))}
+            )}
           </div>
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <CheckinList
-            title={isBooking ? t.checkedInToday : t.checkedIn}
-            count={insideCount}
-            total={isBooking ? 0 : totalCapacity}
-            checkins={checkins}
-            questions={selectedEvent.attendeeQuestions}
-            t={t}
-          />
-          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto h-9 w-auto pb-1" />
+        <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden lg:rounded-3xl">
+          {scannedTicket && (
+            <ScanResult
+              key={scannedTicket.ticketId}
+              ticket={scannedTicket}
+              t={t}
+              lang={lang}
+              busy={busy}
+              onConfirm={() => void confirmCheckIn()}
+              onNext={nextTicket}
+            />
+          )}
+          {success && (
+            <ScanSuccess guest={success} t={t} lang={lang} onDone={() => setSuccess(null)} />
+          )}
+          {/* Hidden, not removed: a search stays as staff left it. */}
+          <div
+            hidden={answered}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-6 pt-3.5 lg:pt-0"
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (soundOn) unlockScanSound();
+                void lookupTicket(manualCode);
+              }}
+            >
+              <label htmlFor="ticket-code" className="block pb-1.5 text-sm font-bold">
+                {t.typeCode}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="ticket-code"
+                  type="text"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  placeholder="PSK-123456789012-1"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="search"
+                  className="h-12 min-w-0 flex-1 rounded-2xl border border-gray-300 bg-white px-4 font-mono text-base text-adv-slate placeholder:text-gray-500 focus:border-adv-orange focus:outline-none focus:ring-2 focus:ring-adv-orange/40"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !manualCode.trim()}
+                  className="h-12 shrink-0 cursor-pointer rounded-2xl bg-adv-slate px-5 text-base font-black text-white disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
+                >
+                  {t.check}
+                </button>
+              </div>
+            </form>
+            <div className="grid grid-cols-2 gap-3">
+              {options.map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  role="switch"
+                  aria-checked={option.on}
+                  onClick={() => option.change(!option.on)}
+                  className="cursor-pointer rounded-2xl bg-gray-100 p-3 text-left"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-base font-black">{option.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                        option.on ? 'bg-emerald-600' : 'bg-gray-400'
+                      }`}
+                    >
+                      <span
+                        className={`h-5 w-5 rounded-full bg-white transition-transform ${
+                          option.on ? 'translate-x-5' : ''
+                        }`}
+                      />
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-sm text-gray-600">{option.hint}</span>
+                </button>
+              ))}
+            </div>
+            <CheckinList checkins={checkins} questions={selectedEvent.attendeeQuestions} t={t} />
+            <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto h-9 w-auto" />
+          </div>
         </div>
       </main>
 
-      {isCameraActive && (
-        <ScanCamera
-          t={t}
-          title={selectedEvent.title}
-          gate={staffLabel}
-          count={insideCount}
-          last={
-            checkins[0] &&
-            [checkins[0].attendeeName || t.guest, laosDateTime(checkins[0].checkedInAt).time].join(' · ')
-          }
-          busy={busy}
-          covered={Boolean(scannedTicket || success)}
-          onCode={handleScan}
-          onClose={() => setIsCameraActive(false)}
-          onTypeCode={() => {
-            // Now, not later: a phone opens its keyboard only during the tap itself.
-            flushSync(() => setIsCameraActive(false));
-            codeField.current?.focus();
-          }}
-          onError={() => {
-            setIsCameraActive(false);
-            setCameraError(true);
-          }}
-          onNoLight={() => showToast(t.noLight)}
-        />
-      )}
-      {scannedTicket && (
-        <ScanResult
-          key={scannedTicket.ticketId}
-          ticket={scannedTicket}
-          t={t}
-          lang={lang}
-          busy={busy}
-          onConfirm={() => void confirmCheckIn()}
-          onNext={nextTicket}
-        />
-      )}
-      {success && <ScanSuccess guest={success} t={t} lang={lang} onDone={() => setSuccess(null)} />}
       {toastMessage &&
         createPortal(
           <div

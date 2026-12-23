@@ -9,17 +9,10 @@ const PAGE = 10;
 
 /** Guests already inside, newest first. A guest with answers opens them on tap. */
 export function CheckinList({
-  title,
-  count,
-  total,
   checkins,
   questions,
   t,
 }: {
-  title: string;
-  count: number;
-  /** 0 when the event has no fixed number of places. */
-  total: number;
   checkins: BackendCheckIn[];
   questions?: { id?: string; label?: string; title?: string }[];
   t: ScannerText;
@@ -45,14 +38,8 @@ export function CheckinList({
   };
 
   return (
-    <section className="rounded-3xl bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-black">{title}</h2>
-        <p className="shrink-0 font-black tabular-nums">
-          <span className="text-4xl leading-none text-emerald-700">{count.toLocaleString()}</span>
-          {total > 0 && <span className="text-lg text-gray-600"> / {total.toLocaleString()}</span>}
-        </p>
-      </div>
+    <section>
+      <h2 className="text-lg font-black">{t.recent}</h2>
       {checkins.length === 0 ? (
         <p className="py-6 text-center text-sm font-medium text-gray-600">{t.noCheckins}</p>
       ) : (
