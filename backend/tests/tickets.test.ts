@@ -190,6 +190,10 @@ describe("tickets", () => {
     const cancelled = await refund(order.body.order.id);
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.refund).toBeNull();
+    const again = await refund(order.body.order.id);
+    expect(again.status).toBe(409);
+    expect(JSON.stringify(again.body)).toMatch(/already been cancelled/);
+    expect(JSON.stringify(again.body)).not.toMatch(/refund/i);
     // The seat is open again for someone else.
     expect((await buy("next-guest", { eventId: event.id, tierId: free, quantity: 1 })).status).toBe(200);
 

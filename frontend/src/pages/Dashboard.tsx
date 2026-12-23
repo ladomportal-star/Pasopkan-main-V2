@@ -410,7 +410,11 @@ export default function Dashboard() {
     }
     if (!isRefundEligible(ticket)) {
       void showErrorAlert(
-        lang === 'lo'
+        ticket.isFree
+          ? lang === 'lo'
+            ? 'ປີ້ໃບນີ້ຍົກເລີກບໍ່ໄດ້ (ຖືກສະແກນ ຫຼື ຖືກຍົກເລີກແລ້ວ).'
+            : 'This ticket cannot be cancelled. It was already scanned or cancelled.'
+          : lang === 'lo'
           ? 'ປີ້ໃບນີ້ບໍ່ສາມາດຄືນເງິນໄດ້ (ອາດຖືກສະແກນ ຫຼື ຢູ່ໃນຂັ້ນຕອນຄືນເງິນແລ້ວ)'
           : 'This ticket cannot be refunded.',
         lang as 'en' | 'lo',
@@ -430,11 +434,11 @@ export default function Dashboard() {
       if (!res.ok) {
         void showErrorAlert(
           (lang === 'lo' && /48 hours/.test(res.error ?? '')
-            ? 'ຍົກເລີກ ຫຼື ຂໍຄືນເງິນໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນກິດຈະກຳເລີ່ມເທົ່ານັ້ນ.'
+            ? `${ticket.isFree ? 'ຍົກເລີກປີ້' : 'ຂໍຄືນເງິນ'}ໄດ້ເຖິງ 48 ຊົ່ວໂມງກ່ອນກິດຈະກຳເລີ່ມເທົ່ານັ້ນ.`
             : res.error) ||
-            (lang === 'lo'
-              ? 'ບໍ່ສາມາດສົ່ງຄຳຮ້ອງຂໍຄືນເງິນໄດ້'
-              : 'Could not submit refund request'),
+            (ticket.isFree
+              ? lang === 'lo' ? 'ຍົກເລີກປີ້ບໍ່ສຳເລັດ' : 'Could not cancel the ticket'
+              : lang === 'lo' ? 'ບໍ່ສາມາດສົ່ງຄຳຮ້ອງຂໍຄືນເງິນໄດ້' : 'Could not submit refund request'),
           lang as 'en' | 'lo',
         );
         return;
@@ -448,7 +452,7 @@ export default function Dashboard() {
       setActiveTab('past');
     } catch (err) {
       void showErrorAlert(
-        err instanceof Error ? err.message : 'Refund request failed',
+        err instanceof Error ? err.message : ticket.isFree ? 'Could not cancel the ticket' : 'Refund request failed',
         lang as 'en' | 'lo',
       );
     } finally {
