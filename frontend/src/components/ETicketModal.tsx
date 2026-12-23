@@ -1,17 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
 import { LaoEvent, TicketTier } from '../data/events';
 import { formatEventDate as formatReadableDate } from '../lib/dateFormat';
 import { getTicketSponsorSettings, TicketSponsorSettings } from '../lib/siteSettings';
 import { ETicketCard, formatTicketTime } from './ETicketCard';
+
+export interface TicketItem {
+  code: string;
+  status: string;
+  /** What the guest answered when they got the ticket. */
+  answers: { label: string; value: string | string[] }[];
+}
 
 export interface PurchasedTicket {
   id: string;
   event: LaoEvent;
   tier: TicketTier;
   quantity: number;
-  items: { code: string; status: string }[];
+  items: TicketItem[];
   orderNumber: string;
   bookingDate: string;
   status: 'upcoming' | 'past' | 'pending_refund' | 'refunded' | 'cancelled';
@@ -247,6 +254,37 @@ export const ETicketModal: React.FC<ETicketModalProps> = ({
             isExpired={isExpired}
             sponsorSettings={sponsorSettings}
           />
+
+          {/* Closed at first: guests send screenshots of the QR code, and answers can be private. */}
+          {current && current.answers.length > 0 && (
+            <details key={current.code} className="group mt-2.5 shrink-0 rounded-[22px] bg-white text-adv-slate">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-bold [&::-webkit-details-marker]:hidden">
+                {lang === 'lo' ? 'ຄຳຕອບຂອງຂ້ອຍ' : 'My answers'}
+                <ChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="px-4 pb-4">
+                <dl className="divide-y divide-gray-200 border-y border-gray-200">
+                  {current.answers.map(({ label, value }, index) => (
+                    <div key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+                      <dt className="min-w-0 break-words text-sm text-gray-600">{label}</dt>
+                      <dd className="min-w-0 break-words text-base font-bold">
+                        {Array.isArray(value)
+                          ? value.join(', ')
+                          : value === 'true'
+                            ? lang === 'lo' ? 'ແມ່ນ' : 'Yes'
+                            : value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-3 text-xs text-gray-600">
+                  {lang === 'lo'
+                    ? 'ຢາກປ່ຽນຄຳຕອບບໍ? ຕິດຕໍ່ຜູ້ຈັດງານ.'
+                    : 'Need to change something? Contact the organizer.'}
+                </p>
+              </div>
+            </details>
+          )}
         </motion.div>
       </div>
     </AnimatePresence>

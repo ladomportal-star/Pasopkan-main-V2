@@ -493,6 +493,22 @@ describe("check-ins", () => {
     const guests = await request(app).get(`/api/organizer/events/${event.id}/attendees`).set(host);
     expect(guests.body.attendees[0].customAnswers).toEqual(customAnswers);
 
+    // The guest sees all of their own answers; an answer to a deleted question is left out.
+    const mine = await request(app)
+      .get("/api/tickets")
+      .set(await as("attendee"));
+    const ticket = mine.body.tickets
+      .flatMap((o: { items: { ticketCode: string }[] }) => o.items)
+      .find((i: { ticketCode: string }) => i.ticketCode === code);
+    expect(ticket.answers).toEqual([
+      { label: "Shirt size", value: "L" },
+      { label: "Allergies", value: "SECRET-NUTS" },
+      { label: "How did you hear?", value: "SECRET-AD" },
+      { label: "Shirt size", value: "M" },
+    ]);
+    expect(ticket).not.toHaveProperty("customAnswers");
+    expect(mine.text).not.toContain("privateDetails");
+
     await setQuestions([q("1", "Shirt size")]);
     expect((await look()).body.ticket.customAnswers).toBeNull();
   });

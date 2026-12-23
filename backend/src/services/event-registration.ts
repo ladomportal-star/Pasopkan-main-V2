@@ -36,7 +36,10 @@ export function validateAttendees(
         !entry.phone?.trim() ||
         (askEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email ?? "")))
     )
-      throw new HttpError(422, askEmail ? "Complete guest name, phone and email" : "Complete guest name and phone");
+      throw new HttpError(
+        422,
+        askEmail ? "Complete guest name, phone and email" : "Complete guest name and phone",
+      );
     for (const question of questions) {
       const answer = entry?.customAnswers?.[question.id];
       const missing =
@@ -64,6 +67,19 @@ export function validateAttendees(
     }
   }
   return Array.from({ length: quantity }, (_, i) => submitted[requireEveryTicket ? i : 0] ?? {});
+}
+
+/** Checkout saves these two under their own words, not under a question id. */
+const BUYER_DETAIL_KEYS = ["Gender / ເພດ", "Date of birth / ວັນເດືອນປີເກີດ"];
+
+/** A guest's own answers for their ticket page, with each question's words. */
+export function guestAnswers(answers: unknown, questionsValue: unknown) {
+  const given = (answers ?? {}) as Record<string, string | string[]>;
+  const questions = attendeeQuestionsSchema.safeParse(questionsValue);
+  return [
+    ...(questions.data ?? []).map((q) => ({ label: q.label, value: given[q.id] })),
+    ...BUYER_DETAIL_KEYS.map((key) => ({ label: key, value: given[key] })),
+  ].filter((row) => row.label && row.value?.length);
 }
 
 /** Dates entered in the organizer form are interpreted in Asia/Vientiane. */

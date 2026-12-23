@@ -11,7 +11,7 @@ import { api } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
 import SEO from '../components/SEO';
-import ETicketModal from '../components/ETicketModal';
+import ETicketModal, { type TicketItem } from '../components/ETicketModal';
 import { showConfirmAlert, showErrorAlert } from '../lib/alerts';
 
 const translations = {
@@ -199,7 +199,7 @@ interface PurchasedTicket {
   tier: TicketTier;
   quantity: number;
   /** Each ticket of the order has its own QR and is scanned on its own. */
-  items: { code: string; status: string }[];
+  items: TicketItem[];
   orderNumber: string;
   bookingDate: string;
   status: 'upcoming' | 'past' | 'pending_refund' | 'refunded' | 'cancelled';
@@ -304,7 +304,11 @@ export default function Dashboard() {
             event,
             tier,
             quantity: items.length || 1,
-            items: items.map((item) => ({ code: String(item.ticketCode ?? ''), status: String(item.status) })),
+            items: items.map((item) => ({
+              code: String(item.ticketCode ?? ''),
+              status: String(item.status),
+              answers: item.answers ?? [],
+            })),
             orderNumber: String(o.orderNumber ?? o.id),
             bookingDate: o.createdAt,
             status,
