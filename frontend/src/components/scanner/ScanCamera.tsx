@@ -24,6 +24,7 @@ export function ScanCamera({
   t,
   busy,
   answered,
+  fast,
   onCode,
   onClose,
   onError,
@@ -33,6 +34,7 @@ export function ScanCamera({
   busy: boolean;
   /** An answer is shown, so nothing new is read. */
   answered: boolean;
+  fast: boolean;
   onCode: (code: string) => void;
   onClose: () => void;
   onError: () => void;
@@ -90,8 +92,8 @@ export function ScanCamera({
 
       {!answered && (
         <>
-          <div className="pointer-events-none absolute inset-0 grid place-items-center pb-10">
-            <div className="grid aspect-square h-[70%] place-items-center rounded-3xl border-4 border-white shadow-[0_0_0_4px_rgb(0_0_0/0.35)]">
+          <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
+            <div className="grid aspect-square w-[min(66%,18rem)] max-h-full place-items-center rounded-3xl border-4 border-white shadow-[0_0_0_200vmax_rgb(0_0_0/0.4)]">
               {busy && (
                 <span className="rounded-full bg-black/80 p-4">
                   <Loader2 className="h-10 w-10 animate-spin" aria-hidden="true" />
@@ -103,7 +105,7 @@ export function ScanCamera({
             role="status"
             className="absolute bottom-3 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-full bg-black/80 px-4 py-1.5 text-center text-base font-bold"
           >
-            {busy ? t.checking : t.pointCamera}
+            {busy ? t.checking : fast ? `${t.fastMode} · ${t.pointCamera}` : t.pointCamera}
           </p>
         </>
       )}

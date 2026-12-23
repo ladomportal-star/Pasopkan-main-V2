@@ -1,3 +1,5 @@
+import { formatEventDateDDMMYYYY, todayInLaos } from '../../lib/dateFormat';
+
 /** Words on the staff scan page. Staff read them at arm's length, so keep them short. */
 export const scannerText = {
   en: {
@@ -12,14 +14,23 @@ export const scannerText = {
     lightOff: 'Turn off light',
     noLight: 'This device has no light',
     sound: 'Sound',
-    soundHint: 'High = OK, low = stop',
+    soundHint: 'High sound: let in. Low sound: stop.',
     fastMode: 'Fast mode',
-    fastHint: 'No confirm tap',
-    typeCode: 'QR code not working? Type the ticket code',
+    fastHint: 'Valid tickets are checked in at once, with no confirm tap.',
+    typeCode: 'Type code',
+    typeCodeTitle: 'Type the ticket code',
+    typeCodeHint:
+      'Type the Order ID on the ticket. For the second ticket of an order add -2, then -3.',
+    guestList: 'Guests',
+    settings: 'Settings',
+    lastGuest: 'Last guest',
+    of: 'of',
+    places: 'places',
+    ticketType: 'Ticket',
+    group: 'Group',
     check: 'Check',
     checkedIn: 'Checked in',
     checkedInToday: 'In today',
-    recent: 'Recent guests',
     noCheckins: 'No guests yet. Scan the first ticket.',
     noMatch: 'No guest found',
     search: 'Search name or ticket code',
@@ -54,20 +65,27 @@ export const scannerText = {
     closeCamera: 'ປິດກ້ອງ',
     pointCamera: 'ສ່ອງໃສ່ QR ຂອງປີ້',
     checking: 'ກຳລັງກວດ…',
-    cameraError:
-      'ເປີດກ້ອງບໍ່ໄດ້. ອະນຸຍາດກ້ອງໃນການຕັ້ງຄ່າບຣາວເຊີ ແລ້ວລອງໃໝ່, ຫຼື ພິມລະຫັດປີ້.',
+    cameraError: 'ເປີດກ້ອງບໍ່ໄດ້. ອະນຸຍາດກ້ອງໃນການຕັ້ງຄ່າບຣາວເຊີ ແລ້ວລອງໃໝ່, ຫຼື ພິມລະຫັດປີ້.',
     lightOn: 'ເປີດໄຟ',
     lightOff: 'ປິດໄຟ',
     noLight: 'ອຸປະກອນນີ້ບໍ່ມີໄຟ',
     sound: 'ສຽງ',
-    soundHint: 'ສູງ = ໄດ້, ຕ່ຳ = ຢຸດ',
+    soundHint: 'ສຽງສູງ: ໃຫ້ເຂົ້າ. ສຽງຕ່ຳ: ຢຸດ.',
     fastMode: 'ໂໝດໄວ',
-    fastHint: 'ບໍ່ຕ້ອງກົດຢືນຢັນ',
-    typeCode: 'ສະແກນ QR ບໍ່ໄດ້? ພິມລະຫັດປີ້',
+    fastHint: 'ປີ້ຖືກຕ້ອງຈະເຊັກອິນທັນທີ ໂດຍບໍ່ຕ້ອງກົດຢືນຢັນ.',
+    typeCode: 'ພິມລະຫັດ',
+    typeCodeTitle: 'ພິມລະຫັດປີ້',
+    typeCodeHint: 'ພິມລະຫັດອໍເດີໃນປີ້. ປີ້ໃບທີສອງຂອງອໍເດີໃຫ້ຕໍ່ດ້ວຍ -2, ໃບຕໍ່ໄປ -3.',
+    guestList: 'ລູກຄ້າ',
+    settings: 'ຕັ້ງຄ່າ',
+    lastGuest: 'ລູກຄ້າລ່າສຸດ',
+    of: 'ຈາກ',
+    places: 'ບ່ອນ',
+    ticketType: 'ປີ້',
+    group: 'ກຸ່ມ',
     check: 'ກວດ',
     checkedIn: 'ເຊັກອິນແລ້ວ',
     checkedInToday: 'ເຂົ້າມື້ນີ້',
-    recent: 'ລູກຄ້າລ່າສຸດ',
     noCheckins: 'ຍັງບໍ່ມີລູກຄ້າ. ສະແກນປີ້ໃບທຳອິດ.',
     noMatch: 'ບໍ່ພົບລູກຄ້າ',
     search: 'ຄົ້ນຫາຊື່ ຫຼື ລະຫັດປີ້',
@@ -99,10 +117,25 @@ export const scannerText = {
 };
 export type ScannerText = typeof scannerText.en;
 
+/**
+ * A guest's ticket shows its order's number (PSK123456789012), not the code in the QR
+ * (PSK-123456789012-1). Turn the first into the second; without a number it is ticket 1.
+ */
+export function typedTicketCode(text: string): string {
+  const order = /^PSK[\s-]*(\d{12})(?:[\s-]+(\d+))?$/i.exec(text.trim());
+  return order ? `PSK-${order[1]}-${order[2] ?? 1}` : text.trim();
+}
+
 /** An ISO time as "23/12/2026 18:45" in Laos. */
 export function laosDateTime(at: string): { day: string; time: string } {
   const lao = new Date(Date.parse(at) + 7 * 3_600_000).toISOString();
   return { day: lao.slice(0, 10), time: lao.slice(11, 16) };
+}
+
+/** The time, with the date when it was not today. */
+export function whenOf(at: string): string {
+  const { day, time } = laosDateTime(at);
+  return day === todayInLaos() ? time : `${formatEventDateDDMMYYYY(day)} ${time}`;
 }
 
 export type Answers = Record<string, string | string[]> | null | undefined;

@@ -1,7 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
-import { AlertCircle, Camera, Loader2, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Camera,
+  CheckCircle2,
+  Keyboard,
+  Loader2,
+  Settings,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { LaoEvent } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -9,17 +18,23 @@ import { api, type BackendCheckIn, type ScannerEvent } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY, todayInLaos } from '../lib/dateFormat';
 import SEO from '../components/SEO';
+import { Sheet } from '../components/scanner/Sheet';
 import { CheckinList } from '../components/scanner/CheckinList';
 import { ScanCamera } from '../components/scanner/ScanCamera';
 import {
   ScanResult,
   ScanSuccess,
-  verdictOf,
   type CheckedIn,
   type ScannedTicket,
   type TicketProblem,
 } from '../components/scanner/ScanResult';
-import { answerRows, laosDateTime, scannerText } from '../components/scanner/scannerText';
+import {
+  answerRows,
+  laosDateTime,
+  scannerText,
+  typedTicketCode,
+  whenOf,
+} from '../components/scanner/scannerText';
 import { hasAccountSession } from '../lib/authAccess';
 import {
   fromStaffKey,
@@ -179,6 +194,8 @@ export default function StaffScanner() {
 
   const totalCapacity = useMemo(() => {
     if (selectedEvent.ticketTiers && selectedEvent.ticketTiers.length > 0) {
+      // One ticket type without a limit means the event has no total to count towards.
+      if (selectedEvent.ticketTiers.some((tier) => tier.available === Infinity)) return 0;
       const sumTiers = selectedEvent.ticketTiers.reduce((sum, tier) => {
         const qty =
           (tier as { quantity?: string | number }).quantity !== 'unlimited' &&
@@ -212,6 +229,7 @@ export default function StaffScanner() {
   const [manualCode, setManualCode] = useState('');
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState(false);
+  const [sheet, setSheet] = useState<'code' | 'guests' | 'settings' | null>(null);
   const [busy, setBusy] = useState(false);
   const [checkins, setCheckins] = useState<BackendCheckIn[]>([]);
   const [scannedTicket, setScannedTicket] = useState<ScannedTicket | null>(null);
@@ -601,185 +619,252 @@ export default function StaffScanner() {
   ];
 
   const answered = Boolean(scannedTicket || success);
-  const good = success || (scannedTicket && verdictOf(scannedTicket, t).good);
+  const last = checkins[0];
+  const tools = [
+    { id: 'code', label: t.typeCode, Icon: Keyboard },
+    { id: 'guests', label: t.guestList, Icon: Users },
+    { id: 'settings', label: t.settings, Icon: Settings },
+  ] as const;
 
   return (
-    // One screen: the camera is always on top and what staff need now is always below it.
-    <div className="flex h-dvh flex-col overflow-hidden bg-white text-adv-slate">
+    // One screen that never scrolls. The camera is always on top: large while staff look for a
+    // code, small when there is an answer to read below it.
+    <div className="flex h-dvh flex-col overflow-hidden bg-adv-gray text-adv-slate">
       <SEO
         title={lang === 'lo' ? 'ສະແກນກວດປີ້' : 'Staff Ticket Scanner'}
         description="Gate staff QR ticket verification scanner for Pasopkan events."
         noindex={true}
       />
 
-      <header className="mx-auto flex w-full max-w-5xl shrink-0 items-center gap-3 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
-          <p className="truncate text-sm text-gray-600">
-            {[
-              staffLabel,
-              !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
-              selectedEvent.venue || selectedEvent.location,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </div>
-        <p className="shrink-0 text-right leading-none">
-          <span className="block text-2xl font-black leading-none tabular-nums text-emerald-700">
-            {insideCount.toLocaleString()}
-            {total > 0 && (
-              <span className="text-sm text-gray-600"> / {total.toLocaleString()}</span>
+      <header className="shrink-0 bg-white">
+        <div className="mx-auto w-full max-w-xl px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="flex items-center gap-3">
+            {selectedEvent.image && (
+              <img
+                src={selectedEvent.image}
+                alt=""
+                className="h-12 w-12 shrink-0 rounded-2xl bg-gray-100 object-cover"
+              />
             )}
-          </span>
-          <span className="mt-1 block text-xs font-bold text-gray-600">
-            {isBooking ? t.checkedInToday : t.checkedIn}
-          </span>
-        </p>
-        {languageButton}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-black leading-tight">{selectedEvent.title}</h1>
+              <p className="truncate text-sm text-gray-600">
+                {[
+                  staffLabel,
+                  !isBooking && selectedEvent.date && formatEventDateDDMMYYYY(selectedEvent.date),
+                  selectedEvent.venue || selectedEvent.location,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+            {languageButton}
+          </div>
+          <p className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-gray-600">
+            <span className="text-2xl font-black leading-none tabular-nums text-emerald-700">
+              {insideCount.toLocaleString()}
+            </span>
+            <span>{isBooking ? t.checkedInToday : t.checkedIn}</span>
+            {total > 0 && (
+              <span className="ml-auto tabular-nums">
+                {t.of} {total.toLocaleString()} {t.places}
+              </span>
+            )}
+          </p>
+          {total > 0 && (
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-[width]"
+                style={{ width: `${Math.min(100, (insideCount / total) * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
       </header>
 
-      <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col lg:flex-row lg:gap-4 lg:pb-4">
-        <div className="shrink-0 px-3 lg:w-1/2">
-          <div
-            className={`h-[38dvh] max-lg:[@media(max-height:640px)]:h-[29dvh] overflow-hidden rounded-3xl border-4 bg-adv-deep text-center text-white lg:h-full ${
-              !answered ? 'border-adv-deep' : good ? 'border-emerald-500' : 'border-red-700'
-            }`}
-          >
-            {isCameraActive ? (
-              <ScanCamera
-                t={t}
-                busy={busy}
-                answered={answered}
-                onCode={handleScan}
-                onClose={() => setIsCameraActive(false)}
-                onError={() => {
-                  setIsCameraActive(false);
-                  setCameraError(true);
-                }}
-                onNoLight={() => showToast(t.noLight)}
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={openCamera}
-                className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-3 p-4 text-center text-white"
-              >
+      <main className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div
+          className={`overflow-hidden rounded-3xl bg-adv-deep text-white ${
+            answered ? `h-[15dvh] shrink-0 ${isCameraActive ? '' : 'hidden'}` : 'min-h-0 flex-1'
+          }`}
+        >
+          {isCameraActive ? (
+            <ScanCamera
+              t={t}
+              busy={busy}
+              answered={answered}
+              fast={fastMode}
+              onCode={handleScan}
+              onClose={() => setIsCameraActive(false)}
+              onError={() => {
+                setIsCameraActive(false);
+                setCameraError(true);
+              }}
+              onNoLight={() => showToast(t.noLight)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={openCamera}
+              className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-5 overflow-y-auto p-5 text-center text-white"
+            >
+              <span className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-adv-orange text-black">
+                {busy ? (
+                  <Loader2 className="h-12 w-12 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Camera className="h-12 w-12" aria-hidden="true" />
+                )}
+              </span>
+              <span>
+                <span className="block text-3xl font-black leading-tight">{t.openCamera}</span>
                 {!cameraError && (
-                  <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-adv-orange text-black">
-                    <Camera className="h-8 w-8" aria-hidden="true" />
-                  </span>
+                  <span className="mt-1 block text-base text-gray-300">{t.openCameraHint}</span>
                 )}
-                <span>
-                  <span className="block text-2xl font-black">{t.openCamera}</span>
-                  {!cameraError && (
-                    <span className="mt-1 block text-base text-gray-300 max-lg:[@media(max-height:640px)]:hidden">
-                      {t.openCameraHint}
-                    </span>
-                  )}
+              </span>
+              {cameraError && (
+                <span
+                  role="alert"
+                  className="flex items-start gap-2 rounded-2xl bg-white p-3 text-left text-sm font-bold text-red-700"
+                >
+                  <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {t.cameraError}
                 </span>
-                {cameraError && (
-                  <span
-                    role="alert"
-                    className="flex items-start gap-2 rounded-xl bg-white p-3 text-left text-sm font-bold text-red-700"
-                  >
-                    <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    {t.cameraError}
-                  </span>
-                )}
-              </button>
-            )}
-          </div>
+              )}
+            </button>
+          )}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden lg:rounded-3xl">
-          {scannedTicket && (
-            <ScanResult
-              key={scannedTicket.ticketId}
-              ticket={scannedTicket}
-              t={t}
-              lang={lang}
-              busy={busy}
-              onConfirm={() => void confirmCheckIn()}
-              onNext={nextTicket}
-            />
-          )}
-          {success && (
-            <ScanSuccess guest={success} t={t} lang={lang} onDone={() => setSuccess(null)} />
-          )}
-          {/* Hidden, not removed: a search stays as staff left it. */}
-          <div
-            hidden={answered}
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-6 pt-3.5 lg:pt-0"
-          >
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (soundOn) unlockScanSound();
-                void lookupTicket(manualCode);
-              }}
-            >
-              <label htmlFor="ticket-code" className="block pb-1.5 text-sm font-bold">
-                {t.typeCode}
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="ticket-code"
-                  type="text"
-                  value={manualCode}
-                  onChange={(e) => setManualCode(e.target.value)}
-                  placeholder="PSK-123456789012-1"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  enterKeyHint="search"
-                  className="h-12 min-w-0 flex-1 rounded-2xl border border-gray-300 bg-white px-4 font-mono text-base text-adv-slate placeholder:text-gray-500 focus:border-adv-orange focus:outline-none focus:ring-2 focus:ring-adv-orange/40"
-                />
-                <button
-                  type="submit"
-                  disabled={busy || !manualCode.trim()}
-                  className="h-12 shrink-0 cursor-pointer rounded-2xl bg-adv-slate px-5 text-base font-black text-white disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
-                >
-                  {t.check}
-                </button>
-              </div>
-            </form>
-            <div className="grid grid-cols-2 gap-3">
-              {options.map((option) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  role="switch"
-                  aria-checked={option.on}
-                  onClick={() => option.change(!option.on)}
-                  className="cursor-pointer rounded-2xl bg-gray-100 p-3 text-left"
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="text-base font-black">{option.label}</span>
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                        option.on ? 'bg-emerald-600' : 'bg-gray-400'
-                      }`}
-                    >
-                      <span
-                        className={`h-5 w-5 rounded-full bg-white transition-transform ${
-                          option.on ? 'translate-x-5' : ''
-                        }`}
-                      />
-                    </span>
+        {scannedTicket && (
+          <ScanResult
+            key={scannedTicket.ticketId}
+            ticket={scannedTicket}
+            t={t}
+            lang={lang}
+            busy={busy}
+            onConfirm={() => void confirmCheckIn()}
+            onNext={nextTicket}
+          />
+        )}
+        {success && (
+          <ScanSuccess guest={success} t={t} lang={lang} onDone={() => setSuccess(null)} />
+        )}
+        {!answered && (
+          <>
+            {last && (
+              <p className="flex shrink-0 items-center gap-3 rounded-2xl bg-white px-4 py-3">
+                <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-gray-600">{t.lastGuest}</span>
+                  <span className="block truncate text-base font-black">
+                    {[last.attendeeName || t.guest, last.ticketType].filter(Boolean).join(' · ')}
                   </span>
-                  <span className="mt-1 block text-sm text-gray-600">{option.hint}</span>
+                </span>
+                <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-700">
+                  {whenOf(last.checkedInAt)}
+                </span>
+              </p>
+            )}
+            <div className="grid shrink-0 grid-cols-3 gap-3">
+              {tools.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setSheet(id)}
+                  className="flex min-h-[4.5rem] min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-1 py-2 text-sm font-bold active:scale-[0.98]"
+                >
+                  <Icon className="h-6 w-6 text-adv-orange" aria-hidden="true" />
+                  {label}
                 </button>
               ))}
             </div>
-            <CheckinList checkins={checkins} questions={selectedEvent.attendeeQuestions} t={t} />
-            <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto h-9 w-auto" />
-          </div>
-        </div>
+          </>
+        )}
       </main>
 
+      {sheet === 'code' && (
+        <Sheet title={t.typeCodeTitle} closeLabel={t.close} atTop onClose={() => setSheet(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (soundOn) unlockScanSound();
+              setSheet(null);
+              void lookupTicket(typedTicketCode(manualCode));
+            }}
+          >
+            <label htmlFor="ticket-code" className="block pb-3 text-base text-gray-600">
+              {t.typeCodeHint}
+            </label>
+            <div className="space-y-3">
+              <input
+                id="ticket-code"
+                data-focus
+                type="text"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                placeholder="PSK-123456789012-1"
+                autoCapitalize="characters"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                className="h-16 w-full rounded-2xl border-2 border-gray-300 bg-white px-4 font-mono text-xl text-adv-slate placeholder:text-gray-500 focus:border-adv-orange focus:outline-none focus:ring-2 focus:ring-adv-orange/40"
+              />
+              <button
+                type="submit"
+                disabled={busy || !manualCode.trim()}
+                className="h-14 w-full cursor-pointer rounded-2xl bg-adv-orange px-5 text-lg font-black text-black disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
+              >
+                {t.check}
+              </button>
+            </div>
+          </form>
+        </Sheet>
+      )}
+      {sheet === 'guests' && (
+        <Sheet
+          title={t.guestList}
+          subtitle={`${checkins.length.toLocaleString()} ${t.checkedIn}`}
+          closeLabel={t.close}
+          onClose={() => setSheet(null)}
+        >
+          <CheckinList checkins={checkins} questions={selectedEvent.attendeeQuestions} t={t} />
+        </Sheet>
+      )}
+      {sheet === 'settings' && (
+        <Sheet title={t.settings} closeLabel={t.close} onClose={() => setSheet(null)}>
+          <div className="divide-y divide-gray-200">
+            {options.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                role="switch"
+                aria-checked={option.on}
+                onClick={() => option.change(!option.on)}
+                className="flex min-h-20 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left"
+              >
+                <span>
+                  <span className="block text-lg font-black">{option.label}</span>
+                  <span className="block text-sm text-gray-600">{option.hint}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${
+                    option.on ? 'bg-emerald-600' : 'bg-gray-400'
+                  }`}
+                >
+                  <span
+                    className={`h-6 w-6 rounded-full bg-white transition-transform ${
+                      option.on ? 'translate-x-6' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+            ))}
+          </div>
+          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto mt-4 h-9 w-auto" />
+        </Sheet>
+      )}
       {toastMessage &&
         createPortal(
           <div

@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronRight, Search, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronRight, Search } from 'lucide-react';
 import type { BackendCheckIn } from '../../lib/api';
-import { formatEventDateDDMMYYYY, todayInLaos } from '../../lib/dateFormat';
-import { answerRows, laosDateTime, type ScannerText } from './scannerText';
+import { Sheet } from './Sheet';
+import { answerRows, whenOf, type ScannerText } from './scannerText';
 
 const PAGE = 10;
 
@@ -31,20 +30,13 @@ export function CheckinList({
     );
   }, [checkins, query]);
 
-  const today = todayInLaos();
-  const whenOf = (at: string) => {
-    const { day, time } = laosDateTime(at);
-    return day === today ? time : `${formatEventDateDDMMYYYY(day)} ${time}`;
-  };
-
   return (
-    <section>
-      <h2 className="text-lg font-black">{t.recent}</h2>
+    <>
       {checkins.length === 0 ? (
         <p className="py-6 text-center text-sm font-medium text-gray-600">{t.noCheckins}</p>
       ) : (
         <>
-          <label className="relative mt-3 block">
+          <label className="relative block">
             <span className="sr-only">{t.search}</span>
             <Search
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
@@ -58,7 +50,7 @@ export function CheckinList({
                 setShown(PAGE);
               }}
               placeholder={t.search}
-              className="h-11 w-full rounded-xl bg-gray-100 pl-10 pr-3 text-base font-medium text-adv-slate placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-adv-orange"
+              className="h-12 w-full rounded-2xl bg-gray-100 pl-10 pr-3 text-base font-medium text-adv-slate placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-adv-orange"
             />
           </label>
 
@@ -117,81 +109,22 @@ export function CheckinList({
         </>
       )}
       {open && (
-        <AnswersWindow
-          checkin={open}
-          rows={answerRows(open.customAnswers, questions, t)}
-          t={t}
+        <Sheet
+          title={open.attendeeName || t.guest}
+          subtitle={[open.ticketType, t.answers].filter(Boolean).join(' · ')}
+          closeLabel={t.close}
           onClose={() => setOpen(null)}
-        />
+        >
+          <dl className="divide-y divide-gray-200">
+            {answerRows(open.customAnswers, questions, t).map((row) => (
+              <div key={row.label} className="py-3">
+                <dt className="text-sm text-gray-600">{row.label}</dt>
+                <dd className="break-words text-lg font-bold">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Sheet>
       )}
-    </section>
-  );
-}
-
-function AnswersWindow({
-  checkin,
-  rows,
-  t,
-  onClose,
-}: {
-  checkin: BackendCheckIn;
-  rows: { label: string; value: string }[];
-  t: ScannerText;
-  onClose: () => void;
-}) {
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    closeButton.current?.focus();
-    return () => before?.focus();
-  }, []);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[150] flex items-end justify-center bg-black/60 sm:items-center sm:p-4"
-      onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-        // The close button is the only control in here.
-        if (e.key === 'Tab') e.preventDefault();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="answers-title"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-3xl bg-white text-adv-slate sm:rounded-3xl"
-      >
-        <div className="flex items-start justify-between gap-3 p-5 pb-3">
-          <div className="min-w-0">
-            <h2 id="answers-title" className="break-words text-xl font-black leading-tight">
-              {checkin.attendeeName || t.guest}
-            </h2>
-            <p className="mt-0.5 text-sm text-gray-600">
-              {checkin.ticketType} · {t.answers}
-            </p>
-          </div>
-          <button
-            ref={closeButton}
-            type="button"
-            aria-label={t.close}
-            onClick={onClose}
-            className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full bg-gray-100"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-        <dl className="divide-y divide-gray-200 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          {rows.map((row) => (
-            <div key={row.label} className="py-3">
-              <dt className="text-sm text-gray-600">{row.label}</dt>
-              <dd className="break-words text-base font-bold">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </div>,
-    document.body,
+    </>
   );
 }

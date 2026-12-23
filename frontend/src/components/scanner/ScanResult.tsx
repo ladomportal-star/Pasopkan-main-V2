@@ -25,7 +25,7 @@ export interface ScannedTicket {
   answers: { label: string; value: string }[];
 }
 
-export function verdictOf(ticket: ScannedTicket, t: ScannerText) {
+function verdictOf(ticket: ScannedTicket, t: ScannerText) {
   if (ticket.problem) return { good: false, title: t[ticket.problem], reason: t.doNotLetIn };
   // The time and the person are listed below, so staff can decide about a guest coming back.
   if (ticket.alreadyCheckedIn) return { good: false, title: t.used, reason: t.usedReason };
@@ -49,6 +49,8 @@ function timeAgo(at: string, lang: string) {
   return count(Math.floor(minutes / 1440), 'day', 'ມື້');
 }
 
+const alreadyIn = (group: Group, lang: string) =>
+  lang === 'lo' ? `ເຂົ້າແລ້ວ ${group.checkedIn}` : `${group.checkedIn} already in`;
 const groupText = (group: Group, lang: string) =>
   lang === 'lo'
     ? `ໃບທີ ${group.position} ຈາກ ${group.total} · ເຂົ້າແລ້ວ ${group.checkedIn}`
@@ -77,10 +79,12 @@ export function ScanResult({
   const verdict = verdictOf(ticket, t);
   const canConfirm = verdict.good;
   const Icon = canConfirm ? CheckCircle2 : XCircle;
+  const inGroup = Boolean(ticket.group && ticket.group.total > 1);
   const used = ticket.alreadyCheckedIn && ticket.checkedInAt ? ticket.checkedInAt : null;
   const usedOn = used ? laosDateTime(used) : null;
-  const row = 'flex items-start justify-between gap-4 py-3';
-  const label = 'shrink-0 text-sm text-gray-600';
+  const tile = 'rounded-2xl bg-gray-100 px-4 py-3';
+  const label = 'block text-sm text-gray-600';
+  const value = 'block break-words text-lg font-black leading-snug';
 
   return (
     <section
@@ -88,84 +92,91 @@ export function ScanResult({
       aria-labelledby="scan-verdict"
       aria-describedby="scan-reason"
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col outline-none"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-white outline-none"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">
-        {/* The site colours every heading dark; this one needs the colour of the answer. */}
-        <h2
-          id="scan-verdict"
-          style={{ color: canConfirm ? '#047857' : '#c10007' }}
-          className="flex items-center gap-2.5 text-3xl font-black leading-tight"
-        >
-          <Icon className="h-10 w-10 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-          <span className="min-w-0">{verdict.title}</span>
-        </h2>
-        <p id="scan-reason" className="mt-0.5 text-base font-bold leading-snug">
-          {verdict.reason}
-        </p>
+      <div
+        className={`flex shrink-0 items-center gap-3 px-4 py-3.5 ${
+          canConfirm ? 'bg-emerald-500 text-black' : 'bg-red-700 text-white'
+        }`}
+      >
+        <Icon className="h-14 w-14 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+        <div className="min-w-0">
+          {/* The site colours every heading dark; this one needs its band's colour. */}
+          <h2
+            id="scan-verdict"
+            style={{ color: 'inherit' }}
+            className="text-3xl font-black leading-tight"
+          >
+            {verdict.title}
+          </h2>
+          <p id="scan-reason" className="text-base font-bold leading-snug">
+            {verdict.reason}
+          </p>
+        </div>
+      </div>
 
-        {!ticket.problem && (
-          <div className="pt-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">
+        {ticket.problem ? (
+          <p className="break-all font-mono text-base">{ticket.ticketId}</p>
+        ) : (
+          <>
             <p className="break-words text-3xl font-black leading-tight">{ticket.attendeeName}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="rounded-lg bg-adv-slate px-3 py-1 text-lg font-black text-white">
-                {ticket.ticketType}
-              </span>
-              {ticket.group && ticket.group.total > 1 && (
-                <span className="text-base font-bold">{groupText(ticket.group, lang)}</span>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {used && usedOn && (
+                <div className={`${tile} col-span-2`}>
+                  <span className={label}>{t.usedAt}</span>
+                  <span className={value}>{timeAgo(used, lang)}</span>
+                  <span className="block text-sm font-bold">
+                    {[
+                      `${formatEventDateDDMMYYYY(usedOn.day)} ${usedOn.time}`,
+                      ticket.checkedInStaff,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
               )}
-            </div>
-
-            {(used || ticket.visitDate || ticket.answers.length > 0) && (
-              <div className="mt-3 divide-y divide-gray-200 border-t border-gray-200 text-base font-bold">
-                {used && usedOn && (
-                  <div className={row}>
-                    <span className={label}>{t.usedAt}</span>
-                    <span className="min-w-0 text-right">
-                      <span className="block text-xl font-black">{timeAgo(used, lang)}</span>
-                      <span className="block text-sm">
-                        {[
-                          `${formatEventDateDDMMYYYY(usedOn.day)} ${usedOn.time}`,
-                          ticket.checkedInStaff,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </span>
-                  </div>
-                )}
-                {ticket.visitDate && (
-                  <div className={row}>
-                    <span className={label}>{ticket.opensOn ? t.eventDay : t.bookedFor}</span>
-                    <span className="min-w-0 text-right">
-                      <span className="block">{formatEventDateDDMMYYYY(ticket.visitDate)}</span>
-                      {ticket.visitTime && <span className="block">{ticket.visitTime}</span>}
-                    </span>
-                  </div>
-                )}
-                {ticket.wrongDay && !used && (
-                  <div className={row}>
-                    <span className={label}>{t.today}</span>
-                    <span>{formatEventDateDDMMYYYY(todayInLaos())}</span>
-                  </div>
-                )}
-                {ticket.answers.map((answer) => (
-                  <div key={answer.label} className={row}>
-                    <span className="text-sm text-gray-600">{answer.label}</span>
-                    <span className="min-w-0 break-words text-right">{answer.value}</span>
-                  </div>
-                ))}
+              <div className={`${tile} ${inGroup ? '' : 'col-span-2'}`}>
+                <span className={label}>{t.ticketType}</span>
+                <span className={value}>{ticket.ticketType}</span>
               </div>
-            )}
-          </div>
-        )}
-
-        {ticket.problem && (
-          <p className="mt-3 break-all font-mono text-sm text-gray-600">{ticket.ticketId}</p>
+              {inGroup && ticket.group && (
+                <div className={tile}>
+                  <span className={label}>{t.group}</span>
+                  <span className={value}>
+                    {ticket.group.position} {t.of} {ticket.group.total}
+                  </span>
+                  <span className="block text-sm font-bold">{alreadyIn(ticket.group, lang)}</span>
+                </div>
+              )}
+              {ticket.visitDate && (
+                <div className={`${tile} ${ticket.wrongDay && !used ? '' : 'col-span-2'}`}>
+                  <span className={label}>{ticket.opensOn ? t.eventDay : t.bookedFor}</span>
+                  <span className={value}>
+                    {[formatEventDateDDMMYYYY(ticket.visitDate), ticket.visitTime]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+              )}
+              {ticket.wrongDay && !used && (
+                <div className={tile}>
+                  <span className={label}>{t.today}</span>
+                  <span className={value}>{formatEventDateDDMMYYYY(todayInLaos())}</span>
+                </div>
+              )}
+              {ticket.answers.map((answer) => (
+                <div key={answer.label} className={`${tile} col-span-2`}>
+                  <span className={label}>{answer.label}</span>
+                  <span className={value}>{answer.value}</span>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
-      <div className="shrink-0 space-y-2.5 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+      <div className="shrink-0 space-y-2.5 p-4 pt-3">
         {canConfirm && (
           <button
             type="button"
@@ -213,7 +224,7 @@ export function ScanSuccess({
     <div
       role="status"
       onClick={onDone}
-      className="m-3 flex min-h-0 flex-1 cursor-pointer flex-col items-center justify-center gap-2 overflow-y-auto rounded-3xl bg-emerald-500 p-5 text-center text-black"
+      className="flex min-h-0 flex-1 cursor-pointer flex-col items-center justify-center gap-2 overflow-y-auto rounded-3xl bg-emerald-500 p-5 text-center text-black"
     >
       <CheckCircle2 className="h-20 w-20 shrink-0" strokeWidth={2.5} aria-hidden="true" />
       <p className="text-4xl font-black leading-tight">{t.checkedIn}</p>
