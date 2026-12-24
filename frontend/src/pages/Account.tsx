@@ -2004,14 +2004,14 @@ export default function Account() {
 
                   {selectedEvent.dateType === "booking" ? (
                     <BookingDayManagement
+                      key={selectedEvent.id}
                       event={selectedEvent}
                       attendees={eventAttendees}
                       onCheckInAttendee={handleBackendCheckIn}
                       onCreateWalkin={handleCreateWalkin}
                       onRescheduleAttendee={handleRescheduleAttendee}
-                      theme={theme}
+                      loading={attendeesLoading && eventAttendees.length === 0}
                       lang={lang}
-                      onOpenScanner={() => setShowScanner(true)}
                     />
                   ) : (
                     <>
