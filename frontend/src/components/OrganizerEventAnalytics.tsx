@@ -1,30 +1,14 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { motion } from "motion/react";
 import {
-  AreaChart,
-  Area,
   BarChart,
   Bar,
-  PieChart,
-  Pie,
-  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend,
 } from "recharts";
-import {
-  TrendingUp,
-  Ticket,
-  Users,
-  Layers,
-  Download,
-  CheckCircle2,
-  ChevronDown,
-  Eye,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Eye } from "lucide-react";
 import { LaoEvent } from "../data/events";
 import { api, OrganizerAnalyticsEvent } from "../lib/api";
 
@@ -35,14 +19,11 @@ interface OrganizerEventAnalyticsProps {
   onSelectEventForModal?: (event: LaoEvent) => void;
 }
 
-const TIER_COLORS = [
-  "#FF6600",
-  "#2563EB",
-  "#10B981",
-  "#8B5CF6",
-  "#F59E0B",
-  "#EC4899",
-];
+const GENDERS = [
+  { key: "male", color: "#2563EB", en: "Male", lo: "ຊາຍ" },
+  { key: "female", color: "#DB2777", en: "Female", lo: "ຍິງ" },
+  { key: "unspecified", color: "#94A3B8", en: "Not given", lo: "ບໍ່ໄດ້ລະບຸ" },
+] as const;
 
 /** Hours of the day with activity, one hour either side; the usual opening hours when none. */
 export function hourlyRange(counts: number[]): number[] {
@@ -71,16 +52,128 @@ const csvCell = (value: unknown) => {
 const DAY_NAMES_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_NAMES_LO = ["ອາທິດ", "ຈັນ", "ອັງຄານ", "ພຸດ", "ພະຫັດ", "ສຸກ", "ເສົາ"];
 
+const percent = (part: number, whole: number) =>
+  whole > 0 ? Math.round((part / whole) * 100) : 0;
+
+const Card: React.FC<{
+  title: string;
+  note?: string;
+  action?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ title, note, action, className = "", children }) => (
+  <section
+    className={`min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 ${className}`}
+  >
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h3 className="text-base font-bold text-adv-slate">{title}</h3>
+        {note && <p className="mt-0.5 text-sm text-gray-600">{note}</p>}
+      </div>
+      {action}
+    </div>
+    {children}
+  </section>
+);
+
+const Tile: React.FC<{
+  label: string;
+  value: string;
+  unit?: string;
+  note: string;
+  meter?: number;
+}> = ({ label, value, unit, note, meter }) => (
+  <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+    <p className="text-sm text-gray-600">{label}</p>
+    <p className="mt-1 text-xl font-bold leading-tight text-adv-slate [overflow-wrap:anywhere] sm:text-2xl">
+      {value}{" "}
+      {unit && (
+        <span className="text-sm font-medium text-gray-600">{unit}</span>
+      )}
+    </p>
+    {meter !== undefined && (
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-orange-100">
+        <div
+          className="h-full rounded-full bg-adv-orange"
+          style={{ width: `${Math.min(100, meter)}%` }}
+        />
+      </div>
+    )}
+    <p className="mt-2 text-sm text-gray-600">{note}</p>
+  </div>
+);
+
+/** One-colour columns with a tooltip; the same figures are listed for screen readers. */
+const Columns: React.FC<{
+  data: Array<{ label: string; value: number }>;
+  name: string;
+  format?: (value: number) => string;
+}> = ({ data, name, format = (value) => value.toLocaleString() }) => (
+  <>
+    <div className="h-52 w-full" aria-hidden="true">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart
+          data={data}
+          margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
+          accessibilityLayer={false}
+        >
+          <CartesianGrid stroke="#F1F5F9" vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={{ fill: "#4B5563", fontSize: 12 }}
+            tickLine={false}
+            axisLine={{ stroke: "#E5E7EB" }}
+            minTickGap={8}
+          />
+          <YAxis
+            allowDecimals={false}
+            width={44}
+            tick={{ fill: "#4B5563", fontSize: 12 }}
+            tickLine={false}
+            axisLine={false}
+            tickFormatter={shortKip}
+          />
+          <Tooltip
+            cursor={{ fill: "#F3F4F6" }}
+            contentStyle={{
+              borderRadius: 12,
+              border: "1px solid #E5E7EB",
+              fontSize: 14,
+            }}
+            labelStyle={{ color: "#4B5563" }}
+            itemStyle={{ color: "#222222", fontWeight: 700 }}
+            formatter={(value: number) => [format(value), name]}
+          />
+          <Bar
+            dataKey="value"
+            fill="#FF5B00"
+            maxBarSize={24}
+            radius={[4, 4, 0, 0]}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+    <ul className="sr-only">
+      {data.map((row) => (
+        <li key={row.label}>{`${row.label}: ${format(row.value)}`}</li>
+      ))}
+    </ul>
+  </>
+);
+
+const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="rounded-xl bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
+    {children}
+  </p>
+);
+
 export const OrganizerEventAnalytics: React.FC<
   OrganizerEventAnalyticsProps
 > = ({ events, lang, currency = "₭", onSelectEventForModal }) => {
   const [selectedEventId, setSelectedEventId] = useState<string>("all");
-  const [activeMetricTab, setActiveMetricTab] = useState<"revenue" | "tickets">(
-    "revenue",
-  );
-  const [activeChartType, setActiveChartType] = useState<
-    "timeline" | "tiers" | "checkin" | "buyTime"
-  >("timeline");
+  const [metric, setMetric] = useState<"revenue" | "tickets">("revenue");
+  const [showAllEvents, setShowAllEvents] = useState(false);
   const [backendEvents, setBackendEvents] = useState<OrganizerAnalyticsEvent[]>(
     [],
   );
@@ -132,127 +225,54 @@ export const OrganizerEventAnalytics: React.FC<
     return events.flatMap((e) => backendMap.get(String(e.id)) ?? []);
   }, [selectedEventId, backendMap, events]);
 
-  const currentMetrics = useMemo(() => {
-    let totalRevenue = 0;
-    let totalSold = 0;
-    let paidTickets = 0;
-    let totalCapacity: number | null = 0;
-    let totalCheckIns = 0;
-
-    for (const rec of activeBackendRecords) {
-      totalRevenue += rec.grossRevenue;
-      totalSold += rec.ticketsSold;
-      paidTickets += rec.paidTickets;
-      totalCapacity =
-        totalCapacity === null || rec.totalCapacity === null
-          ? null
-          : totalCapacity + rec.totalCapacity;
-      totalCheckIns += rec.checkInCount;
-    }
-
-    const fillRate = totalCapacity ? (totalSold / totalCapacity) * 100 : 0;
-    const checkInRate = totalSold > 0 ? (totalCheckIns / totalSold) * 100 : 0;
-    const avgPrice = paidTickets > 0 ? totalRevenue / paidTickets : 0;
-
+  const totals = useMemo(() => {
+    const sum = (pick: (rec: OrganizerAnalyticsEvent) => number) =>
+      activeBackendRecords.reduce((total, rec) => total + pick(rec), 0);
     return {
-      totalRevenue,
-      totalSold,
-      totalCapacity,
-      fillRate: fillRate.toFixed(1),
-      checkInCount: totalCheckIns,
-      checkInRate: checkInRate.toFixed(1),
-      avgPrice: Math.round(avgPrice),
+      revenue: sum((rec) => rec.grossRevenue),
+      net: sum((rec) => rec.netPayout),
+      sold: sum((rec) => rec.ticketsSold),
+      checkedIn: sum((rec) => rec.checkInCount),
+      // One unlimited event makes the total unlimited.
+      capacity: activeBackendRecords.some((rec) => rec.totalCapacity === null)
+        ? null
+        : sum((rec) => rec.totalCapacity ?? 0),
     };
   }, [activeBackendRecords]);
 
-  const timelineData = useMemo(() => {
+  const week = useMemo(() => {
     const dayNames = lang === "lo" ? DAY_NAMES_LO : DAY_NAMES_EN;
-    if (
-      activeBackendRecords.length > 0 &&
-      activeBackendRecords[0].dailySales.length > 0
-    ) {
-      const len = activeBackendRecords[0].dailySales.length;
-      return Array.from({ length: len }, (_, idx) => {
-        const refDay = activeBackendRecords[0].dailySales[idx];
-        let revenue = 0;
-        let cumulativeRevenue = 0;
-        let tickets = 0;
-        let cumulativeTickets = 0;
-        for (const rec of activeBackendRecords) {
-          const d = rec.dailySales[idx];
-          if (d) {
-            revenue += d.revenue;
-            cumulativeRevenue += d.cumulativeRevenue;
-            tickets += d.tickets;
-            cumulativeTickets += d.cumulativeTickets;
-          }
-        }
-        return {
-          name: `${dayNames[refDay.dayOfWeek]} ${refDay.date.slice(8)}/${refDay.date.slice(5, 7)}`,
-          revenue,
-          cumulativeRevenue,
-          tickets,
-          cumulativeTickets,
-        };
-      });
-    }
-
-    const fallbackDays =
-      lang === "lo"
-        ? ["ຈັນ", "ອັງຄານ", "ພຸດ", "ພະຫັດ", "ສຸກ", "ເສົາ", "ອາທິດ"]
-        : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    return fallbackDays.map((day) => ({
-      name: day,
-      revenue: 0,
-      cumulativeRevenue: 0,
-      tickets: 0,
-      cumulativeTickets: 0,
+    return (activeBackendRecords[0]?.dailySales ?? []).map((day, idx) => ({
+      dayName: dayNames[day.dayOfWeek],
+      label: `${day.date.slice(8)}/${day.date.slice(5, 7)}`,
+      value: activeBackendRecords.reduce(
+        (sum, rec) => sum + (rec.dailySales[idx]?.[metric] ?? 0),
+        0,
+      ),
     }));
-  }, [activeBackendRecords, lang]);
+  }, [activeBackendRecords, lang, metric]);
 
-  const tierData = useMemo(() => {
-    if (selectedEvent) {
-      const rec = backendMap.get(String(selectedEvent.id));
-      if (rec && rec.tierBreakdown.length > 0) {
-        return rec.tierBreakdown.map((tier, idx) => ({
-          name: tier.name,
-          value: tier.sold,
-          revenue: tier.revenue,
-          price: tier.price,
-          color: TIER_COLORS[idx % TIER_COLORS.length],
-        }));
-      }
-    }
-
-    // Aggregate tiers by name across all active backend events
-    const grouped = new Map<string, { sold: number; revenue: number }>();
-    for (const rec of activeBackendRecords) {
+  const tiers = useMemo(() => {
+    // The same type name in several events counts as one row; one event keeps its own rows.
+    const grouped = new Map<
+      string,
+      { name: string; sold: number; revenue: number; total: number | null }
+    >();
+    for (const rec of activeBackendRecords)
       for (const tier of rec.tierBreakdown) {
-        const key = tier.name || "Standard";
-        const cur = grouped.get(key) ?? { sold: 0, revenue: 0 };
-        cur.sold += tier.sold;
-        cur.revenue += tier.revenue;
-
-        grouped.set(key, cur);
+        const name = tier.name || (lang === "lo" ? "ປີ້" : "Ticket");
+        const key = selectedEventId === "all" ? name : tier.id;
+        const row = grouped.get(key) ?? { name, sold: 0, revenue: 0, total: 0 };
+        row.sold += tier.sold;
+        row.revenue += tier.revenue;
+        row.total =
+          row.total === null || tier.available === null
+            ? null
+            : row.total + tier.available;
+        grouped.set(key, row);
       }
-    }
-
-    if (grouped.size === 0) {
-      return [
-        {
-          name: lang === "lo" ? "ຍັງບໍ່ມີປະເພດປີ້" : "No Ticket Tiers",
-          value: 0,
-          revenue: 0,
-          color: TIER_COLORS[0],
-        },
-      ];
-    }
-
     // The best sellers, then the rest together, so the parts always add up to the total.
-    const ranked = Array.from(grouped, ([name, val]) => ({
-      name,
-      ...val,
-    })).sort((a, b) => b.sold - a.sold);
+    const ranked = [...grouped.values()].sort((a, b) => b.sold - a.sold);
     const rest = ranked.length > 6 ? ranked.splice(5) : [];
     if (rest.length)
       ranked.push({
@@ -260,38 +280,46 @@ export const OrganizerEventAnalytics: React.FC<
           lang === "lo" ? `ອື່ນໆ (${rest.length})` : `Others (${rest.length})`,
         sold: rest.reduce((sum, x) => sum + x.sold, 0),
         revenue: rest.reduce((sum, x) => sum + x.revenue, 0),
+        total: rest.some((x) => x.total === null)
+          ? null
+          : rest.reduce((sum, x) => sum + (x.total ?? 0), 0),
       });
-    return ranked.map((val, idx) => ({
-      name: val.name,
-      value: val.sold,
-      revenue: val.revenue,
-      color: TIER_COLORS[idx % TIER_COLORS.length],
-    }));
-  }, [selectedEvent, backendMap, activeBackendRecords, lang]);
+    return ranked;
+  }, [activeBackendRecords, lang, selectedEventId]);
 
-  const checkinHourlyData = useMemo(() => {
-    const total = Array.from({ length: 24 }, (_, h) =>
-      activeBackendRecords.reduce(
-        (sum, rec) => sum + (rec.hourlyCheckins24[h] || 0),
-        0,
-      ),
-    );
-    return hourlyRange(total).map((h) => ({
-      hour: hourLabel(h),
-      checkedIn: total[h],
-    }));
+  const hours = useMemo(() => {
+    const build = (key: "hourlyPurchases24" | "hourlyCheckins24") => {
+      const counts = Array.from({ length: 24 }, (_, h) =>
+        activeBackendRecords.reduce((sum, rec) => sum + (rec[key][h] || 0), 0),
+      );
+      const most = Math.max(...counts);
+      return {
+        peak: most > 0 ? hourLabel(counts.indexOf(most)) : null,
+        data: hourlyRange(counts).map((h) => ({
+          label: hourLabel(h),
+          value: counts[h],
+        })),
+      };
+    };
+    return {
+      buy: build("hourlyPurchases24"),
+      checkIn: build("hourlyCheckins24"),
+    };
   }, [activeBackendRecords]);
 
-  const buyTimeHourlyData = useMemo(
+  const eventRows = useMemo(
     () =>
-      Array.from({ length: 24 }, (_, h) => ({
-        hour: hourLabel(h),
-        ticketsBought: activeBackendRecords.reduce(
-          (sum, rec) => sum + (rec.hourlyPurchases24[h] || 0),
-          0,
+      events
+        .flatMap((event) => {
+          const rec = backendMap.get(String(event.id));
+          return rec ? [{ event, rec }] : [];
+        })
+        .sort(
+          (a, b) =>
+            b.rec.grossRevenue - a.rec.grossRevenue ||
+            b.rec.ticketsSold - a.rec.ticketsSold,
         ),
-      })),
-    [activeBackendRecords],
+    [events, backendMap],
   );
 
   const handleExportCSV = () => {
@@ -330,59 +358,31 @@ export const OrganizerEventAnalytics: React.FC<
     document.body.removeChild(link);
   };
 
-  const genderData = useMemo(() => {
-    const count = (key: "male" | "female" | "unspecified") =>
-      activeBackendRecords.reduce(
-        (sum, rec) => sum + rec.demographics.gender[key],
-        0,
-      );
-    const rows = [
-      {
-        name: lang === "lo" ? "ຊາຍ" : "Male",
-        value: count("male"),
-        color: "#3B82F6",
-      },
-      {
-        name: lang === "lo" ? "ຍິງ" : "Female",
-        value: count("female"),
-        color: "#EC4899",
-      },
-      {
-        name: lang === "lo" ? "ບໍ່ໄດ້ລະບຸ" : "Not given",
-        value: count("unspecified"),
-        color: "#94A3B8",
-      },
-    ];
-    const total = rows.reduce((sum, row) => sum + row.value, 0);
-    return rows.map((row) => ({
-      ...row,
-      pct: total > 0 ? Math.round((row.value / total) * 100) : 0,
+  const buyers = useMemo(() => {
+    const none = () => ({ male: 0, female: 0, unspecified: 0 });
+    const gender = none();
+    const ages = ["Under 18", "18-24", "25-34", "35-44", "45+"].map((age) => ({
+      age,
+      ...none(),
     }));
-  }, [activeBackendRecords, lang]);
-  const genderTotal = genderData.reduce((sum, row) => sum + row.value, 0);
-
-  const ageData = useMemo(
-    () =>
-      ["Under 18", "18-24", "25-34", "35-44", "45+"].map((age) => {
-        const row = {
-          age: age === "Under 18" ? "<18" : age,
-          male: 0,
-          female: 0,
-          unspecified: 0,
-        };
-        for (const rec of activeBackendRecords) {
-          const match = rec.demographics.ageGroups.find((g) => g.age === age);
-          row.male += match?.male ?? 0;
-          row.female += match?.female ?? 0;
-          row.unspecified += match?.unspecified ?? 0;
-        }
-        return row;
-      }),
-    [activeBackendRecords],
-  );
-  const ageKnown = ageData.some(
-    (row) => row.male + row.female + row.unspecified > 0,
-  );
+    for (const rec of activeBackendRecords)
+      for (const { key } of GENDERS) {
+        gender[key] += rec.demographics.gender[key];
+        for (const row of ages)
+          row[key] +=
+            rec.demographics.ageGroups.find((g) => g.age === row.age)?.[key] ??
+            0;
+      }
+    const add = (row: ReturnType<typeof none>) =>
+      row.male + row.female + row.unspecified;
+    const ageRows = ages.map((row) => ({ ...row, total: add(row) }));
+    return {
+      gender,
+      total: add(gender),
+      ages: ageRows,
+      mostAge: Math.max(...ageRows.map((row) => row.total)),
+    };
+  }, [activeBackendRecords]);
 
   if (loadState !== "ready")
     return (
@@ -416,57 +416,52 @@ export const OrganizerEventAnalytics: React.FC<
       </div>
     );
 
-  return (
-    <div className="space-y-6 relative">
-      {/* Top Filter & Selector Bar */}
-      <div className="bg-white border border-gray-150 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <h3 className="text-base sm:text-lg font-black text-adv-slate">
-              {lang === "lo"
-                ? "ການວິເຄາະ ແລະ ສະຖິຕິກຣາບກິດຈະກຳ"
-                : "Event Analytics & Graph Intelligence"}
-            </h3>
-          </div>
-          <p className="text-xs text-gray-500 font-medium">
-            {lang === "lo"
-              ? "ຕິດຕາມຍອດຂາຍປີ້, ລາຍຮັບກ່ອນຫັກຄ່າທຳນຽມ, ແລະ ອັດຕາການເຂົ້າຮ່ວມງານແບບລະອຽດ"
-              : "Ticket sales, revenue before fee, and check-ins"}
-          </p>
-          {updatedAt && (
-            <p
-              role="status"
-              className={`mt-1 text-[11px] font-bold ${refreshFailed ? "text-red-600" : "text-gray-400"}`}
-            >
-              {refreshFailed
-                ? lang === "lo"
-                  ? "ອັບເດດບໍ່ສຳເລັດ. ຕົວເລກຈາກ"
-                  : "Could not update. Figures from"
-                : lang === "lo"
-                  ? "ອັບເດດເມື່ອ"
-                  : "Updated at"}{" "}
-              {updatedAt.toLocaleTimeString("en-GB", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </p>
-          )}
-        </div>
+  const lo = lang === "lo";
+  const money = (value: number) => `${value.toLocaleString()} ${currency}`;
+  const tickets = (value: number) =>
+    lo
+      ? `${value.toLocaleString()} ໃບ`
+      : `${value.toLocaleString()} ${value === 1 ? "ticket" : "tickets"}`;
+  const inMetric = metric === "revenue" ? money : tickets;
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Event Selector Dropdown */}
-          <div className="relative min-w-[220px] flex-1 sm:flex-initial">
+  if (!eventRows.length)
+    return (
+      <Empty>
+        {lo
+          ? "ຍັງບໍ່ມີສະຖິຕິ. ເມື່ອທ່ານສ້າງກິດຈະກຳແລ້ວ ຍອດຂາຍຈະສະແດງຢູ່ນີ້."
+          : "No figures yet. Create an event and your sales will show here."}
+      </Empty>
+    );
+
+  const weekTotal = week.reduce((sum, day) => sum + day.value, 0);
+  const bestDay = week.reduce(
+    (best, day) => (day.value > (best?.value ?? 0) ? day : best),
+    null as (typeof week)[number] | null,
+  );
+  const topRevenue = eventRows[0].rec.grossRevenue;
+  const shownEvents = showAllEvents ? eventRows : eventRows.slice(0, 5);
+  const mostSold = Math.max(...tiers.map((tier) => tier.sold), 0);
+
+  const updated = updatedAt?.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      {/* Which event, and what to do with it */}
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full min-w-0 sm:w-80">
             <select
               id="organizer-event-graph-filter"
-              value={selectedEventId}
+              aria-label={lo ? "ເລືອກກິດຈະກຳ" : "Choose an event"}
+              value={selectedEvent ? selectedEventId : "all"}
               onChange={(e) => setSelectedEventId(e.target.value)}
-              className="w-full appearance-none bg-gray-50 hover:bg-gray-100/80 border border-gray-200 text-adv-slate text-xs font-bold rounded-xl pl-3.5 pr-8 py-2.5 focus:outline-none focus:ring-2 focus:ring-adv-orange/30 cursor-pointer transition-colors"
+              className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-xl border border-gray-300 bg-white pl-4 pr-10 text-base font-semibold text-adv-slate focus:outline-none focus:ring-2 focus:ring-adv-orange sm:text-sm"
             >
               <option value="all">
-                {lang === "lo"
-                  ? "📊 ທຸກກິດຈະກຳລວມກັນ (All Events)"
-                  : "📊 All Events Combined"}
+                {lo ? "ທຸກກິດຈະກຳ" : "All events"} ({eventRows.length})
               </option>
               {events.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -474,820 +469,425 @@ export const OrganizerEventAnalytics: React.FC<
                 </option>
               ))}
             </select>
-            <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-600"
+            />
           </div>
-
           {selectedEvent && onSelectEventForModal && (
             <button
               type="button"
               onClick={() => onSelectEventForModal(selectedEvent)}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-adv-orange rounded-xl text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+              className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-adv-slate hover:bg-gray-50 sm:flex-none"
             >
-              <Eye className="w-3.5 h-3.5" />
-              <span>{lang === "lo" ? "ເບິ່ງລາຍລະອຽດ" : "Event Details"}</span>
+              <Eye aria-hidden="true" className="h-4 w-4" />
+              {lo ? "ເບິ່ງລາຍລະອຽດ" : "Event Details"}
             </button>
           )}
-
-          {/* Export Report */}
           <button
             type="button"
             onClick={handleExportCSV}
             id="export-organizer-analytics-csv"
-            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:border-adv-orange text-gray-700 hover:text-adv-orange rounded-xl text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-            title={lang === "lo" ? "ດາວໂຫຼດ CSV" : "Export CSV"}
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-adv-slate hover:bg-gray-50 sm:flex-none"
           >
-            <Download className="w-3.5 h-3.5 text-adv-orange" />
-            <span className="hidden sm:inline">
-              {lang === "lo" ? "ສົ່ງອອກ CSV" : "Export CSV"}
-            </span>
+            <Download aria-hidden="true" className="h-4 w-4" />
+            {lo ? "ດາວໂຫຼດ CSV" : "Download CSV"}
           </button>
         </div>
+        {updated && (
+          <p
+            role="status"
+            className={`mt-2 text-sm ${refreshFailed ? "font-semibold text-red-700" : "text-gray-600"}`}
+          >
+            {refreshFailed
+              ? lo
+                ? `ອັບເດດບໍ່ສຳເລັດ. ຕົວເລກຈາກ ${updated}`
+                : `Could not update. Figures from ${updated}`
+              : lo
+                ? `ອັບເດດເມື່ອ ${updated}`
+                : `Updated at ${updated}`}
+          </p>
+        )}
       </div>
 
-      {/* KPI Cards Grid */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.1 }}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-      >
-        {/* Revenue Before Fee Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="bg-white border border-gray-150 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-              {lang === "lo" ? "ລາຍຮັບກ່ອນຫັກຄ່າທຳນຽມ" : "Revenue Before Fee"}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-orange-50 text-adv-orange flex items-center justify-center font-black text-sm">
-              {currency}
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-adv-slate truncate">
-            {currentMetrics.totalRevenue.toLocaleString()}{" "}
-            <span className="text-xs font-bold text-gray-400">{currency}</span>
-          </div>
-          <div className="flex items-center gap-1.5 mt-2.5 text-[11px] font-bold text-emerald-600">
-            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {lang === "lo"
-                ? `ສະເລ່ຍ ${currentMetrics.avgPrice.toLocaleString()} ${currency} / ປີ້ທີ່ຈ່າຍເງິນ`
-                : `Avg ${currentMetrics.avgPrice.toLocaleString()} ${currency} / paid ticket`}
-            </span>
-          </div>
-        </motion.div>
+      {/* The four numbers that matter most */}
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <Tile
+          label={lo ? "ຍອດຂາຍ" : "Sales"}
+          value={totals.revenue.toLocaleString()}
+          unit={currency}
+          note={lo ? "ກ່ອນຫັກຄ່າທຳນຽມ" : "Before the Pasopkan fee"}
+        />
+        <Tile
+          label={lo ? "ທ່ານໄດ້ຮັບ" : "You receive"}
+          value={totals.net.toLocaleString()}
+          unit={currency}
+          note={
+            lo
+              ? `ຫຼັງຫັກຄ່າທຳນຽມ ${money(totals.revenue - totals.net)}`
+              : `After a fee of ${money(totals.revenue - totals.net)}`
+          }
+        />
+        <Tile
+          label={lo ? "ປີ້ທີ່ຂາຍໄດ້" : "Tickets sold"}
+          value={totals.sold.toLocaleString()}
+          unit={
+            totals.capacity === null
+              ? undefined
+              : `/ ${totals.capacity.toLocaleString()}`
+          }
+          meter={
+            totals.capacity === null
+              ? undefined
+              : percent(totals.sold, totals.capacity)
+          }
+          note={
+            totals.capacity === null
+              ? lo
+                ? "ບໍ່ຈຳກັດຈຳນວນ"
+                : "No ticket limit"
+              : lo
+                ? `ຂາຍແລ້ວ ${percent(totals.sold, totals.capacity)}%`
+                : `${percent(totals.sold, totals.capacity)}% sold`
+          }
+        />
+        <Tile
+          label={lo ? "ເຊັກອິນແລ້ວ" : "Checked in"}
+          value={totals.checkedIn.toLocaleString()}
+          unit={`/ ${totals.sold.toLocaleString()}`}
+          meter={percent(totals.checkedIn, totals.sold)}
+          note={
+            lo
+              ? `${percent(totals.checkedIn, totals.sold)}% ຂອງປີ້ທີ່ຂາຍ`
+              : `${percent(totals.checkedIn, totals.sold)}% of tickets sold`
+          }
+        />
+      </div>
 
-        {/* Tickets Sold Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.3 }}
-          className="bg-white border border-gray-150 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-5">
+        <Card
+          className="xl:col-span-3"
+          title={lo ? "7 ວັນຫຼ້າສຸດ" : "Last 7 days"}
+          note={
+            bestDay
+              ? lo
+                ? `${inMetric(weekTotal)} · ວັນທີ່ດີທີ່ສຸດ: ${bestDay.dayName} ${bestDay.label}`
+                : `${inMetric(weekTotal)} · best day: ${bestDay.dayName} ${bestDay.label}`
+              : undefined
+          }
+          action={
+            <div className="flex rounded-xl bg-gray-100 p-1">
+              {(["revenue", "tickets"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={metric === key}
+                  onClick={() => setMetric(key)}
+                  className={`min-h-9 cursor-pointer rounded-lg px-3 text-sm font-semibold ${
+                    metric === key
+                      ? "bg-white text-adv-slate shadow-sm"
+                      : "text-gray-600 hover:text-adv-slate"
+                  }`}
+                >
+                  {key === "revenue"
+                    ? lo
+                      ? "ເງິນ"
+                      : "Money"
+                    : lo
+                      ? "ປີ້"
+                      : "Tickets"}
+                </button>
+              ))}
+            </div>
+          }
         >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-              {lang === "lo" ? "ປີ້ທີ່ຂາຍໄດ້" : "Total Tickets Sold"}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Ticket className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-adv-slate">
-            {currentMetrics.totalSold.toLocaleString()}{" "}
-            <span className="text-xs font-bold text-gray-400">
-              /{" "}
-              {currentMetrics.totalCapacity?.toLocaleString() ??
-                (lang === "lo" ? "ບໍ່ຈຳກັດ" : "unlimited")}
-            </span>
-          </div>
-          <div
-            className={`mt-2.5 space-y-1 ${currentMetrics.totalCapacity === null ? "hidden" : ""}`}
-          >
-            <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-              <div
-                className="bg-adv-orange h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${Math.min(100, Number(currentMetrics.fillRate))}%`,
-                }}
-              />
-            </div>
-            <div className="flex justify-between text-[10px] font-bold text-gray-400">
-              <span>{lang === "lo" ? "ອັດຕາການຂາຍ" : "Tickets sold"}</span>
-              <span className="text-adv-orange">
-                {currentMetrics.fillRate}%
-              </span>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Check-In Attendance Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.4 }}
-          className="bg-white border border-gray-150 rounded-2xl p-5 shadow-xs transition-all hover:border-gray-250"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-              {lang === "lo" ? "ການເຊັກອິນໜ້າປະຕູ" : "Gate Check-In Rate"}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-adv-slate">
-            {currentMetrics.checkInCount.toLocaleString()}{" "}
-            <span className="text-xs font-bold text-gray-400">
-              {lang === "lo" ? "ຄົນ" : "attendees"}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 mt-2.5 text-[11px] font-bold text-emerald-600">
-            <Users className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {currentMetrics.checkInRate}%{" "}
-              {lang === "lo" ? "ເຂົ້າຮ່ວມແລ້ວ" : "attendance rate"}
-            </span>
-          </div>
-        </motion.div>
-      </motion.div>
-
-      {/* Primary Graphs Container */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.5 }}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-6"
-      >
-        {/* Main Chart Area (8 cols) */}
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 0.6 }}
-          className="lg:col-span-8 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4 mb-4">
-            <div>
-              <h4 className="text-sm font-black text-adv-slate flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-adv-orange" />
-                {activeChartType === "timeline" &&
-                  (lang === "lo"
-                    ? "ຍອດຂາຍ 7 ວັນຫຼ້າສຸດ"
-                    : "Sales in the last 7 days")}
-                {activeChartType === "tiers" &&
-                  (lang === "lo"
-                    ? "ຍອດຂາຍຕາມປະເພດປີ້"
-                    : "Sales by ticket type")}
-                {activeChartType === "checkin" &&
-                  (lang === "lo"
-                    ? "ການເຊັກອິນຕາມຊົ່ວໂມງ"
-                    : "Check-ins by hour")}
-                {activeChartType === "buyTime" &&
-                  (lang === "lo" ? "ເວລາທີ່ຄົນຊື້ປີ້" : "What time people buy")}
-              </h4>
-              <p className="text-[11px] text-gray-400 font-medium mt-0.5">
-                {selectedEvent
-                  ? selectedEvent.title
-                  : lang === "lo"
-                    ? "ສະແດງຂໍ້ມູນລວມທຸກກິດຈະກຳ"
-                    : "Aggregated performance across all events"}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-gray-50 border border-gray-200/80 rounded-xl shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveChartType("timeline")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeChartType === "timeline"
-                    ? "bg-white text-adv-orange shadow-2xs"
-                    : "text-gray-500 hover:text-adv-slate"
-                }`}
-              >
-                {lang === "lo" ? "ກຣາບຍອດຂາຍ" : "Timeline"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveChartType("tiers")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeChartType === "tiers"
-                    ? "bg-white text-adv-orange shadow-2xs"
-                    : "text-gray-500 hover:text-adv-slate"
-                }`}
-              >
-                {lang === "lo" ? "ສັດສ່ວນປີ້" : "Tier Mix"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveChartType("checkin")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeChartType === "checkin"
-                    ? "bg-white text-adv-orange shadow-2xs"
-                    : "text-gray-500 hover:text-adv-slate"
-                }`}
-              >
-                {lang === "lo" ? "ເຊັກອິນ" : "Check-In"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveChartType("buyTime")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeChartType === "buyTime"
-                    ? "bg-white text-adv-orange shadow-2xs"
-                    : "text-gray-500 hover:text-adv-slate"
-                }`}
-              >
-                {lang === "lo" ? "ເວລາຊື້ປີ້" : "Buy Time"}
-              </button>
-            </div>
-          </div>
-
-          {activeChartType === "timeline" && (
-            <div className="flex items-center justify-end gap-2 mb-2">
-              <span className="text-[11px] font-bold text-gray-400">
-                {lang === "lo" ? "ສະແດງ:" : "Metric:"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveMetricTab("revenue")}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                  activeMetricTab === "revenue"
-                    ? "bg-orange-50 text-adv-orange border border-orange-200/60"
-                    : "text-gray-400 hover:text-gray-600"
-                }`}
-              >
-                {lang === "lo" ? "ລາຍຮັບ (LAK)" : "Revenue (₭)"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMetricTab("tickets")}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                  activeMetricTab === "tickets"
-                    ? "bg-blue-50 text-blue-600 border border-blue-200/60"
-                    : "text-gray-400 hover:text-gray-600"
-                }`}
-              >
-                {lang === "lo" ? "ຈຳນວນປີ້" : "Tickets Sold"}
-              </button>
-            </div>
+          {bestDay ? (
+            <Columns
+              data={week}
+              name={
+                metric === "revenue"
+                  ? lo
+                    ? "ຍອດຂາຍ"
+                    : "Sales"
+                  : lo
+                    ? "ປີ້"
+                    : "Tickets"
+              }
+              format={inMetric}
+            />
+          ) : (
+            <Empty>
+              {lo
+                ? "ບໍ່ມີຍອດຂາຍໃນ 7 ວັນຫຼ້າສຸດ"
+                : "No sales in the last 7 days"}
+            </Empty>
           )}
+        </Card>
 
-          <div className="h-72 w-full pt-2">
-            {activeChartType === "timeline" && (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={timelineData}
-                  margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient
-                      id="colorRevenue"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="5%"
-                        stopColor="#FF6600"
-                        stopOpacity={0.25}
-                      />
-                      <stop offset="95%" stopColor="#FF6600" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient
-                      id="colorTickets"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="5%"
-                        stopColor="#2563EB"
-                        stopOpacity={0.25}
-                      />
-                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#F1F5F9"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="name"
-                    stroke="#94A3B8"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={5}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    stroke="#94A3B8"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(value) => shortKip(value)}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1E293B",
-                      borderRadius: "12px",
-                      border: "none",
-                      color: "#F8FAFC",
-                      fontSize: "12px",
-                      boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-                    }}
-                    itemStyle={{ fontWeight: "bold" }}
-                    formatter={(val: number) =>
-                      activeMetricTab === "revenue"
-                        ? `${val.toLocaleString()} ${currency}`
-                        : val.toLocaleString()
-                    }
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey={
-                      activeMetricTab === "revenue" ? "revenue" : "tickets"
-                    }
-                    name={
-                      activeMetricTab === "revenue"
-                        ? lang === "lo"
-                          ? "ລາຍຮັບ"
-                          : "Revenue"
-                        : lang === "lo"
-                          ? "ຈຳນວນປີ້"
-                          : "Tickets sold"
-                    }
-                    stroke={
-                      activeMetricTab === "revenue" ? "#FF6600" : "#2563EB"
-                    }
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill={`url(#${activeMetricTab === "revenue" ? "colorRevenue" : "colorTickets"})`}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-
-            {activeChartType === "buyTime" && (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={buyTimeHourlyData}
-                  margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient
-                      id="colorBuyTime"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="5%"
-                        stopColor="#10B981"
-                        stopOpacity={0.25}
-                      />
-                      <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#F1F5F9"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="hour"
-                    stroke="#94A3B8"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={5}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    stroke="#94A3B8"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1E293B",
-                      borderRadius: "12px",
-                      border: "none",
-                      color: "#F8FAFC",
-                      fontSize: "12px",
-                      boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="ticketsBought"
-                    name={lang === "lo" ? "ປີ້ທີ່ຂາຍ" : "Tickets Bought"}
-                    stroke="#10B981"
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#colorBuyTime)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-
-            {activeChartType === "tiers" && (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={tierData}
-                  margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#F1F5F9"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="name"
-                    stroke="#94A3B8"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={5}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    stroke="#94A3B8"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1E293B",
-                      borderRadius: "12px",
-                      border: "none",
-                      color: "#F8FAFC",
-                      fontSize: "12px",
-                    }}
-                    formatter={(
-                      val: number,
-                      _name: string,
-                      item: { payload?: { revenue?: number } },
-                    ) => [
-                      `${val.toLocaleString()} (${(item?.payload?.revenue || 0).toLocaleString()} ${currency})`,
-                      lang === "lo" ? "ປີ້ທີ່ຂາຍ" : "Tickets sold",
-                    ]}
-                  />
-                  <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                    {tierData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-
-            {activeChartType === "checkin" && (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={checkinHourlyData}
-                  margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#F1F5F9"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="hour"
-                    stroke="#94A3B8"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={5}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    stroke="#94A3B8"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1E293B",
-                      borderRadius: "12px",
-                      border: "none",
-                      color: "#F8FAFC",
-                      fontSize: "12px",
-                      boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-                    }}
-                    cursor={{ fill: "#F8FAFC" }}
-                  />
-                  <Bar
-                    dataKey="checkedIn"
-                    name={lang === "lo" ? "ເຊັກອິນ" : "Checked In"}
-                    fill="#FF6600"
-                    radius={[6, 6, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </motion.div>
-
-        {/* Right Side: Tier Distribution Breakdown (4 cols) */}
-        <motion.div
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 0.7 }}
-          className="lg:col-span-4 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
+        <Card
+          className="xl:col-span-2"
+          title={lo ? "ປະເພດປີ້" : "Ticket types"}
+          note={lo ? "ຂາຍດີທີ່ສຸດຢູ່ເທິງ" : "Best sellers first"}
         >
-          <div>
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-3">
-              <h4 className="text-sm font-black text-adv-slate flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-adv-orange" />
-                {lang === "lo" ? "ສັດສ່ວນປະເພດປີ້" : "Ticket Tier Ratio"}
-              </h4>
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                {tierData.length} {lang === "lo" ? "ປະເພດ" : "types"}
-              </span>
-            </div>
-
-            <div className="h-44 w-full relative flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={
-                      currentMetrics.totalSold > 0
-                        ? tierData
-                        : [{ name: "Empty", value: 1, color: "#E2E8F0" }]
-                    }
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={68}
-                    paddingAngle={currentMetrics.totalSold > 0 ? 3 : 0}
-                    dataKey="value"
-                  >
-                    {(currentMetrics.totalSold > 0
-                      ? tierData
-                      : [{ name: "Empty", value: 1, color: "#E2E8F0" }]
-                    ).map((entry, index) => (
-                      <Cell key={`donut-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  {currentMetrics.totalSold > 0 && (
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#1E293B",
-                        borderRadius: "10px",
-                        border: "none",
-                        color: "#fff",
-                        fontSize: "11px",
-                      }}
-                      formatter={(val: number) => [
-                        val.toLocaleString(),
-                        lang === "lo" ? "ປີ້" : "Tickets",
-                      ]}
-                    />
-                  )}
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-xs font-black text-adv-slate leading-none">
-                  {currentMetrics.totalSold.toLocaleString()}
-                </span>
-                <span className="text-[9px] font-bold text-gray-400 mt-0.5">
-                  {lang === "lo" ? "ປີ້ທີ່ຂາຍ" : "Sold"}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2 mt-2">
-              {tierData.map((tier, idx) => {
-                const pct =
-                  currentMetrics.totalSold > 0
-                    ? ((tier.value / currentMetrics.totalSold) * 100).toFixed(0)
-                    : "0";
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between p-2 rounded-xl bg-gray-50/70 border border-gray-100 text-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: tier.color }}
-                      />
-                      <span className="font-bold text-adv-slate truncate max-w-[120px]">
-                        {tier.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-black text-adv-slate">
-                        {tier.value.toLocaleString()}
-                      </span>
-                      <span className="text-[10px] font-bold text-gray-400 bg-white px-1.5 py-0.5 rounded border border-gray-150">
-                        {pct}%
-                      </span>
-                    </div>
+          {mostSold > 0 ? (
+            <ul className="space-y-4">
+              {tiers.map((tier, idx) => (
+                <li key={idx}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate font-semibold text-adv-slate">
+                      {tier.name}
+                    </span>
+                    <span className="shrink-0 font-semibold text-adv-slate">
+                      {tier.sold.toLocaleString()}
+                      {tier.total !== null && (
+                        <span className="font-normal text-gray-600">
+                          {" "}
+                          / {tier.total.toLocaleString()}
+                        </span>
+                      )}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </motion.div>
-      </motion.div>
-
-      {/* Demographics Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.7 }}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6"
-      >
-        {/* Age Demographics (8 cols) */}
-        <div className="lg:col-span-8 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
-            <div>
-              <h4 className="text-sm font-black text-adv-slate flex items-center gap-2">
-                <Users className="w-4 h-4 text-adv-orange" />
-                {lang === "lo" ? "ອາຍຸຂອງຜູ້ຊື້ປີ້" : "Age of ticket buyers"}
-              </h4>
-              <p className="text-[11px] text-gray-400 font-medium mt-0.5">
-                {lang === "lo"
-                  ? "ນັບຕາມປີ້, ສະເພາະຜູ້ຊື້ທີ່ໃສ່ວັນເກີດໃນໂປຣໄຟລ໌"
-                  : "Counted per ticket, for buyers with a birth date in their profile"}
-              </p>
-            </div>
-          </div>
-
-          {!ageKnown && (
-            <p className="mb-2 text-xs font-semibold text-gray-500">
-              {lang === "lo" ? "ຍັງບໍ່ມີຂໍ້ມູນອາຍຸ" : "No age data yet"}
-            </p>
+                  <div className="mt-1.5 h-2">
+                    <div
+                      className="h-full rounded-r bg-adv-orange"
+                      style={{ width: `${percent(tier.sold, mostSold)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 text-sm text-gray-600">
+                    {money(tier.revenue)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>{lo ? "ຍັງບໍ່ໄດ້ຂາຍປີ້" : "No tickets sold yet"}</Empty>
           )}
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={ageData}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#F1F5F9"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="age"
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  dy={5}
-                />
-                <YAxis
-                  allowDecimals={false}
-                  stroke="#94A3B8"
-                  fontSize={10}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#1E293B",
-                    borderRadius: "12px",
-                    border: "none",
-                    color: "#F8FAFC",
-                    fontSize: "12px",
-                    boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-                  }}
-                  cursor={{ fill: "#F8FAFC" }}
-                />
-                <Legend
-                  iconType="circle"
-                  wrapperStyle={{
-                    fontSize: "11px",
-                    fontWeight: "bold",
-                    paddingTop: "10px",
-                  }}
-                />
-                <Bar
-                  dataKey="male"
-                  name={lang === "lo" ? "ຊາຍ" : "Male"}
-                  fill="#3B82F6"
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="female"
-                  name={lang === "lo" ? "ຍິງ" : "Female"}
-                  fill="#EC4899"
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="unspecified"
-                  name={lang === "lo" ? "ບໍ່ໄດ້ລະບຸ" : "Not given"}
-                  fill="#94A3B8"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        </Card>
+      </div>
 
-        {/* Gender Distribution (4 cols) */}
-        <div className="lg:col-span-4 bg-white border border-gray-150 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
-            <div>
-              <h4 className="text-sm font-black text-adv-slate flex items-center gap-2">
-                <Users className="w-4 h-4 text-adv-orange" />
-                {lang === "lo" ? "ສັດສ່ວນເພດ" : "Gender Distribution"}
-              </h4>
-              <p className="text-[11px] text-gray-400 font-medium mt-0.5">
-                {lang === "lo"
-                  ? "ເພດຂອງຜູ້ຊື້, ນັບຕາມປີ້"
-                  : "Gender of ticket buyers, per ticket"}
-              </p>
-            </div>
-          </div>
-
-          <div className="relative h-48 w-full shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={
-                    genderTotal > 0
-                      ? genderData
-                      : [{ name: "Empty", value: 1, color: "#E2E8F0" }]
-                  }
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={genderTotal > 0 ? 5 : 0}
-                  dataKey="value"
-                  stroke="none"
+      {!selectedEvent && eventRows.length > 1 && (
+        <Card
+          title={lo ? "ປຽບທຽບກິດຈະກຳ" : "Compare your events"}
+          note={
+            lo
+              ? "ກົດກິດຈະກຳເພື່ອເບິ່ງຕົວເລກຂອງມັນ"
+              : "Tap an event to see only its figures"
+          }
+        >
+          <ul className="-mx-2">
+            {shownEvents.map(({ event, rec }) => (
+              <li key={event.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEventId(String(event.id));
+                    document
+                      .getElementById("organizer-event-graph-filter")
+                      ?.focus();
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-gray-50"
                 >
-                  {(genderTotal > 0
-                    ? genderData
-                    : [{ name: "Empty", value: 1, color: "#E2E8F0" }]
-                  ).map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                {genderTotal > 0 && (
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1E293B",
-                      borderRadius: "10px",
-                      border: "none",
-                      color: "#fff",
-                      fontSize: "11px",
-                    }}
-                    formatter={(val: number, name: string) => [
-                      val.toLocaleString(),
-                      name,
-                    ]}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate text-sm font-semibold text-adv-slate">
+                        {event.title}
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold text-adv-slate">
+                        {money(rec.grossRevenue)}
+                      </span>
+                    </span>
+                    <span className="mt-1.5 block h-2">
+                      <span
+                        className="block h-full rounded-r bg-adv-orange"
+                        style={{
+                          width: `${percent(rec.grossRevenue, topRevenue)}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="mt-1 block text-sm text-gray-600">
+                      {rec.totalCapacity === null
+                        ? lo
+                          ? `ຂາຍແລ້ວ ${tickets(rec.ticketsSold)}`
+                          : `${tickets(rec.ticketsSold)} sold`
+                        : lo
+                          ? `ຂາຍແລ້ວ ${rec.ticketsSold.toLocaleString()} / ${tickets(rec.totalCapacity)}`
+                          : `${rec.ticketsSold.toLocaleString()} of ${tickets(rec.totalCapacity)} sold`}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-5 w-5 shrink-0 text-gray-500"
                   />
-                )}
-              </PieChart>
-            </ResponsiveContainer>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {eventRows.length > 5 && (
+            <button
+              type="button"
+              aria-expanded={showAllEvents}
+              onClick={() => setShowAllEvents((open) => !open)}
+              className="mt-2 min-h-11 w-full cursor-pointer rounded-xl bg-gray-100 text-sm font-semibold text-adv-slate hover:bg-gray-200"
+            >
+              {showAllEvents
+                ? lo
+                  ? "ສະແດງໜ້ອຍລົງ"
+                  : "Show less"
+                : lo
+                  ? `ສະແດງທັງໝົດ ${eventRows.length} ກິດຈະກຳ`
+                  : `Show all ${eventRows.length} events`}
+            </button>
+          )}
+        </Card>
+      )}
 
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-xl font-black text-adv-slate leading-none">
-                {genderTotal.toLocaleString()}
-              </span>
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+        <Card
+          title={lo ? "ເວລາທີ່ຄົນຊື້ປີ້" : "When people buy"}
+          note={
+            hours.buy.peak
+              ? lo
+                ? `ຊື້ຫຼາຍສຸດປະມານ ${hours.buy.peak}. ເປັນເວລາທີ່ດີໃນການໂພສ.`
+                : `Most buy around ${hours.buy.peak}. A good time to post.`
+              : undefined
+          }
+        >
+          {hours.buy.peak ? (
+            <Columns
+              data={hours.buy.data}
+              name={lo ? "ປີ້ທີ່ຊື້" : "Tickets bought"}
+            />
+          ) : (
+            <Empty>{lo ? "ຍັງບໍ່ໄດ້ຂາຍປີ້" : "No tickets sold yet"}</Empty>
+          )}
+        </Card>
+        <Card
+          title={lo ? "ເວລາທີ່ແຂກມາຮອດ" : "When guests arrive"}
+          note={
+            hours.checkIn.peak
+              ? lo
+                ? `ເຊັກອິນຫຼາຍສຸດປະມານ ${hours.checkIn.peak}. ຄວນມີພະນັກງານພຽງພໍ.`
+                : `Busiest around ${hours.checkIn.peak}. Have enough staff then.`
+              : undefined
+          }
+        >
+          {hours.checkIn.peak ? (
+            <Columns
+              data={hours.checkIn.data}
+              name={lo ? "ເຊັກອິນ" : "Checked in"}
+            />
+          ) : (
+            <Empty>{lo ? "ຍັງບໍ່ມີການເຊັກອິນ" : "No check-ins yet"}</Empty>
+          )}
+        </Card>
+      </div>
+
+      <Card
+        title={lo ? "ໃຜຊື້ປີ້ຂອງທ່ານ" : "Who buys your tickets"}
+        note={
+          lo
+            ? "ນັບຕາມປີ້, ຈາກໂປຣໄຟລ໌ຂອງຜູ້ຊື້"
+            : "Counted per ticket, from the buyer's profile"
+        }
+      >
+        {buyers.total > 0 ? (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
+            <div>
+              <h4 className="mb-3 text-sm font-semibold text-adv-slate">
+                {lo ? "ເພດ" : "Gender"}
+              </h4>
+              <div
+                aria-hidden="true"
+                className="flex h-2 gap-0.5 overflow-hidden rounded-full"
+              >
+                {GENDERS.filter(({ key }) => buyers.gender[key] > 0).map(
+                  ({ key, color }) => (
+                    <div
+                      key={key}
+                      style={{
+                        backgroundColor: color,
+                        flex: buyers.gender[key],
+                      }}
+                    />
+                  ),
+                )}
+              </div>
+              <ul className="mt-4 space-y-3">
+                {GENDERS.map(({ key, color, ...name }) => (
+                  <li key={key} className="flex items-center gap-2 text-sm">
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span className="flex-1 text-gray-700">{name[lang]}</span>
+                    <span className="font-semibold text-adv-slate">
+                      {percent(buyers.gender[key], buyers.total)}%
+                    </span>
+                    <span className="w-20 text-right text-gray-600">
+                      {tickets(buyers.gender[key])}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 className="mb-3 text-sm font-semibold text-adv-slate">
+                {lo ? "ອາຍຸ" : "Age"}
+              </h4>
+              {buyers.mostAge > 0 ? (
+                <ul className="space-y-3">
+                  {buyers.ages.map((row) => {
+                    const split = GENDERS.filter(({ key }) => row[key] > 0);
+                    const text = split
+                      .map((g) => `${g[lang]} ${row[g.key]}`)
+                      .join(" · ");
+                    return (
+                      <li
+                        key={row.age}
+                        title={text}
+                        className="flex items-center gap-3 text-sm"
+                      >
+                        <span className="w-20 shrink-0 text-gray-700">
+                          {row.age === "Under 18" && lo
+                            ? "ຕ່ຳກວ່າ 18"
+                            : row.age}
+                        </span>
+                        <span className="h-4 min-w-0 flex-1">
+                          <span
+                            className="flex h-full gap-0.5 overflow-hidden rounded-r"
+                            style={{
+                              width: `${(row.total / buyers.mostAge) * 100}%`,
+                            }}
+                          >
+                            {split.map(({ key, color }) => (
+                              <span
+                                key={key}
+                                style={{
+                                  backgroundColor: color,
+                                  flex: row[key],
+                                }}
+                              />
+                            ))}
+                          </span>
+                        </span>
+                        <span className="w-10 shrink-0 text-right font-semibold text-adv-slate">
+                          {row.total.toLocaleString()}
+                        </span>
+                        {text && <span className="sr-only">{text}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <Empty>{lo ? "ຍັງບໍ່ມີຂໍ້ມູນອາຍຸ" : "No ages given yet"}</Empty>
+              )}
             </div>
           </div>
-
-          <div className="space-y-2 mt-4">
-            {genderData.map((gender, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between p-2 rounded-xl bg-gray-50/70 border border-gray-100 text-xs"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: gender.color }}
-                  />
-                  <span className="font-bold text-adv-slate truncate">
-                    {gender.name}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-black text-adv-slate">
-                    {gender.value.toLocaleString()} · {gender.pct}%
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </motion.div>
+        ) : (
+          <Empty>{lo ? "ຍັງບໍ່ມີຂໍ້ມູນຜູ້ຊື້" : "No buyer details yet"}</Empty>
+        )}
+      </Card>
     </div>
   );
 };
