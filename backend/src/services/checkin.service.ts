@@ -105,14 +105,24 @@ const questionsSelect = {
  * answers can be private and a staff link can be forwarded, so they stay on the server.
  */
 export function answersForStaff(
-  answers: unknown,
-  event: {
-    buyerFields: unknown;
-    privateDetails: { attendeeQuestions: unknown; staffBuyerFields: unknown } | null;
+  item: {
+    customAnswers: unknown;
+    attendeeEmail: string | null;
+    attendeePhone: string | null;
+    order: {
+      buyerEmail: string | null;
+      buyerPhone: string | null;
+      event: {
+        buyerFields: unknown;
+        privateDetails: { attendeeQuestions: unknown; staffBuyerFields: unknown } | null;
+      };
+    };
   },
+  withContact = true,
 ) {
+  const { event } = item.order;
   const questions = attendeeQuestionsSchema.safeParse(event.privateDetails?.attendeeQuestions);
-  const given = (answers ?? {}) as Record<string, string | string[]>;
+  const given = (item.customAnswers ?? {}) as Record<string, string | string[]>;
   const shown: Record<string, string | string[]> = {};
   const show = (label: string, value: string | string[] | null | undefined) => {
     if (!value?.length) return;
@@ -120,10 +130,15 @@ export function answersForStaff(
     for (let n = 2; key in shown; n++) key = `${label} (${n})`;
     shown[key] = value;
   };
+  const guest = {
+    phone: item.attendeePhone ?? item.order.buyerPhone,
+    email: item.attendeeEmail ?? item.order.buyerEmail,
+    given,
+  };
   for (const { id, label, showToStaff } of questions.data ?? [])
     if (showToStaff && label) show(label, given[id]);
-  for (const { label, showToStaff, valueOf } of staffBuyerFields(event))
-    if (showToStaff) show(label, valueOf(given));
+  for (const { label, showToStaff, contact, valueOf } of staffBuyerFields(event))
+    if (showToStaff && (withContact || !contact)) show(label, valueOf(guest));
   return Object.keys(shown).length ? shown : null;
 }
 
@@ -177,7 +192,7 @@ function checkinApi(row: any, item: any, who: Scanner) {
     ),
     ticketType: item.tierName,
     unitPriceKip: item.unitPriceKip ?? 0,
-    customAnswers: answersForStaff(item.customAnswers, item.order.event),
+    customAnswers: answersForStaff(item),
     checkedInBy: checkedInBy({ staff, staffLink }),
   };
 }
@@ -279,7 +294,9 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
       item.attendeeEmail ?? item.order.buyerEmail,
       item.attendeePhone ?? item.order.buyerPhone,
     ),
-    customAnswers: answersForStaff(item.customAnswers, item.order.event),
+    customAnswers: answersForStaff(item),
+    // Fast mode stops for these. A phone number or email needs nothing done at the gate.
+    mustRead: answersForStaff(item, false) !== null,
     alreadyCheckedIn: !!item.checkIn,
     checkedInAt: item.checkIn?.checkedInAt ?? null,
     ...bookedFor(item.order),

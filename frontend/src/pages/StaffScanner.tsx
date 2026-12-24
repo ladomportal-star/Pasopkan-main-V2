@@ -404,8 +404,9 @@ export default function StaffScanner() {
       };
       const good = !scanned.alreadyCheckedIn && !scanned.wrongDay;
 
+      const mustRead = ticket.mustRead ?? scanned.answers.length > 0;
       // Only a ticket with nothing to question or read goes through without a tap.
-      if (fastMode && fromCamera && good && scanned.answers.length === 0) {
+      if (fastMode && fromCamera && good && !mustRead) {
         const result = await sendCheckIn(scanned);
         if (activeEventRef.current !== eventId) return;
         if (result?.isNew) return showSuccess(scanned);

@@ -89,20 +89,42 @@ export function ageFrom(birthDate: unknown, now = new Date()): string | null {
   return age >= 0 && age <= 120 ? String(age) : null;
 }
 
+interface GuestDetails {
+  phone?: string | null;
+  email?: string | null;
+  given: Record<string, unknown>;
+}
+
 /** Standard checkout details the organizer may let gate staff see. Staff get the age, never the
  *  birth date itself. */
 const STAFF_BUYER_FIELDS = [
   {
+    id: "phone",
+    asks: null,
+    label: "Phone / ເບີໂທ",
+    contact: true,
+    valueOf: (guest: GuestDetails) => guest.phone,
+  },
+  {
+    id: "email",
+    asks: "email",
+    label: "Email / ອີເມວ",
+    contact: true,
+    valueOf: (guest: GuestDetails) => guest.email,
+  },
+  {
     id: "gender",
     asks: "gender",
     label: GENDER_KEY,
-    valueOf: (given: Record<string, unknown>) => String(given[GENDER_KEY] ?? "") || null,
+    contact: false,
+    valueOf: ({ given }: GuestDetails) => String(given[GENDER_KEY] ?? "") || null,
   },
   {
     id: "age",
     asks: "dob",
     label: "Age / ອາຍຸ",
-    valueOf: (given: Record<string, unknown>) => ageFrom(given[DOB_KEY]),
+    contact: false,
+    valueOf: ({ given }: GuestDetails) => ageFrom(given[DOB_KEY]),
   },
 ] as const;
 
@@ -115,7 +137,7 @@ export function staffBuyerFields(event: {
   const { buyerFields } = event;
   const chosen = event.privateDetails?.staffBuyerFields;
   return STAFF_BUYER_FIELDS.filter(
-    ({ asks }) => !Array.isArray(buyerFields) || buyerFields.includes(asks),
+    ({ asks }) => !asks || !Array.isArray(buyerFields) || buyerFields.includes(asks),
   ).map((field) => ({
     ...field,
     showToStaff: Array.isArray(chosen) && chosen.includes(field.id),

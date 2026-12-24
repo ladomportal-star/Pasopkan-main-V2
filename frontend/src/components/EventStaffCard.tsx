@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, Link2, Loader2, Plus, QrCode, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, Link2, Loader2, Plus, QrCode, Trash2 } from 'lucide-react';
 import { api, type EventStaffAssignment, type StaffQuestion } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
 import { staffLinkPath } from '../lib/staffLink';
@@ -38,9 +38,10 @@ const text = {
     loadFailed: 'Could not load the staff list.',
     retry: 'Try again',
     unnamed: 'Staff',
-    questions: 'Answers staff can see',
+    questions: 'What staff can see',
+    questionLocked: 'Always on',
+    questionsOn: (n: number) => `${n} on`,
     questionsDesc: 'Turn on only what staff need at the gate, like T-shirt size. Changes work right away.',
-    questionsNone: 'This event has no questions for guests. You can add questions when you edit the event.',
     questionFailed: 'Could not save. Check the internet and try again.',
   },
   lo: {
@@ -74,9 +75,10 @@ const text = {
     loadFailed: 'ໂຫຼດລາຍຊື່ພະນັກງານບໍ່ໄດ້.',
     retry: 'ລອງໃໝ່',
     unnamed: 'ພະນັກງານ',
-    questions: 'ຄຳຕອບທີ່ພະນັກງານເຫັນໄດ້',
+    questions: 'ຂໍ້ມູນທີ່ພະນັກງານເຫັນໄດ້',
+    questionLocked: 'ເປີດສະເໝີ',
+    questionsOn: (n: number) => `ເປີດ ${n}`,
     questionsDesc: 'ເປີດສະເພາະສິ່ງທີ່ພະນັກງານຕ້ອງຮູ້ຢູ່ປະຕູ ເຊັ່ນ ຂະໜາດເສື້ອ. ປ່ຽນແລ້ວໃຊ້ໄດ້ທັນທີ.',
-    questionsNone: 'ງານນີ້ບໍ່ມີຄຳຖາມສຳລັບລູກຄ້າ. ທ່ານເພີ່ມຄຳຖາມໄດ້ຕອນແກ້ໄຂງານ.',
     questionFailed: 'ບັນທຶກບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.',
   },
 };
@@ -172,6 +174,7 @@ export function EventStaffCard({
     void load();
   };
 
+  const questionsOn = questions?.filter((question) => question.showToStaff).length ?? 0;
   const toggleQuestion = async ({ id, showToStaff }: StaffQuestion) => {
     if (savingQuestion) return;
     setSavingQuestion(id);
@@ -318,42 +321,59 @@ export function EventStaffCard({
       )}
 
       {questions && (
-        <div className="mt-4 border-t border-gray-100 pt-4 dark:border-zinc-800">
-          <h5 className="text-sm font-bold">{t.questions}</h5>
+        <details className="group mt-4 border-t border-gray-100 pt-2 dark:border-zinc-800">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 text-sm font-bold [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1">{t.questions}</span>
+            {questionsOn > 0 && (
+              <span className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                {t.questionsOn(questionsOn)}
+              </span>
+            )}
+            <ChevronDown
+              className="h-5 w-5 shrink-0 text-gray-500 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
           <p className="mt-0.5 max-w-xl text-xs text-gray-600 dark:text-zinc-400">
-            {questions.length ? t.questionsDesc : t.questionsNone}
+            {t.questionsDesc}
           </p>
-          {questions.length > 0 && (
-            <ul className="mt-2 divide-y divide-gray-100 dark:divide-zinc-800">
-              {questions.map((question) => (
-                <li key={question.id}>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={question.showToStaff}
-                    aria-busy={savingQuestion === question.id}
-                    onClick={() => void toggleQuestion(question)}
-                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-2 text-left"
+          <ul className="mt-2 divide-y divide-gray-100 dark:divide-zinc-800">
+            {questions.map((question) => (
+              <li key={question.id}>
+                <button
+                  type="button"
+                  role="switch"
+                  disabled={question.locked}
+                  aria-checked={question.showToStaff}
+                  aria-busy={savingQuestion === question.id}
+                  onClick={() => void toggleQuestion(question)}
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-2 text-left disabled:cursor-default"
+                >
+                  <span className="min-w-0 flex-1 break-words text-sm font-semibold">
+                    {question.label}
+                    {question.locked && (
+                      <span className="block text-xs font-medium text-gray-600 dark:text-zinc-400">
+                        {t.questionLocked}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                      question.showToStaff ? 'bg-emerald-700' : 'bg-gray-400 dark:bg-zinc-600'
+                    } ${savingQuestion === question.id || question.locked ? 'opacity-50' : ''}`}
                   >
-                    <span className="min-w-0 break-words text-sm font-semibold">{question.label}</span>
                     <span
-                      aria-hidden="true"
-                      className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                        question.showToStaff ? 'bg-emerald-700' : 'bg-gray-400 dark:bg-zinc-600'
-                      } ${savingQuestion === question.id ? 'opacity-50' : ''}`}
-                    >
-                      <span
-                        className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                          question.showToStaff ? 'translate-x-5' : ''
-                        }`}
-                      />
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                      className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                        question.showToStaff ? 'translate-x-5' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {adding && (
