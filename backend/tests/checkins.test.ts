@@ -539,13 +539,13 @@ describe("check-ins", () => {
     const standard = { "Gender / ເພດ": "Women", "Date of birth / ວັນເດືອນປີເກີດ": "2001-02-03" };
     await db.orderItem.update({
       where: { ticketCode: code },
-      data: { customAnswers: { ...customAnswers, ...standard } },
+      data: { attendeeName: "Noy", customAnswers: { ...customAnswers, ...standard } },
     });
     expect((await look()).body.ticket.customAnswers).toEqual({ "Shirt size": "M" });
     await change(host, "buyer:gender", true);
     const withAge = await change(host, "buyer:age", true);
     expect(withAge.body.questions.slice(0, 5)).toEqual([
-      { id: "buyer:name", label: "Name / ຊື່", showToStaff: true, locked: true },
+      { id: "buyer:name", label: "Name / ຊື່", showToStaff: true },
       { id: "buyer:phone", label: "Phone / ເບີໂທ", showToStaff: false },
       { id: "buyer:email", label: "Email / ອີເມວ", showToStaff: false },
       { id: "buyer:gender", label: "Gender / ເພດ", showToStaff: true },
@@ -565,7 +565,22 @@ describe("check-ins", () => {
       "Phone / ເບີໂທ": "+8562055501234",
       "Email / ອີເມວ": "secret@test.local",
     });
-    expect((await change(host, "buyer:name", false)).status).toBe(404);
+    // The name shows unless the organizer turns it off, and never stops other choices.
+    const named = (await look()).body.ticket.attendeeName;
+    expect(named).toBe("Noy");
+    const nameless = await change(host, "buyer:name", false);
+    expect(nameless.body.questions.slice(0, 2)).toMatchObject([
+      { id: "buyer:name", showToStaff: false },
+      { id: "buyer:phone", showToStaff: true },
+    ]);
+    expect((await look()).body.ticket.attendeeName).toBeNull();
+    const rows = await request(app).get(`/api/checkins?eventId=${event.id}`).set(link);
+    expect(rows.body.checkIns[0].attendeeName).toBeNull();
+    // Signed in, the organizer still sees it.
+    const own = await request(app).get(`/api/checkins?eventId=${event.id}`).set(host);
+    expect(own.body.checkIns[0].attendeeName).toBe(named);
+    await change(host, "buyer:name", true);
+    expect((await look()).body.ticket.attendeeName).toBe(named);
     // Contact details alone do not stop fast mode; anything staff must act on does.
     expect((await look()).body.ticket.mustRead).toBe(true);
     for (const id of ["1", "4", "5", "buyer:gender", "buyer:age"]) await change(host, id, false);

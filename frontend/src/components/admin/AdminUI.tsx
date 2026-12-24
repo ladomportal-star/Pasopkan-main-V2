@@ -267,6 +267,7 @@ const STATUS: Record<string, { label: string; tone: Tone | "dark" }> = {
   cancelled: { label: "ຍົກເລີກແລ້ວ", tone: "danger" },
   completed: { label: "ສຳເລັດແລ້ວ", tone: "neutral" },
   sold_out: { label: "ຂາຍໝົດ", tone: "info" },
+  sales_paused: { label: "ຢຸດຂາຍຊົ່ວຄາວ", tone: "warning" },
   pending: { label: "ລໍຖ້າ", tone: "warning" },
   pending_approval: { label: "ລໍຖ້າອະນຸມັດ", tone: "warning" },
   approved: { label: "ອະນຸມັດແລ້ວ", tone: "success" },

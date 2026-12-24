@@ -863,6 +863,7 @@ router.get(
           province: true,
           district: true,
           description: true,
+          salesPausedAt: true,
           rejectionReason: true,
           startDate: true,
           startTime: true,

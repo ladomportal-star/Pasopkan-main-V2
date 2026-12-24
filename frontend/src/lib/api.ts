@@ -45,6 +45,27 @@ export interface AdminSlotRequest extends SlotRequest {
   currentSlots: string[];
 }
 
+/** Whether an event's ticket sales are paused, and the latest request. */
+export interface SalesPause {
+  paused: boolean;
+  request: {
+    reason: string;
+    status: "pending" | "approved" | "rejected";
+    requestedAt: string;
+    rejectionReason?: string;
+    /** An admin paused it, so only an admin opens it again. */
+    byAdmin?: boolean;
+  } | null;
+}
+
+export interface AdminSalesPause {
+  eventId: string;
+  eventTitle: string;
+  organizerName: string;
+  reason: string;
+  requestedAt: string;
+}
+
 export interface ApiResult<T = unknown> {
   ok: boolean;
   status: number;
@@ -220,8 +241,6 @@ export interface StaffQuestion {
   id: string;
   label: string;
   showToStaff: boolean;
-  /** Always shown, so the organizer cannot turn it off. */
-  locked?: boolean;
 }
 
 export interface EventStaffAssignment {
@@ -536,6 +555,24 @@ export const api = {
       decision,
       opts,
     ),
+
+  getSalesPause: (eventId: string) =>
+    request<SalesPause>("GET", `/organizer/events/${encodeURIComponent(eventId)}/sales-pause`),
+
+  requestSalesPause: (eventId: string, reason: string) =>
+    request<SalesPause>("POST", `/organizer/events/${encodeURIComponent(eventId)}/sales-pause`, { reason }),
+
+  /** Opens sales again, or withdraws a request that is still waiting. */
+  endSalesPause: (eventId: string) =>
+    request<SalesPause>("DELETE", `/organizer/events/${encodeURIComponent(eventId)}/sales-pause`),
+
+  pauseSalesByAdmin: (eventId: string, reason: string) =>
+    request<SalesPause>("POST", `/admin/sales-pauses/${encodeURIComponent(eventId)}`, { reason }),
+
+  listSalesPauses: () => request<{ requests: AdminSalesPause[] }>("GET", "/admin/sales-pauses"),
+
+  reviewSalesPause: (eventId: string, decision: { approve: boolean; reason?: string }) =>
+    request<SalesPause>("POST", `/admin/sales-pauses/${encodeURIComponent(eventId)}/review`, decision),
 
   getOrganizerPayouts: (opts?: RequestOptions) =>
     request<{

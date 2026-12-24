@@ -39,7 +39,6 @@ const text = {
     retry: 'Try again',
     unnamed: 'Staff',
     questions: 'What staff can see',
-    questionLocked: 'Always on',
     questionsOn: (n: number) => `${n} on`,
     questionsDesc: 'Turn on only what staff need at the gate, like T-shirt size. Changes work right away.',
     questionFailed: 'Could not save. Check the internet and try again.',
@@ -76,7 +75,6 @@ const text = {
     retry: 'ລອງໃໝ່',
     unnamed: 'ພະນັກງານ',
     questions: 'ຂໍ້ມູນທີ່ພະນັກງານເຫັນໄດ້',
-    questionLocked: 'ເປີດສະເໝີ',
     questionsOn: (n: number) => `ເປີດ ${n}`,
     questionsDesc: 'ເປີດສະເພາະສິ່ງທີ່ພະນັກງານຕ້ອງຮູ້ຢູ່ປະຕູ ເຊັ່ນ ຂະໜາດເສື້ອ. ປ່ຽນແລ້ວໃຊ້ໄດ້ທັນທີ.',
     questionFailed: 'ບັນທຶກບໍ່ໄດ້. ກວດເບິ່ງອິນເຕີເນັດ ແລ້ວລອງໃໝ່.',
@@ -343,25 +341,19 @@ export function EventStaffCard({
                 <button
                   type="button"
                   role="switch"
-                  disabled={question.locked}
                   aria-checked={question.showToStaff}
                   aria-busy={savingQuestion === question.id}
                   onClick={() => void toggleQuestion(question)}
-                  className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-2 text-left disabled:cursor-default"
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-2 text-left"
                 >
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold">
                     {question.label}
-                    {question.locked && (
-                      <span className="block text-xs font-medium text-gray-600 dark:text-zinc-400">
-                        {t.questionLocked}
-                      </span>
-                    )}
                   </span>
                   <span
                     aria-hidden="true"
                     className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${
                       question.showToStaff ? 'bg-emerald-700' : 'bg-gray-400 dark:bg-zinc-600'
-                    } ${savingQuestion === question.id || question.locked ? 'opacity-50' : ''}`}
+                    } ${savingQuestion === question.id ? 'opacity-50' : ''}`}
                   >
                     <span
                       className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${

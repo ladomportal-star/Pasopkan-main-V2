@@ -72,6 +72,8 @@ export const slotRequestBody = z.object({
     .default([]),
 });
 
+export const salesPauseBody = z.object({ reason: z.string().trim().min(1).max(300) });
+
 export const slotReviewBody = z.object({
   approve: z.boolean(),
   reason: z.string().trim().max(1000).optional(),

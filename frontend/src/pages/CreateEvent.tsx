@@ -7486,14 +7486,14 @@ export default function CreateEvent() {
                     </h2>
                     <p className="text-gray-500 font-medium text-xs sm:text-sm mt-1">
                       {lang === "lo"
-                        ? "ສູນກາງຕິດຕາມຍອດຂາຍປີ້, ລາຍຮັບກ່ອນຫັກຄ່າທຳນຽມ, ແລະ ຄວາມຄືບໜ້າຂອງທຸກກິດຈະກຳ"
-                        : "Monitor real-time ticket sales performance, revenue before fee curves, and attendance rates."}
+                        ? "ເບິ່ງຍອດຂາຍ, ເງິນທີ່ທ່ານຈະໄດ້ຮັບ ແລະ ຜູ້ທີ່ຊື້ປີ້"
+                        : "See your sales, the money you receive and who buys your tickets."}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={startNewEvent}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-adv-orange hover:bg-orange-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors cursor-pointer shrink-0"
+                    className="inline-flex sm:hidden items-center justify-center gap-2 rounded-xl bg-adv-orange hover:bg-orange-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors cursor-pointer shrink-0"
                   >
                     <Plus className="h-4 w-4" /> {t.createEvent}
                   </button>

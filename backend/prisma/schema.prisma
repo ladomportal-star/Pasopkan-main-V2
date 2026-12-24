@@ -196,6 +196,7 @@ model Event {
   reviewer User? @relation("EventReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
   reviewedAt DateTime? @db.Timestamptz(3)
   rejectionReason String?
+  salesPausedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   tiers TicketTier[]

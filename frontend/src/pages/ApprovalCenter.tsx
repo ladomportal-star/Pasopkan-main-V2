@@ -20,7 +20,9 @@ import {
   LayoutDashboard,
   MapPin,
   MessageCircle,
+  Pause,
   Pencil,
+  Play,
   Plus,
   RotateCcw,
   RefreshCw,
@@ -48,6 +50,8 @@ import AdminActivityLog, {
 import AdminNotifications from "../components/AdminNotifications";
 import AdminWhatsApp from "../components/AdminWhatsApp";
 import AdminSlotRequests from "../components/AdminSlotRequests";
+import AdminSalesPauseModal from "../components/AdminSalesPauseModal";
+import AdminSalesPauses from "../components/AdminSalesPauses";
 import SiteSettingsTab from "../components/SiteSettingsTab";
 import AdminBlogsTab from "../components/AdminBlogsTab";
 import AdminShell, { type AdminNavGroup } from "../components/admin/AdminShell";
@@ -105,6 +109,7 @@ type Event = {
   district?: string | null;
   description?: string | null;
   rejectionReason?: string | null;
+  salesPausedAt?: string | null;
   startDate?: string | null;
   startTime?: string | null;
   endDate?: string | null;
@@ -259,6 +264,12 @@ const isFinishedEvent = (event: {
 const displayEventStatus = (event: Parameters<typeof isFinishedEvent>[0]) =>
   isFinishedEvent(event) ? "completed" : event.status;
 
+/** Only an event that is on sale now can be paused or opened again. */
+const canPauseSales = (event: Event) =>
+  ["published", "sold_out"].includes(event.status) && !isFinishedEvent(event);
+const salesStatus = (event: Event) =>
+  event.salesPausedAt && canPauseSales(event) ? "sales_paused" : displayEventStatus(event);
+
 const money = (amount: number, locale: string) =>
   `${new Intl.NumberFormat(locale).format(amount)} LAK`;
 const dateTime = (value: string, locale: string) =>
@@ -287,10 +298,14 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
   const [events, setEvents] = useState<Event[]>([]);
   const [eventCursor, setEventCursor] = useState<string | null>(null);
   const [slotRequestCount, setSlotRequestCount] = useState(0);
+  const [salesPauseCount, setSalesPauseCount] = useState(0);
   useEffect(() => {
     if (!admin) return;
     void api.listSlotRequests().then((res) => {
       if (res.ok && res.data) setSlotRequestCount(res.data.requests.length);
+    });
+    void api.listSalesPauses().then((res) => {
+      if (res.ok && res.data) setSalesPauseCount(res.data.requests.length);
     });
   }, [admin]);
   const [pendingReviewSummary, setPendingReviewSummary] =
@@ -320,6 +335,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [rejectingEventId, setRejectingEventId] = useState<string | null>(null);
   const [cancelCandidate, setCancelCandidate] = useState<Event | null>(null);
+  const [pauseCandidate, setPauseCandidate] = useState<Event | null>(null);
   const [cancelConfirmed, setCancelConfirmed] = useState(false);
   const [loadingPage, setLoadingPage] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -505,6 +521,21 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       tr("ຍົກເລີກກິດຈະກຳແລ້ວ. ສ້າງຄຳຂໍຄືນເງິນ ແລະ ແຈ້ງຜູ້ຊື້ແລ້ວ — ກວດ ແລະ ອະນຸມັດໃນໜ້າ ການຄືນເງິນ"),
     );
     if (done) setCancelCandidate(null);
+  }
+
+  /** Stop or restart one event's ticket sales. Tickets already sold keep working. */
+  async function changeSalesPause(event: Event, reason: string) {
+    await runAction(
+      `pause:${event.id}`,
+      async () => {
+        const res = event.salesPausedAt
+          ? await api.endSalesPause(event.id)
+          : await api.pauseSalesByAdmin(event.id, reason);
+        if (!res.ok) throw new Error(res.error || tr("ບັນທຶກບໍ່ສຳເລັດ"));
+      },
+      event.salesPausedAt ? tr("ເປີດຂາຍປີ້ຄືນແລ້ວ") : tr("ຢຸດຂາຍປີ້ຊົ່ວຄາວແລ້ວ"),
+    );
+    setPauseCandidate(null);
   }
 
   async function updateEventStatus(
@@ -849,7 +880,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     {
       label: tr("ລໍຖ້າດຳເນີນການ"),
       items: [
-        { id: "pending", label: tr("ກິດຈະກຳລໍຖ້າອະນຸມັດ"), icon: ClipboardCheck, count: pendingReviewSummary.total + slotRequestCount },
+        { id: "pending", label: tr("ກິດຈະກຳລໍຖ້າອະນຸມັດ"), icon: ClipboardCheck, count: pendingReviewSummary.total + slotRequestCount + salesPauseCount },
         { id: "applications", label: tr("ຄຳຂໍເປັນຜູ້ຈັດງານ"), icon: UserPlus, count: pendingApplications },
         { id: "refunds", label: tr("ການຄືນເງິນ"), icon: RotateCcw, count: pendingRefunds },
       ],
@@ -1092,6 +1123,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
 
             {activeTab === "pending" && (
               <div className="space-y-4">
+                <AdminSalesPauses onChange={setSalesPauseCount} />
                 <AdminSlotRequests onChange={setSlotRequestCount} />
                 <StatGrid cols={2}>
                   <StatCard
@@ -1398,7 +1430,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                       </div>
                                     </div>
                                   </td>
-                                  <td className={table.td}><StatusBadge status={displayEventStatus(event)} /></td>
+                                  <td className={table.td}><StatusBadge status={salesStatus(event)} /></td>
                                   <td className={`${table.td} whitespace-nowrap text-slate-600`}>
                                     {event.startDate
                                       ? formatEventDateDDMMYYYY(event.startDate)
@@ -1431,6 +1463,17 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                       >
                                         <Pencil className="h-4 w-4" />
                                       </Link>
+                                      {canPauseSales(event) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPauseCandidate(event)}
+                                          aria-label={event.salesPausedAt ? tr("ເປີດຂາຍປີ້ຄືນ") : tr("ຢຸດຂາຍປີ້ຊົ່ວຄາວ")}
+                                          title={event.salesPausedAt ? tr("ເປີດຂາຍປີ້ຄືນ") : tr("ຢຸດຂາຍປີ້ຊົ່ວຄາວ")}
+                                          className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                                        >
+                                          {event.salesPausedAt ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                                        </button>
+                                      )}
                                       {CANCELLABLE.includes(event.status) && (
                                         <button
                                           type="button"
@@ -1480,6 +1523,16 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                     >
                                       <Pencil className="h-4 w-4" />
                                     </Link>
+                                    {canPauseSales(event) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setPauseCandidate(event)}
+                                        aria-label={event.salesPausedAt ? tr("ເປີດຂາຍປີ້ຄືນ") : tr("ຢຸດຂາຍປີ້ຊົ່ວຄາວ")}
+                                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+                                      >
+                                        {event.salesPausedAt ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                                      </button>
+                                    )}
                                     {CANCELLABLE.includes(event.status) && (
                                       <button
                                         type="button"
@@ -1500,7 +1553,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
                                   {event.startDate ? formatEventDateDDMMYYYY(event.startDate) : "—"}
                                 </p>
                                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                                  <StatusBadge status={displayEventStatus(event)} />
+                                  <StatusBadge status={salesStatus(event)} />
                                   <span className="tabular-nums">{sold}  {tr("ປີ້")}</span>
                                   <span className="tabular-nums font-medium text-slate-900">{money(ticketValue, locale)}</span>
                                 </div>
@@ -1726,6 +1779,15 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
           <ShieldCheck className="h-3.5 w-3.5" />  {tr("ທຸກການດຳເນີນການຖືກກວດສອບສິດທີ່ເຊີບເວີ ແລະ ບັນທຶກໄວ້ໃນປະຫວັດ")}
         </p>
       </AdminShell>
+
+      {pauseCandidate && (
+        <AdminSalesPauseModal
+          event={pauseCandidate}
+          busy={busyKey === `pause:${pauseCandidate.id}`}
+          onClose={() => setPauseCandidate(null)}
+          onConfirm={(reason) => void changeSalesPause(pauseCandidate, reason)}
+        />
+      )}
 
       {cancelCandidate && (
         <Modal
