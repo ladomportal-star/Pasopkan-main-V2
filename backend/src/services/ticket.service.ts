@@ -2,6 +2,7 @@ import {
   BOOKING_WINDOW_DAYS,
   clockOf,
   eventDaysSelect,
+  hasSlotStarted,
   isTicketOver,
   laosToday,
   lastBookableDay,
@@ -331,6 +332,8 @@ export async function createOrder(input: CreateOrderInput) {
         !bookingDate.timeSlots.includes(input.selectedTime)
       )
         throw new HttpError(422, "The selected booking session is unavailable");
+      if (hasSlotStarted(date, input.selectedTime))
+        throw new HttpError(422, "This time has already started. Choose a later time");
       // Days the organizer closed and slots they paused in "Manage bookings".
       const blocked = bookingBlockReason(
         await readBookingOverrides(tx, event.id),

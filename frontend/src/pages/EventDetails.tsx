@@ -59,7 +59,7 @@ import HostCard from "../components/HostCard";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
 import { BOOKING_WINDOW_DAYS, fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
-import { formatEventDateRange } from "../lib/dateFormat";
+import { formatEventDateRange, hasSlotStarted, todayInLaos } from "../lib/dateFormat";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
   getDistrictsForProvince,
@@ -274,6 +274,33 @@ const formatEventStartTime = (timeStr?: string): string => {
   return raw;
 };
 
+/** A booking time guests cannot choose: the organizer paused it, or it has already begun. */
+const bookingSlotOff = (event: LaoEvent, day: string, slot: string): boolean =>
+  !!event.bookingClosures?.[day]?.pausedSlots.includes(slot) || hasSlotStarted(day, slot);
+
+/** The first day from today on that still has a time to book, or "" when there is none. */
+function firstOpenBookingDay(event: LaoEvent): string {
+  const rows = event.availableDates ?? [];
+  const slots = event.bookingTimeSlots ?? [];
+  const start = Date.parse(todayInLaos());
+  for (let i = 0; i < BOOKING_WINDOW_DAYS; i++) {
+    const date = new Date(start + i * 86_400_000);
+    const day = date.toISOString().slice(0, 10);
+    const runs = rows.length
+      ? rows.some((row) => row.date === day)
+      : !event.bookingAvailableDays?.length ||
+        event.bookingAvailableDays.some((name) => name.startsWith(WEEKDAYS[date.getUTCDay()]));
+    if (
+      runs &&
+      !event.bookingClosures?.[day]?.closed &&
+      (!slots.length || slots.some((slot) => !bookingSlotOff(event, day, slot)))
+    )
+      return day;
+  }
+  return "";
+}
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 function InlineCalendar({
   selectedDate,
   onDateChange,
@@ -295,7 +322,8 @@ function InlineCalendar({
   bookingClosedDates?: string[];
   lang: "en" | "lo";
 }) {
-  const today = new Date();
+  // The booking days are Laos days, also for a guest whose device is in another country.
+  const today = new Date(`${todayInLaos()}T00:00:00`);
   const todayYear = today.getFullYear();
   const todayMonth = today.getMonth();
   const todayDateStr = formatDateString(todayYear, todayMonth, today.getDate());
@@ -952,14 +980,13 @@ export default function EventDetails({
 
       // Auto-initialize the date selection (auto-select the first day of the event)
       let firstEventDate = "";
-      if (foundEvent.availableDates && foundEvent.availableDates.length > 0) {
+      if (foundEvent.dateType === "booking") {
+        firstEventDate = firstOpenBookingDay(foundEvent) || todayInLaos();
+      } else if (foundEvent.availableDates && foundEvent.availableDates.length > 0) {
         firstEventDate = foundEvent.availableDates[0].date;
       } else if (foundEvent.date) {
         firstEventDate = foundEvent.date;
-      } else if (
-        foundEvent.dateType === "flexible" ||
-        foundEvent.dateType === "booking"
-      ) {
+      } else if (foundEvent.dateType === "flexible") {
         const today = new Date();
         firstEventDate = formatDateString(
           today.getFullYear(),
@@ -975,7 +1002,11 @@ export default function EventDetails({
         foundEvent.bookingTimeSlots &&
         foundEvent.bookingTimeSlots.length > 0
       ) {
-        setSelectedTimeSlot(foundEvent.bookingTimeSlots[0]);
+        setSelectedTimeSlot(
+          foundEvent.bookingTimeSlots.find(
+            (slot) => !bookingSlotOff(foundEvent, firstEventDate, slot),
+          ) ?? "",
+        );
       } else if (
         foundEvent.hasTimeSelection &&
         foundEvent.timeSlots &&
@@ -1048,12 +1079,12 @@ export default function EventDetails({
     return null;
   }, [event, selectedTimeSlot]);
 
-  // A slot the organizer paused for the chosen day cannot stay selected.
+  // A slot that is paused or already begun on the chosen day cannot stay selected.
   useEffect(() => {
     if (
       event?.dateType === "booking" &&
       selectedTimeSlot &&
-      event.bookingClosures?.[selectedVisitDate]?.pausedSlots.includes(selectedTimeSlot)
+      bookingSlotOff(event, selectedVisitDate, selectedTimeSlot)
     )
       setSelectedTimeSlot("");
   }, [event, selectedVisitDate, selectedTimeSlot]);
@@ -1214,6 +1245,16 @@ export default function EventDetails({
   ].filter(Boolean);
 
   const handleCheckout = () => {
+    // The page may have been open since before this time began.
+    if (
+      event.dateType === "booking" &&
+      selectedTimeSlot &&
+      bookingSlotOff(event, selectedVisitDate, selectedTimeSlot)
+    ) {
+      setSelectedTimeSlot("");
+      alert(t.pleaseSelectTime);
+      return;
+    }
     if (
       (event.dateType === "flexible" || event.dateType === "booking") &&
       !selectedVisitDate
@@ -2062,9 +2103,16 @@ export default function EventDetails({
                     availableDates={event.availableDates}
                     bookingAvailableDays={event.bookingAvailableDays}
                     bookingEndDate={event.endDate}
-                    bookingClosedDates={Object.entries(event.bookingClosures ?? {})
-                      .filter(([, day]) => day.closed)
-                      .map(([date]) => date)}
+                    bookingClosedDates={[
+                      ...Object.entries(event.bookingClosures ?? {})
+                        .filter(([, day]) => day.closed)
+                        .map(([date]) => date),
+                      // Today closes once its last time has begun.
+                      ...(event.bookingTimeSlots?.length &&
+                      event.bookingTimeSlots.every((slot) => hasSlotStarted(todayInLaos(), slot))
+                        ? [todayInLaos()]
+                        : []),
+                    ]}
                     lang={lang}
                   />
                   {event.dateType === "fixed" && event.time && (
@@ -2153,7 +2201,9 @@ export default function EventDetails({
                           {availableSlots.map((slot) => {
                             const isPaused =
                               event.dateType === "booking" &&
-                              !!event.bookingClosures?.[selectedVisitDate]?.pausedSlots.includes(slot);
+                              bookingSlotOff(event, selectedVisitDate, slot);
+                            const hasStarted =
+                              event.dateType === "booking" && hasSlotStarted(selectedVisitDate, slot);
                             const isSelected = selectedTimeSlot === slot && !isPaused;
                             const slotCap =
                               event.dateType === "booking"
@@ -2196,7 +2246,9 @@ export default function EventDetails({
                                 </span>
                                 {isPaused && (
                                   <span className="text-xs font-extrabold text-gray-500 no-underline">
-                                    {lang === "en" ? "Closed" : "ປິດຮອບນີ້"}
+                                    {hasStarted
+                                      ? lang === "en" ? "Time passed" : "ໝົດເວລາແລ້ວ"
+                                      : lang === "en" ? "Closed" : "ປິດຮອບນີ້"}
                                   </span>
                                 )}
                                 {slotCap !== null && !isPaused && (

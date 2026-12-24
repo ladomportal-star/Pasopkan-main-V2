@@ -121,6 +121,14 @@ export function clockOf(value: string | null | undefined): string | null {
   return `${String(hour).padStart(2, "0")}:${m[2]}`;
 }
 
+/** Has a booking time already begun in Laos? Times without a clock time never count as begun. */
+export function hasSlotStarted(day: string, time: string, now = new Date()): boolean {
+  const lao = new Date(now.getTime() + 7 * 3600_000).toISOString();
+  if (day !== lao.slice(0, 10)) return day < lao.slice(0, 10);
+  const start = clockOf(time);
+  return start !== null && start <= lao.slice(11, 16);
+}
+
 type EventDays = {
   dateType: string;
   startDate: Date | null;
