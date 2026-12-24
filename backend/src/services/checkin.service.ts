@@ -104,19 +104,22 @@ const questionsSelect = {
  * The answers the organizer chose to show at the gate, under each question's own words. Other
  * answers can be private and a staff link can be forwarded, so they stay on the server.
  */
-export function answersForStaff(item: {
-  customAnswers: unknown;
-  attendeeEmail: string | null;
-  attendeePhone: string | null;
-  order: {
-    buyerEmail: string | null;
-    buyerPhone: string | null;
-    event: {
-      buyerFields: unknown;
-      privateDetails: { attendeeQuestions: unknown; staffBuyerFields: unknown } | null;
+export function answersForStaff(
+  item: {
+    customAnswers: unknown;
+    attendeeEmail: string | null;
+    attendeePhone: string | null;
+    order: {
+      buyerEmail: string | null;
+      buyerPhone: string | null;
+      event: {
+        buyerFields: unknown;
+        privateDetails: { attendeeQuestions: unknown; staffBuyerFields: unknown } | null;
+      };
     };
-  };
-}) {
+  },
+  withContact = true,
+) {
   const { event } = item.order;
   const questions = attendeeQuestionsSchema.safeParse(event.privateDetails?.attendeeQuestions);
   const given = (item.customAnswers ?? {}) as Record<string, string | string[]>;
@@ -134,8 +137,8 @@ export function answersForStaff(item: {
   };
   for (const { id, label, showToStaff } of questions.data ?? [])
     if (showToStaff && label) show(label, given[id]);
-  for (const { label, showToStaff, valueOf } of staffBuyerFields(event))
-    if (showToStaff) show(label, valueOf(guest));
+  for (const { label, showToStaff, contact, valueOf } of staffBuyerFields(event))
+    if (showToStaff && (withContact || !contact)) show(label, valueOf(guest));
   return Object.keys(shown).length ? shown : null;
 }
 
@@ -292,6 +295,8 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
       item.attendeePhone ?? item.order.buyerPhone,
     ),
     customAnswers: answersForStaff(item),
+    // Fast mode stops for these. A phone number or email needs nothing done at the gate.
+    mustRead: answersForStaff(item, false) !== null,
     alreadyCheckedIn: !!item.checkIn,
     checkedInAt: item.checkIn?.checkedInAt ?? null,
     ...bookedFor(item.order),

@@ -566,6 +566,15 @@ describe("check-ins", () => {
       "Email / ອີເມວ": "secret@test.local",
     });
     expect((await change(host, "buyer:name", false)).status).toBe(404);
+    // Contact details alone do not stop fast mode; anything staff must act on does.
+    expect((await look()).body.ticket.mustRead).toBe(true);
+    for (const id of ["1", "4", "5", "buyer:gender", "buyer:age"]) await change(host, id, false);
+    const contactOnly = (await look()).body.ticket;
+    expect(Object.keys(contactOnly.customAnswers)).toEqual(["Phone / ເບີໂທ", "Email / ອີເມວ"]);
+    expect(contactOnly.mustRead).toBe(false);
+    await change(host, "buyer:age", true);
+    expect((await look()).body.ticket.mustRead).toBe(true);
+    await change(host, "4", true);
     await change(host, "buyer:phone", false);
     // No longer asked: no switch, and nothing shown.
     await db.event.update({ where: { id: event.id }, data: { buyerFields: ["gender"] } });

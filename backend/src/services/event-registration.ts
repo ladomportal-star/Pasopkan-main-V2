@@ -102,24 +102,28 @@ const STAFF_BUYER_FIELDS = [
     id: "phone",
     asks: null,
     label: "Phone / ເບີໂທ",
+    contact: true,
     valueOf: (guest: GuestDetails) => guest.phone,
   },
   {
     id: "email",
     asks: "email",
     label: "Email / ອີເມວ",
+    contact: true,
     valueOf: (guest: GuestDetails) => guest.email,
   },
   {
     id: "gender",
     asks: "gender",
     label: GENDER_KEY,
+    contact: false,
     valueOf: ({ given }: GuestDetails) => String(given[GENDER_KEY] ?? "") || null,
   },
   {
     id: "age",
     asks: "dob",
     label: "Age / ອາຍຸ",
+    contact: false,
     valueOf: ({ given }: GuestDetails) => ageFrom(given[DOB_KEY]),
   },
 ] as const;

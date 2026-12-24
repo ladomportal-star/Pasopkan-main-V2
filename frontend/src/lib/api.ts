@@ -763,6 +763,8 @@ export const api = {
         attendeeEmail: string | null;
         attendeePhone: string | null;
         customAnswers: Record<string, string | string[]> | null;
+        /** The answers hold more than contact details, so staff must read them before entry. */
+        mustRead?: boolean;
         selectedDate?: string | null;
         selectedTime?: string | null;
         /** A refund waits for approval: the server refuses to check it in. */
