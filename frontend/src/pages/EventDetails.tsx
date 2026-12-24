@@ -2222,13 +2222,13 @@ export default function EventDetails({
                                 onClick={() => !isPaused && setSelectedTimeSlot(slot)}
                                 className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all duration-200 flex flex-col items-center justify-center gap-0.5 relative ${
                                   isPaused
-                                    ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed line-through"
+                                    ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed"
                                     : isSelected
                                     ? "border-adv-orange bg-orange-50/90 text-adv-orange ring-2 ring-adv-orange/30 shadow-xs"
                                     : "border-gray-200 bg-white text-adv-slate hover:border-gray-300 hover:bg-gray-50/60"
                                 }`}
                               >
-                                <span className="font-mono font-black text-xs">
+                                <span className={`font-mono font-black text-xs ${isPaused ? "line-through" : ""}`}>
                                   {slot}
                                 </span>
                                 <span className="text-xs text-gray-400 font-extrabold uppercase tracking-wider">
@@ -2245,7 +2245,7 @@ export default function EventDetails({
                                         : "ຕອນແລງ"}
                                 </span>
                                 {isPaused && (
-                                  <span className="text-xs font-extrabold text-gray-500 no-underline">
+                                  <span className="text-xs font-extrabold text-gray-600">
                                     {hasStarted
                                       ? lang === "en" ? "Time passed" : "ໝົດເວລາແລ້ວ"
                                       : lang === "en" ? "Closed" : "ປິດຮອບນີ້"}
