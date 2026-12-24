@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock, Loader2, Smartphone, X } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { api } from "../lib/api";
 import { displayLaoPhone, isValidLaoMobilePhone, normalizeLaoPhone } from "../lib/phone";
 import OtpInput from "../components/OtpInput";
-import SEO, { SITE_ORIGIN } from "../components/SEO";
+import LoginSide, { Confetti, type BookingLines, type Paper } from "../components/LoginSide";
+import SEO from "../components/SEO";
 import {
   LOGIN_RETURN_KEY,
   safeLoginReturn,
@@ -16,11 +16,15 @@ import {
 } from "../lib/authAccess";
 import { formatEventDate, formatEventDateRange } from "../lib/dateFormat";
 import { eventPath } from "../data/events";
+import { COMPUTER_SCREEN } from "../lib/startPlan";
 import {
   getTermsSettings,
   getPrivacySettings,
+  getLoginPictureSettings,
   DEFAULT_TERMS_SETTINGS,
   DEFAULT_PRIVACY_SETTINGS,
+  DEFAULT_LOGIN_PICTURE_SETTINGS,
+  type LoginPictureSettings,
 } from "../lib/siteSettings";
 
 type Lang = "lo" | "en";
@@ -83,32 +87,14 @@ const GoogleMark = () => (
   </svg>
 );
 
-/** [left %, top %, colour, turn] */
-type Paper = [number, number, string, number];
 const PHONE_PAPER: Paper[] = [
   [33, 13, "bg-adv-orange", 20], [62, 8, "bg-amber-400", -25], [1.5, 47, "bg-adv-slate", 40],
   [95.5, 48, "bg-adv-orange", 60], [46, 20, "bg-adv-slate", -20], [2, 80, "bg-amber-400", 10],
   [95, 82, "bg-adv-slate", 30],
 ];
-const DESKTOP_PAPER: Paper[] = [
-  [7, 14, "bg-white", 20], [22, 8, "bg-amber-300", -30], [85, 12, "bg-adv-slate", 35],
-  [92, 40, "bg-white", 15], [6, 56, "bg-adv-slate", -20], [88, 70, "bg-amber-300", 50],
-  [4, 80, "bg-white", 10], [50, 6, "bg-white", 60],
-];
-const Confetti = ({ paper, size }: { paper: Paper[]; size: string }) => (
-  <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-    {paper.map(([left, top, colour, turn]) => (
-      <span
-        key={`${left}-${top}`}
-        className={`absolute rounded-xs ${size} ${colour}`}
-        style={{ left: `${left}%`, top: `${top}%`, transform: `rotate(${turn}deg)` }}
-      />
-    ))}
-  </div>
-);
 
 /** The event the guest is booking, as they will recognise it: its name, day and time. */
-function bookingLines(booking: LoginBooking | null, lang: Lang) {
+function bookingLines(booking: LoginBooking | null, lang: Lang): BookingLines | null {
   if (!booking) return null;
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const { event } = booking;
@@ -219,6 +205,26 @@ export default function Login() {
       })
       .catch((error) => console.warn("Failed to load terms/privacy settings on login:", error));
     return () => { active = false; };
+  }, []);
+
+  // The left side only exists on a computer (the `lg` size), so phones do not ask for its picture.
+  const [picture, setPicture] = useState<LoginPictureSettings | null>(null);
+  useEffect(() => {
+    const computer = window.matchMedia(COMPUTER_SCREEN);
+    let active = true;
+    const load = () => {
+      if (!computer.matches) return;
+      computer.removeEventListener("change", load);
+      getLoginPictureSettings()
+        .catch(() => DEFAULT_LOGIN_PICTURE_SETTINGS)
+        .then((settings) => { if (active) setPicture(settings); });
+    };
+    computer.addEventListener("change", load);
+    load();
+    return () => {
+      active = false;
+      computer.removeEventListener("change", load);
+    };
   }, []);
 
   // Counted from the clock: phones slow timers down while the guest reads the SMS in another app.
@@ -349,32 +355,7 @@ export default function Login() {
         noindex
       />
 
-      {/* Computer: the large ticket */}
-      <aside className="relative hidden flex-col items-center justify-center gap-14 overflow-hidden bg-[#FF6A13] px-12 py-16 lg:flex">
-        <Confetti paper={DESKTOP_PAPER} size="h-2 w-4" />
-        <div className="relative w-75 -rotate-5 rounded-3xl bg-white px-6 pb-6 pt-7 text-center shadow-2xl shadow-orange-950/30">
-          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto h-23 w-auto" />
-          <div className="relative -mx-6 my-5 border-t-2 border-dashed border-orange-200">
-            <span className="absolute -left-3.5 -top-3.5 h-7 w-7 rounded-full bg-[#FF6A13]" />
-            <span className="absolute -right-3.5 -top-3.5 h-7 w-7 rounded-full bg-[#FF6A13]" />
-          </div>
-          {ticket ? (
-            <>
-              <p className="text-sm font-bold text-adv-orange-deep">{lo ? "ທ່ານກຳລັງຈອງ" : "You are booking"}</p>
-              <p className="mt-1.5 line-clamp-3 text-xl font-bold leading-snug">{ticket.title}</p>
-              {ticket.when && <p className="mt-1.5 text-sm leading-6 text-slate-600">{ticket.when}</p>}
-            </>
-          ) : (
-            <>
-              <QRCodeSVG value={SITE_ORIGIN} size={128} className="mx-auto" aria-hidden="true" />
-              <p className="mt-4 font-bold">{lo ? "ປີ້ຂອງທ່ານ ຢູ່ໃນໂທລະສັບ" : "Your ticket, on your phone"}</p>
-            </>
-          )}
-        </div>
-        <p className="relative max-w-md text-balance text-center text-2xl font-bold leading-normal">
-          {lo ? "ຈອງ, ຈ່າຍດ້ວຍແອັບທະນາຄານ, ສະແກນເຂົ້າງານ." : "Book it, pay with your bank app, scan at the door."}
-        </p>
-      </aside>
+      <LoginSide lang={lang} booking={ticket} picture={picture} className="hidden lg:flex" />
 
       <div className="flex min-h-dvh flex-col">
         {/* Phone: logo or the event being booked. Computer: only the two round buttons. */}

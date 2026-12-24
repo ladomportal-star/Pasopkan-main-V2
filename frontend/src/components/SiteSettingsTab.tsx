@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  LogIn,
   Mail,
   Phone,
   MapPin,
@@ -89,6 +90,7 @@ import { api } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDate } from '../lib/dateFormat';
 import { ETicketCard, formatTicketTime } from './ETicketCard';
+import LoginPictureEditor from './LoginPictureEditor';
 
 interface SiteSettingsTabProps {
   lang: 'en' | 'lo';
@@ -96,7 +98,7 @@ interface SiteSettingsTabProps {
   addActivityLog: (action: string, details: string) => void;
 }
 
-type SubTab = 'home_hero' | 'ticket_sponsors' | 'contact' | 'support' | 'terms' | 'organizer_terms' | 'privacy';
+type SubTab = 'home_hero' | 'login_picture' | 'ticket_sponsors' | 'contact' | 'support' | 'terms' | 'organizer_terms' | 'privacy';
 
 type BackendTicketPreview = {
   eventId?: string;
@@ -884,6 +886,19 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
 
         <button
           type="button"
+          onClick={() => { setActiveSubTab('login_picture'); setErrorMessage(null); }}
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all border ${
+            activeSubTab === 'login_picture'
+              ? 'bg-adv-orange border-adv-orange text-white shadow-md shadow-orange-100'
+              : 'bg-white border-gray-100 text-gray-500 hover:bg-gray-50'
+          }`}
+        >
+          <LogIn className="w-4 h-4" />
+          {lang === 'en' ? 'Login Picture' : 'ຮູບໜ້າເຂົ້າລະບົບ'}
+        </button>
+
+        <button
+          type="button"
           onClick={() => { setActiveSubTab('ticket_sponsors'); setErrorMessage(null); }}
           className={`flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all border ${
             activeSubTab === 'ticket_sponsors'
@@ -963,6 +978,11 @@ export default function SiteSettingsTab({ lang, t, addActivityLog }: SiteSetting
 
       {/* Editor Content Area */}
       <div className="bg-white rounded-3xl p-2">
+        {/* Hidden rather than removed, so a picture that is not saved yet survives a look at another tab. */}
+        <div hidden={activeSubTab !== 'login_picture'}>
+          <LoginPictureEditor lang={lang} addActivityLog={addActivityLog} />
+        </div>
+
         {/* HOME HERO & SLIDER FORM */}
         {activeSubTab === 'home_hero' && homeHeroForm && (
           <form onSubmit={handleSaveHomeHero} className="space-y-8">

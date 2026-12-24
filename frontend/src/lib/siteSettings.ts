@@ -1027,6 +1027,38 @@ export async function saveHomeHeroSettings(
   }
 }
 
+// Login page picture (the left side, on computers)
+
+export interface LoginPictureSettings {
+  /** Empty: the page shows its orange ticket. */
+  imageUrl: string;
+  /** The logo and a sentence on top; off when the picture already has them. */
+  showText: boolean;
+  /** Another sentence than the usual one; may be empty. */
+  text_en: string;
+  text_lo: string;
+}
+
+export const DEFAULT_LOGIN_PICTURE_SETTINGS: LoginPictureSettings = {
+  imageUrl: "",
+  showText: true,
+  text_en: "",
+  text_lo: "",
+};
+
+export async function getLoginPictureSettings(): Promise<LoginPictureSettings> {
+  const saved = await getSettings<Partial<LoginPictureSettings>>("login_picture", {});
+  return { ...DEFAULT_LOGIN_PICTURE_SETTINGS, ...saved };
+}
+
+/** Returns the settings as stored: the server swaps an uploaded picture for its address. */
+export async function saveLoginPictureSettings(
+  settings: LoginPictureSettings,
+): Promise<LoginPictureSettings> {
+  await saveSettings<LoginPictureSettings>("login_picture", settings);
+  return getLoginPictureSettings();
+}
+
 // Ticket Sponsors Settings
 
 export async function getTicketSponsorSettings(): Promise<TicketSponsorSettings> {

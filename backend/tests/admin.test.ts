@@ -780,6 +780,65 @@ describe("admin: blogs and site settings", () => {
     expect(response.body.data).toEqual(data);
   });
 
+  describe("the login page picture", () => {
+    const url = "/api/admin/site-settings/login_picture";
+    const picture = {
+      imageUrl: "https://example.com/login.jpg",
+      showText: true,
+      text_en: "  Happy Pi Mai  ",
+      text_lo: "ສະບາຍດີປີໃໝ່",
+    };
+
+    it("is saved by an admin and readable by visitors who are not signed in", async () => {
+      const saved = await request(app)
+        .put(url)
+        .set(await admin())
+        .send({ data: picture });
+      expect(saved.status).toBe(200);
+      const visitor = await request(app).get("/api/site-settings/login_picture");
+      expect(visitor.status).toBe(200);
+      expect(visitor.body.data).toEqual({ ...picture, text_en: "Happy Pi Mai" });
+    });
+
+    it("can be removed again", async () => {
+      const saved = await request(app)
+        .put(url)
+        .set(await admin())
+        .send({ data: { ...picture, imageUrl: "" } });
+      expect(saved.status).toBe(200);
+      const visitor = await request(app).get("/api/site-settings/login_picture");
+      expect(visitor.body.data.imageUrl).toBe("");
+    });
+
+    it("cannot be changed by visitors, guests or organizers", async () => {
+      expect((await request(app).put(url).send({ data: picture })).status).toBe(401);
+      for (const role of ["user", "organizer"] as const) {
+        const uid = `${role}-${randomUUID()}`;
+        await db.user.create({ data: { authId: uid, email: `${uid}@test.local`, role } });
+        const response = await request(app)
+          .put(url)
+          .set(await as(uid))
+          .send({ data: picture });
+        expect(response.status).toBe(403);
+      }
+    });
+
+    it("refuses anything but a picture and short text", async () => {
+      const adminAuth = await admin();
+      for (const wrong of [
+        { ...picture, imageUrl: "javascript:alert(1)" },
+        { ...picture, imageUrl: "http://example.com/login.jpg" },
+        { ...picture, imageUrl: "data:image/svg+xml;base64,PHN2Zz4=" },
+        { ...picture, text_lo: "x".repeat(91) },
+        { ...picture, extra: "field" },
+        { imageUrl: picture.imageUrl },
+      ]) {
+        const response = await request(app).put(url).set(adminAuth).send({ data: wrong });
+        expect(response.status).toBe(400);
+      }
+    });
+  });
+
   it("records which site-setting keys changed", async () => {
     const adminAuth = await admin();
     await request(app)
