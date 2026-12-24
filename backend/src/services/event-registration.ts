@@ -98,6 +98,8 @@ interface GuestDetails {
 /** Standard checkout details the organizer may let gate staff see. Staff get the age, never the
  *  birth date itself. */
 const STAFF_BUYER_FIELDS = [
+  // Shown as the ticket's title, not among the answers.
+  { id: "name", asks: null, label: "Name / ຊື່", contact: true, valueOf: () => null },
   {
     id: "phone",
     asks: null,
@@ -128,6 +130,15 @@ const STAFF_BUYER_FIELDS = [
   },
 ] as const;
 
+/** Staff see the name unless the organizer turned it off, so only "off" is saved. */
+const NAME_HIDDEN = "name:hidden";
+
+/** The choices in the form they are saved in. */
+export const savedStaffFields = (fields: { id: string; showToStaff: boolean }[]) =>
+  fields.flatMap(({ id, showToStaff }) =>
+    id === "name" ? (showToStaff ? [] : [NAME_HIDDEN]) : showToStaff ? [id] : [],
+  );
+
 /** The ones this event asks for, and whether staff see each. No saved choice of what to ask means
  *  everything is asked. */
 export function staffBuyerFields(event: {
@@ -140,7 +151,10 @@ export function staffBuyerFields(event: {
     ({ asks }) => !asks || !Array.isArray(buyerFields) || buyerFields.includes(asks),
   ).map((field) => ({
     ...field,
-    showToStaff: Array.isArray(chosen) && chosen.includes(field.id),
+    showToStaff:
+      field.id === "name"
+        ? !(Array.isArray(chosen) && chosen.includes(NAME_HIDDEN))
+        : Array.isArray(chosen) && chosen.includes(field.id),
   }));
 }
 

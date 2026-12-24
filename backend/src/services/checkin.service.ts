@@ -68,6 +68,18 @@ const contactFor = (who: Scanner, email?: string | null, phone?: string | null) 
     ? { attendeeEmail: null, attendeePhone: phone ? `••••${phone.slice(-4)}` : null }
     : { attendeeEmail: email ?? null, attendeePhone: phone ?? null };
 
+/** The guest's name. A staff link gets none when the organizer turned it off. */
+function nameFor(
+  who: Scanner,
+  item: {
+    attendeeName: string | null;
+    order: { buyerName: string | null; event: Parameters<typeof staffBuyerFields>[0] };
+  },
+) {
+  const shown = staffBuyerFields(item.order.event).some((f) => f.id === "name" && f.showToStaff);
+  return "staffKey" in who && !shown ? null : (item.attendeeName ?? item.order.buyerName);
+}
+
 /** The day a booking ticket is for. Other events also store a date, but it limits nothing. */
 function bookedFor(order: {
   selectedDate: string | null;
@@ -184,7 +196,7 @@ function checkinApi(row: any, item: any, who: Scanner) {
     ...fields,
     ticketCode: item.ticketCode,
     eventId: item.order.eventId,
-    attendeeName: item.attendeeName ?? item.order.buyerName,
+    attendeeName: nameFor(who, item),
     ...contactFor(
       who,
       item.attendeeEmail ?? item.order.buyerEmail,
@@ -288,7 +300,7 @@ export async function lookupTicket(ticketCode: string, who: Scanner, eventId?: s
     orderCreatedAt: item.order.createdAt,
     tierName: item.tierName,
     unitPriceKip: item.unitPriceKip,
-    attendeeName: item.attendeeName ?? item.order.buyerName,
+    attendeeName: nameFor(who, item),
     ...contactFor(
       who,
       item.attendeeEmail ?? item.order.buyerEmail,

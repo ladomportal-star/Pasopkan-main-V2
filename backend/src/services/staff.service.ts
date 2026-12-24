@@ -1,7 +1,7 @@
 import { db } from "../config/database.ts";
 import { HttpError } from "../middlewares/error.middleware.ts";
 import { staffLinkEntry, type Scanner } from "./checkin.service.ts";
-import { staffBuyerFields } from "./event-registration.ts";
+import { savedStaffFields, staffBuyerFields } from "./event-registration.ts";
 import { refWhere } from "./event.service.ts";
 import type { Prisma } from "../lib/prisma.ts";
 import { attendeeQuestionsSchema } from "../validators/event.validator.ts";
@@ -42,8 +42,6 @@ async function staffQuestions(tx: Prisma.TransactionClient, eventId: string) {
     own,
     standard,
     list: [
-      // Staff always see the name: they check it with the guest.
-      { id: "buyer:name", label: "Name / ຊື່", showToStaff: true, locked: true },
       ...standard,
       ...own
         .filter((q) => q.label)
@@ -75,9 +73,9 @@ export async function setStaffQuestion(
     let data;
     if (standard.some((q) => q.id === questionId))
       data = {
-        staffBuyerFields: change(standard)
-          .filter((q) => q.showToStaff)
-          .map((q) => q.id.replace("buyer:", "")),
+        staffBuyerFields: savedStaffFields(
+          change(standard).map((q) => ({ ...q, id: q.id.replace("buyer:", "") })),
+        ),
       };
     else if (own.some((q) => q.id === questionId)) data = { attendeeQuestions: change(own) };
     else throw new HttpError(404, "Question not found");

@@ -220,8 +220,6 @@ export interface StaffQuestion {
   id: string;
   label: string;
   showToStaff: boolean;
-  /** Always shown, so the organizer cannot turn it off. */
-  locked?: boolean;
 }
 
 export interface EventStaffAssignment {
