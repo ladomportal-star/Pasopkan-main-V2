@@ -58,6 +58,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { eventPath, LaoEvent, Coupon } from "../data/events";
 import { fromBackendEvent, toEventPayload, withoutDisplayUrls } from "../lib/eventPayload";
 import { EventStaffCard } from "../components/EventStaffCard";
+import { SalesPauseCard } from "../components/SalesPauseCard";
 import { typedTicketCode } from "../components/scanner/scannerText";
 import { cameraConstraints } from "../lib/cameraConstraints";
 import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
@@ -1928,6 +1929,15 @@ export default function Account() {
                     lang={lang}
                     addToast={addToast}
                   />
+
+                  {["published", "sold_out"].includes(String(selectedEvent.status)) && (
+                    <SalesPauseCard
+                      key={`sales-${selectedEvent.id}`}
+                      eventId={String(selectedEvent.id)}
+                      canAsk={selectedEvent.dateType === "booking"}
+                      lang={lang}
+                    />
+                  )}
 
                   {/* Coupons & Discounts Management */}
                   <ManageCouponsSection

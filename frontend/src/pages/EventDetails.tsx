@@ -602,6 +602,8 @@ function eventJsonLd(
             availability:
               event.status === "sold_out" || tier.available === 0
                 ? "https://schema.org/SoldOut"
+                : event.salesPaused
+                  ? "https://schema.org/OutOfStock"
                 : "https://schema.org/InStock",
             url: pageUrl,
           })),
@@ -2510,23 +2512,30 @@ export default function EventDetails({
 
                 {/* Total Summary & Checkout Button */}
                 <div className="pt-3 border-t border-gray-100 space-y-3">
+                  {event.salesPaused && (
+                    <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900">
+                      {lang === "en"
+                        ? "Ticket sales are paused for now. Tickets already bought still work. Please check again later."
+                        : "ຕອນນີ້ຢຸດຂາຍປີ້ຊົ່ວຄາວ. ປີ້ທີ່ຊື້ແລ້ວຍັງໃຊ້ໄດ້. ກະລຸນາກັບມາເບິ່ງໃໝ່ພາຍຫຼັງ."}
+                    </p>
+                  )}
                   <button
                     onClick={handleCheckout}
-                    disabled={event.status === "paused"}
+                    disabled={event.salesPaused}
                     className={`w-full py-3.5 rounded-lg text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer ${
-                      event.status === "paused"
+                      event.salesPaused
                         ? "bg-gray-300 cursor-not-allowed text-gray-500"
                         : "bg-adv-orange hover:bg-orange-600"
                     }`}
                   >
                     <span>
-                      {event.status === "paused"
+                      {event.salesPaused
                         ? lang === "en"
-                          ? "Booking Paused"
-                          : "ໂຈະການຂາຍປີ້ຊົ່ວຄາວ"
+                          ? "Sales paused"
+                          : "ຢຸດຂາຍປີ້ຊົ່ວຄາວ"
                         : t.checkout}
                     </span>
-                    {event.status !== "paused" && (
+                    {!event.salesPaused && (
                       <ArrowRight className="w-4.5 h-4.5 stroke-[2.5]" />
                     )}
                   </button>
@@ -2551,16 +2560,16 @@ export default function EventDetails({
           >
             <button
               onClick={() => {
-                if (event.status !== "paused") {
+                if (!event.salesPaused) {
                   ticketSidebarRef.current?.scrollIntoView({
                     behavior: "smooth",
                     block: "start",
                   });
                 }
               }}
-              disabled={event.status === "paused"}
+              disabled={event.salesPaused}
               className={`w-full py-3 px-5 font-bold flex items-center justify-between transition-all ${
-                event.status === "paused"
+                event.salesPaused
                   ? "bg-gray-400 cursor-not-allowed text-gray-200"
                   : "bg-adv-orange text-white active:scale-[0.98]"
               }`}
@@ -2576,13 +2585,13 @@ export default function EventDetails({
 
               <div className="flex items-center gap-1.5 text-sm uppercase tracking-wider font-black">
                 <span>
-                  {event.status === "paused"
+                  {event.salesPaused
                     ? lang === "en"
-                      ? "Booking Paused"
-                      : "ໂຈະການຂາຍປີ້ຊົ່ວຄາວ"
+                      ? "Sales paused"
+                      : "ຢຸດຂາຍປີ້ຊົ່ວຄາວ"
                     : t.checkout}
                 </span>
-                {event.status !== "paused" && (
+                {!event.salesPaused && (
                   <ArrowRight className="w-4 h-4" />
                 )}
               </div>

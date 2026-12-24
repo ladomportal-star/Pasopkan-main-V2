@@ -108,6 +108,8 @@ export interface LaoEvent {
   views?: number;
   purchases?: number;
   status?: 'sold_out' | 'selling_fast' | 'new' | 'popular' | string;
+  /** Ticket sales are paused for now. */
+  salesPaused?: boolean;
   languages?: string[];
   durationEn?: string;
   durationLo?: string;

@@ -317,6 +317,7 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
         : [],
     bookingTimeSlots:
       e.dateType === "booking" ? Array.from(new Set(availableDates.flatMap((d: FeEvent) => d.timeSlots))) : [],
+    salesPaused: !!e.salesPausedAt,
     bookingClosures: e.dateType === "booking" ? e.bookingClosures ?? {} : {},
     bookingSlotCapacities:
       e.dateType === "booking"

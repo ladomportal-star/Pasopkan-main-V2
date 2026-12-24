@@ -25,7 +25,16 @@ import {
   reviewSlotRequest,
 } from "../services/slot-request.service.ts";
 import {
+  endSalesPause,
+  getSalesPause,
+  listPendingSalesPauses,
+  pauseSalesByAdmin,
+  requestSalesPause,
+  reviewSalesPause,
+} from "../services/sales-pause.service.ts";
+import {
   bookingOverridesBody,
+  salesPauseBody,
   slotRequestBody,
   slotReviewBody,
   createWalkinBody,
@@ -147,6 +156,54 @@ router.post(
   async (req, res) => {
     const body = slotReviewBody.parse(req.body);
     res.json(await reviewSlotRequest(req.params.eventId, req.user!.uid, body));
+  },
+);
+
+const salesPausePath = "/organizer/events/:eventId/sales-pause";
+const salesPauseGuards = [
+  requireAuth,
+  requireRegisteredUser,
+  validate({ params: organizerAttendeesParams }),
+];
+router.get(salesPausePath, ...salesPauseGuards, async (req, res) => {
+  res.json(await getSalesPause(String(req.params.eventId), req.user!.uid));
+});
+router.post(
+  salesPausePath,
+  ...salesPauseGuards,
+  validate({ body: salesPauseBody }),
+  async (req, res) => {
+    const { reason } = salesPauseBody.parse(req.body);
+    res
+      .status(201)
+      .json(await requestSalesPause(String(req.params.eventId), req.user!.uid, reason));
+  },
+);
+router.delete(salesPausePath, ...salesPauseGuards, async (req, res) => {
+  res.json(await endSalesPause(String(req.params.eventId), req.user!.uid));
+});
+
+router.get("/admin/sales-pauses", requireAuth, requireAdmin, async (_req, res) => {
+  res.json(await listPendingSalesPauses());
+});
+router.post(
+  "/admin/sales-pauses/:eventId",
+  requireAuth,
+  requireAdmin,
+  validate({ params: organizerAttendeesParams, body: salesPauseBody }),
+  async (req, res) => {
+    const { reason } = salesPauseBody.parse(req.body);
+    res.status(201).json(await pauseSalesByAdmin(req.params.eventId, req.user!.uid, reason));
+  },
+);
+router.post(
+  "/admin/sales-pauses/:eventId/review",
+  requireAuth,
+  requireAdmin,
+  validate({ params: organizerAttendeesParams, body: slotReviewBody }),
+  async (req, res) => {
+    const body = slotReviewBody.parse(req.body);
+    res.json(await reviewSalesPause(req.params.eventId, req.user!.uid, body));
   },
 );
 

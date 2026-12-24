@@ -276,10 +276,12 @@ export async function createOrder(input: CreateOrderInput) {
     if (!event) throw new HttpError(404, "Event not found");
     // Share the event lock with moderation so a cancellation cannot miss a new order.
     const [locked] = await tx.$queryRaw<
-      Array<{ status: string }>
-    >`SELECT status FROM "Event" WHERE id = ${event.id}::uuid FOR UPDATE`;
+      Array<{ status: string; salesPausedAt: Date | null }>
+    >`SELECT status, "salesPausedAt" FROM "Event"
+      WHERE id = ${event.id}::uuid FOR UPDATE`;
     if (locked?.status !== "published")
       throw new HttpError(409, "Tickets are not on sale for this event");
+    if (locked.salesPausedAt) throw new HttpError(409, "Ticket sales are paused for this event");
     if (event.organizer.user.isSuspended || event.organizer.user.deletedAt)
       throw new HttpError(409, "Tickets are not on sale for this event");
     // Tier identifiers are canonical UUIDs; names are not purchase identifiers.
