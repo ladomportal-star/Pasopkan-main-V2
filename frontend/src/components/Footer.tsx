@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Facebook,
@@ -151,24 +151,31 @@ export default function Footer() {
     DEFAULT_CONTACT_SETTINGS,
   );
 
+  // Each text is loaded when it is about to be seen: the contact details when the footer comes
+  // near the screen (never on phones, where it is hidden), the policies when they are opened.
+  const footerRef = useRef<HTMLElement>(null);
+  const [isNear, setIsNear] = useState(false);
   useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const termsData = await getTermsSettings();
-        const privacyData = await getPrivacySettings();
-        const contactData = await getContactSettings();
-        setTermsSettings(termsData);
-        setPrivacySettings(privacyData);
-        setContactSettings(contactData);
-      } catch (err) {
-        console.warn("Error loading footer settings:", err);
-      }
-    };
-    loadSettings();
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && setIsNear(true),
+      { rootMargin: "600px" },
+    );
+    if (footerRef.current) observer.observe(footerRef.current);
+    return () => observer.disconnect();
   }, []);
+  const failed = (err: unknown) => console.warn("Error loading footer settings:", err);
+  useEffect(() => {
+    if (isNear) getContactSettings().then(setContactSettings).catch(failed);
+  }, [isNear]);
+  useEffect(() => {
+    if (isTermsOpen) getTermsSettings().then(setTermsSettings).catch(failed);
+  }, [isTermsOpen]);
+  useEffect(() => {
+    if (isPrivacyOpen) getPrivacySettings().then(setPrivacySettings).catch(failed);
+  }, [isPrivacyOpen]);
 
   return (
-    <footer className="hidden md:block bg-white border-t border-gray-100 pt-12 pb-8">
+    <footer ref={footerRef} className="hidden md:block bg-white border-t border-gray-100 pt-12 pb-8">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
           {/* Brand Section */}
@@ -176,6 +183,7 @@ export default function Footer() {
             <Link to="/" className="flex items-center justify-center shrink-0">
               <img
                 src="/pasopkan_logo.png"
+                loading="lazy"
                 alt="Pasopkan Logo"
                 className="h-16 sm:h-20 w-auto object-contain transition-transform duration-300 hover:scale-[1.03]"
                 referrerPolicy="no-referrer"
@@ -372,6 +380,7 @@ export default function Footer() {
             <div className="flex items-center justify-center bg-white px-3 py-1.5 rounded-2xl border border-gray-100 shadow-2xs hover:border-adv-orange/20 transition-all duration-300">
               <img
                 src="/payment-methods-2026.png"
+                loading="lazy"
                 alt="Accepted payments: LAPNet, BCEL One, JDB Yes, Trust, Cool, ST Hub, Meporm, M-Money, Mastercard, Visa"
                 className="h-9 sm:h-10.5 w-auto max-w-full object-contain"
                 referrerPolicy="no-referrer"

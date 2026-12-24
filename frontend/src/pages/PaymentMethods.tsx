@@ -20,8 +20,6 @@ import {
   Search,
   ChevronDown
 } from 'lucide-react';
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../lib/api';
 import SEO from '../components/SEO';
@@ -287,8 +285,10 @@ export default function PaymentMethods() {
     triggerSuccess(t.csvExportSuccess);
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     try {
+      // A large library, so it is downloaded only when someone asks for a PDF.
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
       const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
@@ -358,7 +358,7 @@ export default function PaymentMethods() {
         p.status
       ]);
 
-      (doc as any).autoTable({
+      autoTable(doc, {
         startY: 92,
         head: tableHeaders,
         body: tableRows,

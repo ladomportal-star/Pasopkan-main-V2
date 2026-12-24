@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 const ENTRY = /\/assets\/index-[\w-]+\.js/;
 const CHECK_EVERY_MS = 5 * 60_000;
 const MIN_GAP_MS = 60_000;
+const FIRST_CHECK_MS = 15_000;
 // Pages where a reload could lose what the person is typing or paying for.
 const BUSY_PATHS = /^\/(create|checkout|payment|staff-scanner|staff-scan\/|s\/)/i;
 
@@ -52,11 +53,13 @@ export function useAppUpdate() {
       });
     };
 
-    void check();
+    // The page was just loaded, so the first check can wait until everything is on the screen.
+    const first = window.setTimeout(() => void check(), FIRST_CHECK_MS);
     const timer = window.setInterval(() => void check(), CHECK_EVERY_MS);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('pageshow', onVisible);
     return () => {
+      window.clearTimeout(first);
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('pageshow', onVisible);

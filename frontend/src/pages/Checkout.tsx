@@ -25,6 +25,7 @@ import { showErrorAlert } from "../lib/alerts";
 import { formatEventDate } from "../lib/dateFormat";
 
 import SEO from "../components/SEO";
+import { smallImage } from "../lib/media";
 
 const translations = {
   en: {
@@ -908,7 +909,7 @@ export default function Checkout() {
           onClick={() => setFullscreenImage(event.image)}
         >
           <img
-            src={event.image || undefined}
+            src={smallImage(event.image)}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />

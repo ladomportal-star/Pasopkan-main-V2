@@ -5,7 +5,7 @@
  */
 
 // Bump when cache behavior changes so old, incorrectly cached module responses are removed.
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const STATIC_CACHE_NAME = `pasopkan-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE_NAME = `pasopkan-runtime-${CACHE_VERSION}`;
 const IMAGE_CACHE_NAME = `pasopkan-images-${CACHE_VERSION}`;
@@ -17,11 +17,7 @@ const PRECACHE_ASSETS = [
   '/manifest.json',
   '/icon.png',
   '/pasopkan_logo.png',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png',
-  '/pwa-maskable-512x512.png',
-  '/payment-methods-2026.png'
+  '/pwa-192x192.png'
 ];
 
 // Offline HTML fallback shell for navigation requests when offline
@@ -150,7 +146,10 @@ self.addEventListener('activate', (event) => {
           }
         })
       );
-    }).then(() => self.clients.claim())
+    }).then(() =>
+      // Ask for the page while this worker is still starting up, instead of after it.
+      self.registration.navigationPreload && self.registration.navigationPreload.enable()
+    ).catch(() => {}).then(() => self.clients.claim())
   );
 });
 
@@ -193,7 +192,8 @@ self.addEventListener('fetch', (event) => {
   // 1. Navigation (HTML documents for SPA routes)
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      Promise.resolve(event.preloadResponse)
+        .then((preloaded) => preloaded || fetch(request))
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const clone = networkResponse.clone();

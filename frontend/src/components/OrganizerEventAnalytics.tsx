@@ -1,16 +1,11 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import React, { Suspense, useState, useMemo, useEffect, useCallback } from "react";
 import { ChevronRight, Download } from "lucide-react";
 import { LaoEvent } from "../data/events";
 import { api, OrganizerAnalyticsEvent } from "../lib/api";
+import { lazyWithRetry } from "../lib/lazyWithRetry";
+
+/** The chart library is large, so it is downloaded only when a chart is shown. */
+const ColumnsChart = lazyWithRetry(() => import("./charts/ColumnsChart"));
 
 interface OrganizerEventAnalyticsProps {
   events: LaoEvent[];
@@ -35,13 +30,6 @@ export function hourlyRange(counts: number[]): number[] {
   return Array.from({ length: to - from + 1 }, (_, i) => from + i);
 }
 export const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
-/** Axis labels: 1.5M, 250k, 900. */
-export const shortKip = (value: number) =>
-  value >= 1_000_000
-    ? `${+(value / 1_000_000).toFixed(1)}M`
-    : value >= 1_000
-      ? `${+(value / 1_000).toFixed(1)}k`
-      : `${value}`;
 
 /** A CSV cell: quoted, and never read as a formula by Excel. */
 const csvCell = (value: unknown) => {
@@ -116,49 +104,9 @@ const Columns: React.FC<{
       className="h-52 w-full [--chart-ink:#4B5563] [--chart-line:#E5E7EB] [--chart-strong:#222222] [--chart-surface:#ffffff] dark:[--chart-ink:#A1A1AA] dark:[--chart-line:#3F3F46] dark:[--chart-strong:#ffffff] dark:[--chart-surface:#18181B]"
       aria-hidden="true"
     >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
-          accessibilityLayer={false}
-        >
-          <CartesianGrid stroke="var(--chart-line)" vertical={false} />
-          <XAxis
-            dataKey="label"
-            tick={{ fill: "var(--chart-ink)", fontSize: 12 }}
-            tickLine={false}
-            axisLine={{ stroke: "var(--chart-line)" }}
-            minTickGap={8}
-          />
-          <YAxis
-            allowDecimals={false}
-            width={44}
-            tick={{ fill: "var(--chart-ink)", fontSize: 12 }}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={shortKip}
-          />
-          <Tooltip
-            cursor={{ fill: "var(--chart-line)" }}
-            contentStyle={{
-              borderRadius: 12,
-              border: "1px solid var(--chart-line)",
-              backgroundColor: "var(--chart-surface)",
-              fontSize: 14,
-            }}
-            labelStyle={{ color: "var(--chart-ink)" }}
-            itemStyle={{ color: "var(--chart-strong)", fontWeight: 700 }}
-            formatter={(value: number) => [format(value), name]}
-          />
-          <Bar
-            dataKey="value"
-            fill="#FF5B00"
-            maxBarSize={24}
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-          />
-        </BarChart>
-      </ResponsiveContainer>
+      <Suspense fallback={null}>
+        <ColumnsChart data={data} name={name} format={format} />
+      </Suspense>
     </div>
     <ul className="sr-only">
       {data.map((row) => (

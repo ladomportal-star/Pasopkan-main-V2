@@ -19,6 +19,7 @@ import DotsLoader from './components/DotsLoader';
 import { ThemeProvider } from './context/ThemeContext';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { lazyWithRetry } from './lib/lazyWithRetry';
+import { mayDownloadAhead, whenIdle } from './lib/whenIdle';
 
 // High-frequency public pages are bundled statically for instantaneous first paint
 import Home from './pages/Home';
@@ -52,13 +53,23 @@ const OrganizerCreateGate = lazyWithRetry(() =>
   import('./components/OrganizerPhoneModal').then((m) => ({ default: m.OrganizerCreateGate }))
 );
 
+/** The pages people usually open next, so that a tap opens them without waiting. */
+function nextPages(path: string, signedIn: boolean) {
+  if (path === '/') return [EventDetails, CategoryEvents, ...(signedIn ? [Dashboard] : [])];
+  if (path.startsWith('/category/')) return [EventDetails];
+  if (path.startsWith('/event/')) return [signedIn ? Checkout : Login];
+  if (path === '/checkout') return [Dashboard];
+  if (path === '/dashboard') return [EventDetails];
+  return [];
+}
+
 // A wrapper to animate individual standalone pages
 const PageTransition = ({ children }: { children: React.ReactNode }) => (
   <motion.div
-    initial={{ opacity: 0, y: 10, scale: 0.995, filter: 'blur(2px)' }}
-    animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', transitionEnd: { transform: 'none', filter: 'none' } }}
-    exit={{ opacity: 0, y: -8, scale: 0.995, filter: 'blur(2px)' }}
-    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+    initial={{ opacity: 0 }}
+    animate={{ opacity: 1 }}
+    exit={{ opacity: 0, transition: { duration: 0.08 } }}
+    transition={{ duration: 0.18, ease: 'easeOut' }}
     className="flex-1 flex flex-col w-full h-full min-h-screen"
   >
     {children}
@@ -85,8 +96,8 @@ function AnimatedRoutes() {
             <motion.div 
               initial={{ opacity: 0 }} 
               animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }} 
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              transition={{ duration: 0.18 }}
               className="flex-1 flex flex-col w-full min-h-screen"
             >
               <Layout />
@@ -164,6 +175,14 @@ function SessionContent() {
       navigate(!booking && /^\/checkout(?:[?#]|$)/.test(target) ? '/' : target, { replace: true, state: booking });
     } catch {}
   }, [isAuthenticated, loading, location.pathname, navigate]);
+  useEffect(
+    () => whenIdle(() => {
+      if (!loading && mayDownloadAhead()) {
+        nextPages(location.pathname, isAuthenticated).forEach((page) => page.preload());
+      }
+    }),
+    [location.pathname, isAuthenticated, loading],
+  );
   return (
     <NotificationsProvider key={isAuthenticated ? user!.id : 'signed-out'}>
       <div className={`${showsBottomNav(location.pathname) ? "pb-16 md:pb-0 " : ""}min-h-screen flex flex-col bg-white text-adv-slate transition-colors duration-300`}>

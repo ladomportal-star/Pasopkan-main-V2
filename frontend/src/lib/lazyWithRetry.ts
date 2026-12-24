@@ -1,24 +1,27 @@
 import { ComponentType, lazy } from 'react';
 
+const RELOADED_KEY = 'psk_chunk_refresh';
+
 /**
- * Resilient lazy loader for code-split routes.
- * If a chunk fails to fetch (e.g. following a deployment where Vite hashes updated),
- * it reloads the window once so the browser pulls the fresh asset hashes.
+ * Imports a separate file of the app. If it cannot be fetched (e.g. following a deployment
+ * where the file names changed), the window reloads once so the browser gets the new names.
  */
-export function lazyWithRetry<T extends ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-) {
-  return lazy(() =>
-    factory().catch((error) => {
-      const refreshed = sessionStorage.getItem('psk_chunk_refresh');
-      if (!refreshed) {
-        sessionStorage.setItem('psk_chunk_refresh', 'true');
-        window.location.reload();
-        return new Promise<{ default: T }>(() => {});
-      }
-      sessionStorage.removeItem('psk_chunk_refresh');
-      throw error;
-    })
-  );
+export function importOrReload<T>(factory: () => Promise<T>): Promise<T> {
+  return factory().catch((error) => {
+    const refreshed = sessionStorage.getItem(RELOADED_KEY);
+    if (!refreshed) {
+      sessionStorage.setItem(RELOADED_KEY, 'true');
+      window.location.reload();
+      return new Promise<T>(() => {});
+    }
+    sessionStorage.removeItem(RELOADED_KEY);
+    throw error;
+  });
 }
 
+/** A page or panel in its own file. `preload` downloads the file ahead, without ever reloading. */
+export function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
+  return Object.assign(lazy(() => importOrReload(factory)), {
+    preload: () => void factory().catch(() => {}),
+  });
+}

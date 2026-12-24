@@ -44,6 +44,9 @@ export function createApp() {
     cors({
       origin: env.corsOrigins.length > 0 ? env.corsOrigins : !env.isProd,
       credentials: true,
+      // Browsers ask permission before a signed-in request; let them remember the answer
+      // instead of asking again before every one.
+      maxAge: 24 * 60 * 60,
     }),
   );
 

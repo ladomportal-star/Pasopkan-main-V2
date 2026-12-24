@@ -9,6 +9,7 @@ import { api } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { formatEventDateDDMMYYYY, isEventPast } from '../lib/dateFormat';
 import SEO from '../components/SEO';
+import { smallImage } from '../lib/media';
 
 const translations = {
   en: {
@@ -147,7 +148,7 @@ export default function PastEvents() {
                       className="flex items-center gap-4 flex-1 min-w-0"
                     >
                       <img 
-                        src={event.image || undefined} 
+                        src={smallImage(event.image)}
                         alt={event.title} 
                         className="w-16 h-16 rounded-xl object-cover shadow-sm group-hover:scale-[1.03] transition-transform duration-300"
                         referrerPolicy="no-referrer"
