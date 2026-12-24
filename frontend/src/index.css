@@ -75,6 +75,8 @@ body {
   /* Klook-inspired Palette */
   --color-adv-slate: #222222;
   --color-adv-orange: #FF5B00;
+  /* The same orange, dark enough for white text on it or for small text on white. */
+  --color-adv-orange-deep: #C54200;
   --color-adv-gray: #F5F5F7;
   --color-adv-border: #E5E7EB;
   --color-adv-green: #00B6A6;

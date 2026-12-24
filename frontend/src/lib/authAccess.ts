@@ -64,3 +64,40 @@ export function safeLoginReturn(value: unknown): string {
     return "/";
   }
 }
+
+const LOGIN_BOOKING_KEY = "pasopkan:login-booking";
+const LOGIN_BOOKING_MAX_AGE_MS = 30 * 60 * 1000;
+
+/** What a guest had chosen on the event page; checkout reads it from the page state. */
+export type LoginBooking = {
+  event: { id: string | number; slug?: string | null; [key: string]: unknown };
+  [key: string]: unknown;
+};
+
+const asBooking = (value: unknown): LoginBooking | null =>
+  (value as LoginBooking | null | undefined)?.event?.id ? (value as LoginBooking) : null;
+
+/** Signing in with Google leaves the site and loses the page state, so the choice waits here.
+ *  Anything that is not a booking clears an older one. */
+export function saveLoginBooking(state: unknown): void {
+  try {
+    sessionStorage.removeItem(LOGIN_BOOKING_KEY);
+    const booking = asBooking(state);
+    if (booking) sessionStorage.setItem(LOGIN_BOOKING_KEY, JSON.stringify({ savedAt: Date.now(), booking }));
+  } catch {
+    // Storage is full or blocked: the guest returns to the event page instead.
+  }
+}
+
+/** Read the waiting choice and remove it, so it is used at most once. */
+export function takeLoginBooking(): LoginBooking | null {
+  try {
+    const raw = sessionStorage.getItem(LOGIN_BOOKING_KEY);
+    sessionStorage.removeItem(LOGIN_BOOKING_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    const age = Date.now() - Number(saved?.savedAt);
+    return age >= 0 && age <= LOGIN_BOOKING_MAX_AGE_MS ? asBooking(saved.booking) : null;
+  } catch {
+    return null;
+  }
+}
