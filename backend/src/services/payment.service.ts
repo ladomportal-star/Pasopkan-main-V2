@@ -86,6 +86,56 @@ async function applyRefundStatus(
   return updated;
 }
 
+/** PhaJay reports a completed payment as refunded. Close the tickets, give the places back, and
+ *  finish the refund that was open for this payment, so nobody sends the money a second time.
+ *  The caller holds the Payment and Order locks. */
+async function settleProviderRefund(
+  tx: Prisma.TransactionClient,
+  paymentId: string,
+  transactionId: string,
+) {
+  // Check-in locks the ticket too, so nobody is let in while it is being closed.
+  await tx.$queryRaw`SELECT i.id FROM "OrderItem" i JOIN "Payment" p ON p."orderId" = i."orderId" WHERE p.id = ${paymentId}::uuid ORDER BY i.id FOR UPDATE OF i`;
+  const payment = await tx.payment.findUniqueOrThrow({
+    where: { id: paymentId },
+    include: { order: { include: { user: true } } },
+  });
+  const open = await tx.refund.findFirst({
+    where: {
+      paymentId,
+      status: { in: ["pending_approval", "approved", "processing", "failed"] },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  // Approving a refund already gave the places back; a late payment never held any.
+  if (payment.order.status === "confirmed")
+    await releaseOrderStock(tx, payment.orderId, ["valid", "pending"]);
+  const refund =
+    open ??
+    (await tx.refund.create({
+      data: {
+        paymentId,
+        amountKip: payment.amountKip,
+        currency: payment.currency,
+        reason: "Refunded by the payment provider",
+        status: "processing",
+      },
+    }));
+  await applyRefundStatus(tx, { ...refund, payment: { orderId: payment.orderId } }, "succeeded");
+  await tx.auditLog.create({
+    data: {
+      action: "refund.reported_by_provider",
+      entityType: "Refund",
+      entityId: refund.id,
+      metadata: {
+        transactionId,
+        orderNumber: payment.order.orderNumber,
+        previousStatus: open?.status ?? null,
+      },
+    },
+  });
+}
+
 /** Apply a payment the provider has confirmed as paid. The signed webhook and the status poll
  *  both go through here, so a late payment is handled the same way whichever arrives first.
  *  Idempotent: running it again repairs a missing late-payment refund but never repeats effects. */
@@ -363,6 +413,11 @@ class PaymentService {
           isPaid: payment.state === "completed" && payment.order.status === "confirmed",
           status: payment.state,
         };
+      if (payment.state === "completed") {
+        // PhaJay sent the money back, for example from its own portal: the ticket stops too.
+        await settleProviderRefund(tx, payment.id, verified.transactionId);
+        return { txId: verified.transactionId, isPaid: false, status: state };
+      }
       await tx.payment.update({
         where: { id: payment.id },
         data: { providerTransactionId: verified.transactionId, state },
@@ -521,6 +576,17 @@ class PaymentService {
     return db.$transaction(async (tx) => {
       const actor = await tx.user.findUnique({ where: { authId: adminUid } });
       if (actor?.role !== "admin") throw new HttpError(403, "Admins only");
+      // The answer is about the refund as it was when we asked. If it was finished or sent again
+      // meanwhile, that newer state stays.
+      const claimed = await tx.refund.updateMany({
+        where: {
+          id: refund.id,
+          status: { in: ["processing", "failed"] },
+          providerRefundId: refund.providerRefundId,
+        },
+        data: { updatedAt: new Date() },
+      });
+      if (claimed.count !== 1) return tx.refund.findUniqueOrThrow({ where: { id: refund.id } });
       const updated = await applyRefundStatus(tx, refund, result.status);
       await tx.auditLog.create({
         data: {
@@ -641,6 +707,83 @@ class PaymentService {
     return { checked: due.length, settled };
   }
 
+  /** Ask PhaJay about one unpaid payment and settle it when the money has arrived. */
+  private async settleIfPaid(payment: {
+    id: string;
+    providerTransactionId: string | null;
+    amountKip: number;
+    currency: string;
+  }): Promise<boolean> {
+    if (!this.provider || !payment.providerTransactionId) return false;
+    const checked = await this.provider.checkTransaction(payment.providerTransactionId);
+    // The lookup is by this payment's own transaction ID, so a card payment reported in
+    // USD is accepted without comparing it with the LAK total (see recordWebhook).
+    const foreignCardPayment =
+      checked.isCardPayment === true &&
+      checked.currency !== undefined &&
+      checked.currency !== payment.currency;
+    const amountMatches =
+      foreignCardPayment ||
+      checked.amountKip === undefined ||
+      checked.amountKip === payment.amountKip;
+    const currencyMatches =
+      foreignCardPayment || checked.currency === undefined || checked.currency === payment.currency;
+    if (checked.outcome !== "paid" || !amountMatches || !currencyMatches) return false;
+    const settledTxId = checked.transactionId || payment.providerTransactionId;
+    await db.$transaction((tx) => settlePaidPayment(tx, payment.id, settledTxId, "status_poll"));
+    kickWhatsAppOutbox();
+    return true;
+  }
+
+  private settlingPending = false;
+
+  /**
+   * Background check: ask PhaJay about unpaid orders, so a guest who paid still gets the ticket
+   * when the webhook is lost and the payment page was closed. Orders that just ran out of time
+   * are asked too: money that arrived late is then put up for refund, as with a late webhook.
+   */
+  async settlePendingPayments() {
+    // A slow round must not overlap the next one.
+    if (!this.provider || this.settlingPending) return { checked: 0, settled: 0 };
+    this.settlingPending = true;
+    try {
+      const minute = 60_000;
+      const due = await db.payment.findMany({
+        where: {
+          provider: this.provider.id,
+          state: "pending",
+          providerTransactionId: { not: null },
+          // The open payment page asks by itself; give it the first minute.
+          createdAt: { lt: new Date(Date.now() - minute) },
+          order: {
+            status: { in: ["pending", "cancelled"] },
+            expiresAt: { gt: new Date(Date.now() - 10 * minute) },
+          },
+        },
+        select: { id: true, providerTransactionId: true, amountKip: true, currency: true },
+        orderBy: { order: { expiresAt: "asc" } },
+      });
+      let settled = 0;
+      const next = async () => {
+        for (let payment = due.pop(); payment; payment = due.pop()) {
+          try {
+            if (await this.settleIfPaid(payment)) settled += 1;
+          } catch (err) {
+            logger.error(
+              `[payments] automatic check failed for ${payment.id}: ${(err as Error).message}`,
+            );
+          }
+        }
+      };
+      const checked = due.length;
+      due.reverse();
+      await Promise.all(Array.from({ length: 5 }, next));
+      return { checked, settled };
+    } finally {
+      this.settlingPending = false;
+    }
+  }
+
   async getPaymentStatus(transactionId: string, uid?: string) {
     if (!uid) throw new HttpError(401, "Sign in to view payment status");
     const isUuid = UUID_REGEX.test(transactionId);
@@ -660,36 +803,15 @@ class PaymentService {
     });
     if (!payment) throw new HttpError(404, "Payment not found");
 
-    if (payment.state === "pending" && this.provider && payment.providerTransactionId) {
+    if (payment.state === "pending") {
       try {
-        const checked = await this.provider.checkTransaction(payment.providerTransactionId);
-        // The lookup is by this payment's own transaction ID, so a card payment reported in
-        // USD is accepted without comparing it with the LAK total (see recordWebhook).
-        const foreignCardPayment =
-          checked.isCardPayment === true &&
-          checked.currency !== undefined &&
-          checked.currency !== payment.currency;
-        const amountMatches =
-          foreignCardPayment ||
-          checked.amountKip === undefined ||
-          checked.amountKip === payment.amountKip;
-        const currencyMatches =
-          foreignCardPayment ||
-          checked.currency === undefined ||
-          checked.currency === payment.currency;
-        if (checked.outcome === "paid" && amountMatches && currencyMatches) {
-          const settledTxId = checked.transactionId || payment.providerTransactionId;
-          await db.$transaction((tx) =>
-            settlePaidPayment(tx, payment.id, settledTxId, "status_poll"),
-          );
-          kickWhatsAppOutbox();
+        if (await this.settleIfPaid(payment))
           return {
             status: "COMPLETED",
             verified: true,
             orderId: payment.orderId,
             orderNumber: payment.order.orderNumber,
           };
-        }
       } catch {
         // Ignore transient provider poll errors and return the stored payment state.
       }

@@ -6,6 +6,7 @@ import EventCard from '../components/EventCard';
 import { useLanguage } from '../context/LanguageContext';
 import { listAllPublicEvents } from '../lib/publicEvents';
 import { fromBackendEvent } from '../lib/eventPayload';
+import { isEventPast } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 
 const translations = {
@@ -98,27 +99,23 @@ export default function CategoryEvents() {
     return catTranslations[lang][cat] || cat;
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
-
   // Counts for upcoming vs past in this category
   const counts = useMemo(() => {
     let upcomingCount = 0;
     let pastCount = 0;
     categoryEvents.forEach(e => {
-      const checkDate = e.endDate || e.date;
-      if (checkDate < todayStr) {
+      if (isEventPast(e)) {
         pastCount++;
       } else {
         upcomingCount++;
       }
     });
     return { upcomingCount, pastCount, totalCount: categoryEvents.length };
-  }, [categoryEvents, todayStr]);
+  }, [categoryEvents]);
 
   const displayedEvents = useMemo(() => {
     const list = categoryEvents.filter(event => {
-      const checkDate = event.endDate || event.date;
-      const isPast = checkDate < todayStr;
+      const isPast = isEventPast(event);
 
       // Date filtering
       if (dateFilter === 'upcoming' && isPast) return false;
@@ -157,8 +154,8 @@ export default function CategoryEvents() {
     return list.sort((a, b) => {
       const dateA = a.endDate || a.date;
       const dateB = b.endDate || b.date;
-      const isPastA = dateA < todayStr;
-      const isPastB = dateB < todayStr;
+      const isPastA = isEventPast(a);
+      const isPastB = isEventPast(b);
 
       if (!isPastA && isPastB) return -1; // Upcoming first
       if (isPastA && !isPastB) return 1;  // Past later
@@ -168,15 +165,14 @@ export default function CategoryEvents() {
       }
       return dateB.localeCompare(dateA); // Past descending (most recent past first)
     });
-  }, [categoryEvents, dateFilter, priceFilter, locationFilter, todayStr]);
+  }, [categoryEvents, dateFilter, priceFilter, locationFilter]);
 
   const { upcomingEvents, pastEvents } = useMemo(() => {
     const upcoming: LaoEvent[] = [];
     const past: LaoEvent[] = [];
 
     displayedEvents.forEach(event => {
-      const checkDate = event.endDate || event.date;
-      if (checkDate < todayStr) {
+      if (isEventPast(event)) {
         past.push(event);
       } else {
         upcoming.push(event);
@@ -184,7 +180,7 @@ export default function CategoryEvents() {
     });
 
     return { upcomingEvents: upcoming, pastEvents: past };
-  }, [displayedEvents, todayStr]);
+  }, [displayedEvents]);
 
   if (isLoading) {
     return (

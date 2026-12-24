@@ -303,7 +303,14 @@ async function request<T>(
     });
 
     const text = await res.text();
-    const data = text ? (JSON.parse(text) as T) : null;
+    let data: T | null = null;
+    try {
+      data = text ? (JSON.parse(text) as T) : null;
+    } catch (error) {
+      // A proxy or a rate limit can answer in plain text. Keep its status, so the page can say
+      // "too many requests" instead of blaming the internet connection.
+      if (res.ok) throw error;
+    }
 
     if (!res.ok) {
       if (res.status === 401 && token && !path.startsWith("/otp/")) {

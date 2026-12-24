@@ -10,7 +10,13 @@ router.post(
   "/organizer/event-submission-otp",
   requireAuth,
   requireRegisteredUser,
-  rateLimit({ windowMs: 10 * 60_000, limit: 8, standardHeaders: "draft-7", legacyHeaders: false }),
+  rateLimit({
+    windowMs: 10 * 60_000,
+    limit: 8,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many OTP attempts. Please wait and try again" },
+  }),
   validate({ body: z.object({ phone: z.string().trim().min(1).max(32) }) }),
   async (req, res) => {
     res.setHeader("Cache-Control", "no-store");

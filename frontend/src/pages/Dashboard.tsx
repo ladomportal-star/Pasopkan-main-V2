@@ -230,11 +230,27 @@ export default function Dashboard() {
   useEffect(() => {
     let cancelled = false;
     let latest = 0;
+    let askAgain = 0;
     const eventById = new Map<string, LaoEvent>();
+
+    // The buyer may be back from the bank app before the payment is confirmed. Ask about orders
+    // still waiting for payment until they are paid or run out of time, then show the ticket.
+    const askAboutPayment = async (orders: any[]) => {
+      const run = latest;
+      const waiting = orders
+        .filter((o) => o.status === 'pending' && o.totalKip > 0 && new Date(o.expiresAt).getTime() > Date.now())
+        .slice(0, 3);
+      if (waiting.length === 0 || document.visibilityState !== 'visible') return;
+      const answers = await Promise.all(waiting.map((o) => api.getPaymentStatus(String(o.id))));
+      if (cancelled || run !== latest) return;
+      if (answers.some((a) => a.ok && a.data?.verified)) void load();
+      else askAgain = window.setTimeout(() => void askAboutPayment(orders), 5000);
+    };
     setIsLoading(true);
 
     const load = async () => {
       const run = ++latest;
+      window.clearTimeout(askAgain);
       const res = await api.listOrders();
       if (cancelled || run !== latest) return;
       if (!res.ok) {
@@ -324,6 +340,7 @@ export default function Dashboard() {
       setLoadFailed(false);
       setTickets(mapped);
       setIsLoading(false);
+      void askAboutPayment(orders);
     };
 
     reload.current = load;
@@ -333,6 +350,7 @@ export default function Dashboard() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      window.clearTimeout(askAgain);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
@@ -569,7 +587,7 @@ export default function Dashboard() {
                                             {/* Image Section */}
                       <div className="w-28 sm:w-40 md:w-48 relative shrink-0 overflow-hidden">
                         <img 
-                          src={ticket.event.image} 
+                          src={ticket.event.image || undefined} 
                           alt={ticket.event.title}
                           className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />

@@ -7,7 +7,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { fromBackendEvent } from '../lib/eventPayload';
-import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
+import { formatEventDateDDMMYYYY, isEventPast } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 
 const translations = {
@@ -57,14 +57,11 @@ export default function PastEvents() {
 
       const uniqueEventIds = Array.from(new Set(attended.map((o) => String(o.eventId))));
       const eventResults = await Promise.all(uniqueEventIds.map((id) => api.getEvent(id)));
-      const today = new Date().toISOString().split('T')[0];
 
       const events: LaoEvent[] = eventResults
         .map((r) => (r.data?.event ? fromBackendEvent(r.data.event) : null))
         .filter((e): e is LaoEvent => {
-          if (!e) return false;
-          const checkDate = e.endDate || e.date;
-          return !!checkDate && checkDate < today;
+          return e !== null && isEventPast(e);
         });
 
       if (!cancelled) {
@@ -150,7 +147,7 @@ export default function PastEvents() {
                       className="flex items-center gap-4 flex-1 min-w-0"
                     >
                       <img 
-                        src={event.image} 
+                        src={event.image || undefined} 
                         alt={event.title} 
                         className="w-16 h-16 rounded-xl object-cover shadow-sm group-hover:scale-[1.03] transition-transform duration-300"
                         referrerPolicy="no-referrer"

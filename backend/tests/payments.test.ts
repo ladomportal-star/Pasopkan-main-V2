@@ -152,6 +152,79 @@ describe("payment settlement", () => {
     expect(payment.refunds).toHaveLength(1);
   });
 
+  // The guest closed the payment page and PhaJay's webhook never came.
+  describe("a payment nobody told us about", () => {
+    const paidAtBank = async (buyer: string, tx: string) => {
+      const { order } = await pendingOrder(buyer);
+      await db.$executeRaw`UPDATE "Payment" SET "providerTransactionId" = ${tx}, "createdAt" = now() - interval '2 minutes' WHERE "orderId" = ${order.id}::uuid`;
+      return order.id;
+    };
+    const status = async (id: string) =>
+      (await db.order.findUniqueOrThrow({ where: { id } })).status;
+    /** PhaJay answers for these transactions only; any other is still unpaid. */
+    const bank = (paid: string[], broken: string[] = []) => {
+      const asked: string[] = [];
+      providerSlot.provider = {
+        ...fakeProvider,
+        checkTransaction: async (transactionId) => {
+          asked.push(transactionId);
+          if (broken.includes(transactionId)) throw new Error("PhaJay is not answering");
+          return paid.includes(transactionId)
+            ? { outcome: "paid", transactionId, amountKip: 200000, currency: "LAK" }
+            : { outcome: "pending", transactionId };
+        },
+      };
+      return asked;
+    };
+
+    it("is found by the server, even when another check fails", async () => {
+      const broken = await paidAtBank("quiet-broken", "TX-Q0");
+      const paid = await paidAtBank("quiet-paid", "TX-Q1");
+      const unpaid = await paidAtBank("quiet-unpaid", "TX-Q2");
+      bank(["TX-Q1"], ["TX-Q0"]);
+
+      await paymentService.settlePendingPayments();
+
+      expect(await status(paid)).toBe("confirmed");
+      expect(await status(unpaid)).toBe("pending");
+      expect(await status(broken)).toBe("pending");
+      // A second round does not repeat anything.
+      await paymentService.settlePendingPayments();
+      expect(await db.notification.count({ where: { user: { authId: "quiet-paid" } } })).toBe(1);
+    });
+
+    it("is refunded when the time ran out first, and old orders are left alone", async () => {
+      const late = await paidAtBank("quiet-late", "TX-Q3");
+      const old = await paidAtBank("quiet-old", "TX-Q4");
+      await expire(late);
+      await db.$executeRaw`UPDATE "Order" SET "expiresAt" = now() - interval '1 day' WHERE id = ${old}::uuid`;
+      await releaseExpiredOrders();
+      const asked = bank(["TX-Q3", "TX-Q4"]);
+
+      await paymentService.settlePendingPayments();
+
+      expect(await status(late)).toBe("cancelled");
+      expect(await db.refund.count({ where: { payment: { orderId: late } } })).toBe(1);
+      expect(asked).toContain("TX-Q3");
+      expect(asked).not.toContain("TX-Q4");
+    });
+
+    it("does not settle an amount that is not the order's", async () => {
+      const id = await paidAtBank("quiet-short", "TX-Q5");
+      providerSlot.provider = {
+        ...fakeProvider,
+        checkTransaction: async (transactionId) => ({
+          outcome: transactionId === "TX-Q5" ? "paid" : "pending",
+          transactionId,
+          amountKip: 1000,
+          currency: "LAK",
+        }),
+      };
+      await paymentService.settlePendingPayments();
+      expect(await status(id)).toBe("pending");
+    });
+  });
+
   // PhaJay card payments (JDB / 2C2P) report the charge in USD, so the amount cannot be
   // compared with the LAK total: they settle only on the transaction PhaJay created for
   // this order's card link.
@@ -500,6 +573,98 @@ describe("sending refunds to PhaJay", () => {
     await send(refund.id, admin);
     await send(refund.id, admin);
     expect(refundCalls).toBe(1);
+  });
+});
+describe("a refund PhaJay reports by itself", () => {
+  beforeEach(() => {
+    providerSlot.provider = fakeProvider;
+    paymentEnv.provider = "phajay";
+    checkRefundResult = "processing";
+  });
+  afterEach(() => {
+    providerSlot.provider = null;
+    paymentEnv.provider = "";
+  });
+  const sold = async (tierId: string) =>
+    (await db.ticketTier.findUniqueOrThrow({ where: { id: tierId } })).quantitySold;
+  const stateOf = (orderId: string) =>
+    db.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { items: true, payments: { include: { refunds: true } } },
+    });
+
+  it("closes the tickets and gives the places back, once", async () => {
+    const { order, tierId } = await pendingOrder("portal-refund");
+    await webhook(order.orderNumber, "TX-PORTAL", "paid");
+    expect(await sold(tierId)).toBe(2);
+    await webhook(order.orderNumber, "TX-PORTAL", "refunded");
+    await webhook(order.orderNumber, "TX-PORTAL", "refunded");
+    // A replayed "paid" message does not reopen it.
+    await webhook(order.orderNumber, "TX-PORTAL", "paid");
+
+    const after = await stateOf(order.id);
+    expect(after.status).toBe("refunded");
+    expect(after.items.map((item) => item.status)).toEqual(["refunded", "refunded"]);
+    expect(after.payments[0].state).toBe("refunded");
+    expect(after.payments[0].refunds).toMatchObject([{ status: "succeeded", amountKip: 200000 }]);
+    expect(await sold(tierId)).toBe(0);
+
+    const gate = await request(app)
+      .post("/api/checkins")
+      .set(await as("portal-refund-host"))
+      .send({ ticketCode: after.items[0].ticketCode });
+    expect(gate.status).toBeGreaterThanOrEqual(400);
+    expect(
+      await db.notification.count({
+        where: { user: { authId: "portal-refund" }, title: "Refund sent" },
+      }),
+    ).toBe(1);
+  });
+
+  it("finishes the refund that was already open instead of leaving it to be sent again", async () => {
+    const { order, tierId } = await pendingOrder("portal-open");
+    await webhook(order.orderNumber, "TX-OPEN", "paid");
+    const payment = await db.payment.findFirstOrThrow({ where: { orderId: order.id } });
+    const refund = await db.refund.create({
+      data: { paymentId: payment.id, amountKip: payment.amountKip, reason: "Asked by buyer" },
+    });
+    await db.user.create({ data: { authId: "portal-open-admin", role: "admin" } });
+    const admin = await as("portal-open-admin");
+    expect(
+      (await request(app).post(`/api/admin/refunds/${refund.id}/approve`).set(admin)).status,
+    ).toBe(200);
+    expect(await sold(tierId)).toBe(0);
+
+    await webhook(order.orderNumber, "TX-OPEN", "refunded");
+    const after = await stateOf(order.id);
+    expect(after.payments[0].refunds).toMatchObject([{ id: refund.id, status: "succeeded" }]);
+    // Approving gave the places back already.
+    expect(await sold(tierId)).toBe(0);
+  });
+
+  it("keeps a finished refund finished when an old status answer arrives", async () => {
+    const { order } = await pendingOrder("sync-late");
+    await webhook(order.orderNumber, "TX-SYNC", "paid");
+    const payment = await db.payment.findFirstOrThrow({ where: { orderId: order.id } });
+    const refund = await db.refund.create({
+      data: {
+        paymentId: payment.id,
+        amountKip: payment.amountKip,
+        reason: "Test",
+        status: "succeeded",
+        providerRefundId: "R-DONE",
+      },
+    });
+    await db.user.create({ data: { authId: "sync-late-admin", role: "admin" } });
+    checkRefundResult = "failed";
+    const res = await request(app)
+      .post(`/api/admin/refunds/${refund.id}/sync`)
+      .set(await as("sync-late-admin"));
+    expect(res.status).toBe(200);
+    expect(res.body.refund.status).toBe("succeeded");
+    expect((await db.refund.findUniqueOrThrow({ where: { id: refund.id } })).status).toBe(
+      "succeeded",
+    );
   });
 });
 describe("unconfigured payment provider fails closed", () => {

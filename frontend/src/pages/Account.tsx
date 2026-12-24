@@ -590,24 +590,6 @@ export default function Account() {
     }
   }, [organizerAccess, token, refreshPayouts]);
 
-  useEffect(() => {
-    const handleSyncEvents = () => {
-      if (organizerAccess) {
-        loadMyEvents().catch(() => setEventsLoadError(true));
-        void refreshPayouts();
-      }
-    };
-    window.addEventListener("storage", handleSyncEvents);
-    window.addEventListener("pasopkan_notification_added", handleSyncEvents);
-    return () => {
-      window.removeEventListener("storage", handleSyncEvents);
-      window.removeEventListener(
-        "pasopkan_notification_added",
-        handleSyncEvents,
-      );
-    };
-  }, [organizerAccess, loadMyEvents, refreshPayouts]);
-
   // Map backend OrganizerAttendeeRow -> BookingAttendee UI shape
   const eventAttendees: BookingAttendee[] = useMemo(() => {
     return attendeeRows.map((row) => ({
@@ -1995,7 +1977,7 @@ export default function Account() {
                   </div>
 
                   <EventStaffCard
-                    key={selectedEvent.id}
+                    key={`staff-${selectedEvent.id}`}
                     event={selectedEvent}
                     token={token}
                     lang={lang}
@@ -2004,7 +1986,7 @@ export default function Account() {
 
                   {selectedEvent.dateType === "booking" ? (
                     <BookingDayManagement
-                      key={selectedEvent.id}
+                      key={`booking-${selectedEvent.id}`}
                       event={selectedEvent}
                       attendees={eventAttendees}
                       onCheckInAttendee={handleBackendCheckIn}
