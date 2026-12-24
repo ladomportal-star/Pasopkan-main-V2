@@ -38,7 +38,7 @@ async function ownedBookingEvent(eventId: string, uid: string) {
         status: true,
         dateType: true,
         organizer: { select: { userId: true } },
-        dates: { select: { timeSlots: true } },
+        dates: { select: { date: true, timeSlots: true } },
       },
     }),
   ]);
@@ -72,8 +72,15 @@ async function bookedSlots(
   ].sort();
 }
 
-const slotsOf = (dates: Array<{ timeSlots: Prisma.JsonValue }>) =>
-  new Set(dates.flatMap((d) => (Array.isArray(d.timeSlots) ? (d.timeSlots as string[]) : [])));
+/** The slots on sale from today on. Past days keep slots that were removed later. */
+function slotsOf(dates: Array<{ date: Date; timeSlots: Prisma.JsonValue }>) {
+  const today = laosToday();
+  return new Set(
+    dates
+      .filter((d) => d.date.toISOString().slice(0, 10) >= today)
+      .flatMap((d) => (Array.isArray(d.timeSlots) ? (d.timeSlots as string[]) : [])),
+  );
+}
 
 export async function getSlotRequest(eventId: string, uid: string) {
   await ownedBookingEvent(eventId, uid);
@@ -89,8 +96,7 @@ export async function requestNewSlots(
   removeSlots: string[] = [],
 ) {
   const { actor, event } = await ownedBookingEvent(eventId, uid);
-  if (event.dateType !== "booking")
-    throw new HttpError(409, "Only booking events have time slots");
+  if (event.dateType !== "booking") throw new HttpError(409, "Only booking events have time slots");
   if (!liveStates.includes(event.status))
     throw new HttpError(409, "Edit the event itself until it is published");
   const existing = slotsOf(event.dates);
@@ -181,7 +187,7 @@ export async function listPendingSlotRequests() {
       title: true,
       status: true,
       organizer: { select: { name: true } },
-      dates: { select: { timeSlots: true } },
+      dates: { select: { date: true, timeSlots: true } },
     },
   });
   const byId = new Map(events.map((event) => [event.id, event]));
@@ -279,10 +285,15 @@ export async function reviewSlotRequest(
     await tx.auditLog.create({
       data: {
         actorId: reviewer.id,
-        action: decision.approve ? "booking.slot_request_approved" : "booking.slot_request_rejected",
+        action: decision.approve
+          ? "booking.slot_request_approved"
+          : "booking.slot_request_rejected",
         entityType: "Event",
         entityId: eventId,
-        metadata: { slots: request.slots.map((s) => s.time), removeSlots: request.removeSlots ?? [] },
+        metadata: {
+          slots: request.slots.map((s) => s.time),
+          removeSlots: request.removeSlots ?? [],
+        },
       },
     });
     const times = [
@@ -297,7 +308,9 @@ export async function reviewSlotRequest(
           type: decision.approve ? "verified" : "system",
           topic: "eventStatus",
           title: decision.approve ? "Time slot changes approved" : "Time slot changes not approved",
-          titleLo: decision.approve ? "ການປ່ຽນຮອບເວລາຜ່ານການອະນຸມັດ" : "ການປ່ຽນຮອບເວລາບໍ່ຜ່ານການອະນຸມັດ",
+          titleLo: decision.approve
+            ? "ການປ່ຽນຮອບເວລາຜ່ານການອະນຸມັດ"
+            : "ການປ່ຽນຮອບເວລາບໍ່ຜ່ານການອະນຸມັດ",
           message: decision.approve
             ? `Time slots changed on “${event.title}” (${times}).`
             : `Time slot changes (${times}) for “${event.title}” were not approved. Reason: ${decision.reason}`,

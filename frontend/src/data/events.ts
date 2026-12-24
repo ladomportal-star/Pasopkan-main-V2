@@ -80,7 +80,7 @@ export interface LaoEvent {
   coupons?: Coupon[];
   hasTimeSelection?: boolean;
   timeSlots?: string[];
-  availableDates?: { date: string, startTime: string, endTime: string }[];
+  availableDates?: { date: string, startTime: string, endTime: string, timeSlots?: string[] }[];
   requireEveryTicketInfo?: boolean;
   /** Optional details asked at checkout; null/undefined means all of them (older events). */
   buyerFields?: BuyerField[] | null;

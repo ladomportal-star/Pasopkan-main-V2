@@ -4,6 +4,7 @@
 // every page component already renders, so wiring a page to the real API is
 // a data-source swap, not a rewrite.
 
+import { todayInLaos } from "./dateFormat";
 import { formatLocationDisplay } from "./laosLocations";
 
 const CATEGORIES = ["Sports", "Workshop", "Festival", "Voucher", "Other"] as const;
@@ -69,6 +70,12 @@ export function bookingWeekdays(dates: string[]): string[] {
     dates.filter(isIsoDay).map((d) => WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]),
   );
   return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].filter((w) => found.has(w as never));
+}
+/** Times on sale from today on. Past days keep times that were removed later. */
+export function currentSlots(dates: { date: string; timeSlots?: string[] }[]): string[] {
+  const today = todayInLaos();
+  const next = dates.filter((d) => d.date >= today);
+  return Array.from(new Set((next.length ? next : dates).flatMap((d) => d.timeSlots ?? [])));
 }
 const optionalLimit = (value: unknown): number | null =>
   value == null || value === "" || value === "unlimited" ? null : num(value) || null;
@@ -316,7 +323,7 @@ export function fromBackendEvent(e: BackendEvent): FeEvent {
             : bookingWeekdays(sortedDates))
         : [],
     bookingTimeSlots:
-      e.dateType === "booking" ? Array.from(new Set(availableDates.flatMap((d: FeEvent) => d.timeSlots))) : [],
+      e.dateType === "booking" ? currentSlots(availableDates) : [],
     salesPaused: !!e.salesPausedAt,
     bookingClosures: e.dateType === "booking" ? e.bookingClosures ?? {} : {},
     bookingSlotCapacities:
