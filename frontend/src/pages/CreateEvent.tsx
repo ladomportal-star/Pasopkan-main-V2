@@ -23,7 +23,6 @@ import {
   ListOrdered,
   Image as ImageIcon,
   Video,
-  MapPin,
   Loader2,
   Trash2,
   X,
@@ -46,14 +45,11 @@ import {
   Link as LinkIcon,
   MessageCircle,
   GripVertical,
-  Info,
-  BarChart3,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useLanguage } from "../context/LanguageContext";
 import { api, listAllMyEvents } from "../lib/api";
 import { fromBackendEvent, toEventPayload } from "../lib/eventPayload";
-import { formatEventDateDDMMYYYY } from "../lib/dateFormat";
 import { useAuth } from "../context/AuthContext";
 import EventSubmissionOtpModal from "../components/EventSubmissionOtpModal";
 import { laosProvinces, getDistrictsForProvince } from "../lib/laosLocations";
@@ -62,7 +58,6 @@ import { ScrollTimePicker } from "../components/ScrollTimePicker";
 import { FlexibleDatePicker } from "../components/FlexibleDatePicker";
 import {
   DateInputDDMMYYYY,
-  formatToDDMMYYYY,
   parseDDMMYYYYToDate,
 } from "../components/DateInputDDMMYYYY";
 import { AdaptiveImage } from "../components/AdaptiveImage";
@@ -77,8 +72,6 @@ import {
 } from "../lib/siteSettings";
 import { renderTermIcon } from "../lib/termIcons";
 import SEO from "../components/SEO";
-import { OrganizerEventAnalytics } from "../components/OrganizerEventAnalytics";
-import { EventDetailGraphSection } from "../components/EventDetailGraphSection";
 import { compressImage } from "../lib/imageCompression";
 import { sanitizeHtml } from "../lib/sanitizeHtml";
 
@@ -738,14 +731,10 @@ export default function CreateEvent() {
 
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const openingNewEvent = searchParams.get("new") === "1";
-  const openingEditor =
-    openingNewEvent ||
-    Boolean(
-      searchParams.get("editId") ||
-      searchParams.get("adminEdit") ||
-      location.state?.editEventId,
-    );
+  const blockedEditId: string | null =
+    searchParams.get("editId") || location.state?.editEventId || null;
+  // Everything except an admin's edit starts with an empty form.
+  const openingNewEvent = !searchParams.get("adminEdit");
 
   const [eventName, setEventName] = useState("");
   const [category, setCategory] = useState<
@@ -818,9 +807,9 @@ export default function CreateEvent() {
   const [isLoading, setIsLoading] = useState(false);
   const [activeStep, setActiveStep] = useState(1);
   const [activeTab, setActiveTab] = useState<
-    "createEvent" | "analytics" | "terms"
-  >(openingNewEvent ? "terms" : "analytics");
-  const [termsGate, setTermsGate] = useState(openingNewEvent);
+    "createEvent" | "terms"
+  >("terms");
+  const [termsGate, setTermsGate] = useState(true);
   const [termsChecked, setTermsChecked] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsAcceptanceStatus, setTermsAcceptanceStatus] = useState<
@@ -828,7 +817,6 @@ export default function CreateEvent() {
   >("loading");
   const [termsRetry, setTermsRetry] = useState(0);
   const [showSubmissionOtp, setShowSubmissionOtp] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
 
   // Terms acceptance belongs to the account, not to an individual event or browser.
   useEffect(() => {
@@ -852,8 +840,7 @@ export default function CreateEvent() {
         setTermsAcceptanceStatus(data.accepted ? "accepted" : "required");
         setTermsAccepted(data.accepted);
         setTermsGate(!data.accepted);
-        if (openingEditor)
-          setActiveTab(data.accepted ? "createEvent" : "terms");
+        setActiveTab(data.accepted ? "createEvent" : "terms");
       })
       .catch((error) => {
         if (cancelled) return;
@@ -861,7 +848,7 @@ export default function CreateEvent() {
         setTermsAcceptanceStatus("error");
         setTermsAccepted(false);
         setTermsGate(true);
-        if (openingEditor) setActiveTab("terms");
+        setActiveTab("terms");
       });
     return () => {
       cancelled = true;
@@ -871,13 +858,11 @@ export default function CreateEvent() {
   // Only the backend's owner-scoped event list may populate organizer views.
   const [localEvents, setLocalEvents] = useState<any[]>([]);
   const [eventsLoadError, setEventsLoadError] = useState(false);
-  const [eventsLoading, setEventsLoading] = useState(true);
   useEffect(() => {
     let cancelled = false;
     const adminEditId = searchParams.get("adminEdit");
     setLocalEvents([]);
     setEventsLoadError(false);
-    setEventsLoading(Boolean(user && token));
     if (user && token) {
       const request =
         adminEditId && user.role === "admin"
@@ -895,14 +880,12 @@ export default function CreateEvent() {
         .then((rows) => {
           if (!cancelled) {
             setLocalEvents(rows.map(fromBackendEvent));
-            setEventsLoading(false);
           }
         })
         .catch((error) => {
           if (!cancelled) {
             console.error("Could not load organizer events", error);
             setEventsLoadError(true);
-            setEventsLoading(false);
           }
         });
     }
@@ -950,7 +933,7 @@ export default function CreateEvent() {
   const getWhatsAppAdminUrl = (targetEventTitle?: string) => {
     const rawNumber = supportSettings.whatsappNumber || "8562091951529";
     const cleanNumber = rawNumber.replace(/[^0-9]/g, "");
-    const title = targetEventTitle || selectedEvent?.title || eventName;
+    const title = targetEventTitle || eventName;
     const message =
       title && title.trim()
         ? `Hello Admin, I am an organizer on Pasopkan. I would like to request changes/edit for my event: "${title.trim()}".`
@@ -1636,13 +1619,11 @@ export default function CreateEvent() {
       termsAcceptanceStatus === "accepted" ? "createEvent" : "terms",
     );
     setActiveStep(1); // start at step 1
-    setSelectedEvent(null); // Close details modal if open
   };
 
   // Organizers cannot edit events after submission
   const hasLoadedAdminEdit = useRef(false);
   useEffect(() => {
-    const editId = searchParams.get("editId") || location.state?.editEventId;
     const adminEditId = searchParams.get("adminEdit");
 
     if (adminEditId && localEvents.length > 0 && !hasLoadedAdminEdit.current) {
@@ -1652,7 +1633,7 @@ export default function CreateEvent() {
         setActiveTab("createEvent");
         hasLoadedAdminEdit.current = true;
       }
-    } else if (editId && localEvents.length > 0) {
+    } else if (blockedEditId) {
       setShowEditBlockedModal(true);
     }
   }, [searchParams, location.state, localEvents]);
@@ -1676,7 +1657,7 @@ export default function CreateEvent() {
   const [smsNotificationStatus, setSmsNotificationStatus] = useState<
     "accepted" | "unavailable" | null
   >(null);
-  const [showNotificationModal, setShowNotificationModal] = useState(true);
+  const [showNotificationModal, setShowNotificationModal] = useState(!blockedEditId);
   const [showImageLocationsModal, setShowImageLocationsModal] = useState(false);
 
   // Step 2 state
@@ -2338,26 +2319,6 @@ export default function CreateEvent() {
     document.addEventListener("mousedown", handleGlobalClick);
     return () => document.removeEventListener("mousedown", handleGlobalClick);
   }, [selectedImage]);
-
-  const handlePreviewLinkClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    const anchor = target.closest("a");
-    if (anchor) {
-      let href = anchor.getAttribute("href");
-      if (href) {
-        if (
-          !/^https?:\/\//i.test(href) &&
-          !href.startsWith("mailto:") &&
-          !href.startsWith("tel:")
-        ) {
-          href = `https://${href}`;
-        }
-        e.preventDefault();
-        e.stopPropagation();
-        window.open(href, "_blank", "noopener,noreferrer");
-      }
-    }
-  };
 
   const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const targetEl = e.target as HTMLElement;
@@ -3054,7 +3015,7 @@ export default function CreateEvent() {
 
   const handledNewRequest = useRef(false);
   useEffect(() => {
-    if (searchParams.get("new") !== "1" || handledNewRequest.current) return;
+    if (!openingNewEvent || handledNewRequest.current) return;
     handledNewRequest.current = true;
     startNewEvent();
     // The reset above selects event dates; the "new booking" link asks for a booking.
@@ -3168,6 +3129,22 @@ export default function CreateEvent() {
     }
   };
 
+  const manageEventsPath = blockedEditId
+    ? `/account?tab=my-event&event=${encodeURIComponent(blockedEditId)}`
+    : "/account?tab=my-event";
+  const openMyEvents = () => {
+    if (
+      eventName.trim() &&
+      !window.confirm(
+        lang === "lo"
+          ? "ກິດຈະກຳນີ້ຍັງບໍ່ໄດ້ສົ່ງ. ຖ້າອອກ ຂໍ້ມູນທີ່ຂຽນໄວ້ຈະຫາຍ. ອອກບໍ?"
+          : "This event is not sent yet. If you leave, what you wrote is lost. Leave?",
+      )
+    )
+      return;
+    navigate(manageEventsPath);
+  };
+
   const handleBack = () => {
     if (activeStep > 1) {
       setActiveStep(activeStep - 1);
@@ -3215,8 +3192,8 @@ export default function CreateEvent() {
         </div>
         <div className="p-2 md:p-4 flex md:block gap-1 md:space-y-1 overflow-x-auto [&>button]:whitespace-nowrap">
           <button
-            onClick={() => setActiveTab("analytics")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${activeTab === "analytics" ? "bg-adv-orange/10 text-adv-orange font-bold" : "text-gray-500 hover:text-adv-slate hover:bg-gray-50"}`}
+            onClick={openMyEvents}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors text-gray-500 hover:text-adv-slate hover:bg-gray-50"
           >
             <Calendar className="w-5 h-5" />
             <span className="font-medium text-sm">{t.myEvents}</span>
@@ -3289,6 +3266,16 @@ export default function CreateEvent() {
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
           <div className="max-w-6xl mx-auto">
+            {eventsLoadError && !openingNewEvent && (
+              <p
+                role="alert"
+                className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700"
+              >
+                {lang === "lo"
+                  ? "ບໍ່ສາມາດໂຫຼດກິດຈະກຳນີ້ໄດ້. ກະລຸນາໂຫຼດໜ້າໃໝ່."
+                  : "Could not load this event. Please reload the page."}
+              </p>
+            )}
             {activeTab === "createEvent" && (
               <>
                 {/* Stepper & Actions */}
@@ -7300,7 +7287,7 @@ export default function CreateEvent() {
                     <div className="space-y-2.5">
                       <a
                         href={getWhatsAppAdminUrl(
-                          selectedEvent?.title || eventName,
+                          localEvents.find((event) => String(event.id) === blockedEditId)?.title,
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -7310,7 +7297,7 @@ export default function CreateEvent() {
                         <span>{t.contactAdminWhatsApp}</span>
                       </a>
                       <button
-                        onClick={() => setShowEditBlockedModal(false)}
+                        onClick={() => navigate(manageEventsPath)}
                         className="w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold transition-all text-sm"
                       >
                         {t.close}
@@ -7471,64 +7458,6 @@ export default function CreateEvent() {
                 </motion.div>
               )}
             </AnimatePresence>
-            {activeTab === "analytics" && (
-              <div className="space-y-8">
-                {/* Top Bar with Title */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-adv-slate flex items-center gap-2.5">
-                      <BarChart3 className="w-7 h-7 text-adv-orange shrink-0" />
-                      <span>
-                        {lang === "lo"
-                          ? "ການວິເຄາະ & ສະຖິຕິກຣາບ"
-                          : "Analytics & Sales Intelligence"}
-                      </span>
-                    </h2>
-                    <p className="text-gray-500 font-medium text-xs sm:text-sm mt-1">
-                      {lang === "lo"
-                        ? "ເບິ່ງຍອດຂາຍ, ເງິນທີ່ທ່ານຈະໄດ້ຮັບ ແລະ ຜູ້ທີ່ຊື້ປີ້"
-                        : "See your sales, the money you receive and who buys your tickets."}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={startNewEvent}
-                    className="inline-flex sm:hidden items-center justify-center gap-2 rounded-xl bg-adv-orange hover:bg-orange-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors cursor-pointer shrink-0"
-                  >
-                    <Plus className="h-4 w-4" /> {t.createEvent}
-                  </button>
-                </div>
-
-                {eventsLoading ? (
-                  <p
-                    role="status"
-                    className="rounded-2xl border border-gray-200 bg-white p-5 text-gray-600"
-                  >
-                    {lang === "lo"
-                      ? "ກຳລັງໂຫຼດກິດຈະກຳ…"
-                      : "Loading your events…"}
-                  </p>
-                ) : eventsLoadError ? (
-                  <p
-                    role="alert"
-                    className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700"
-                  >
-                    {lang === "lo"
-                      ? "ບໍ່ສາມາດໂຫຼດງານຂອງທ່ານໄດ້. ກະລຸນາໂຫຼດໜ້າໃໝ່."
-                      : "Could not load your events. Please reload the page."}
-                  </p>
-                ) : (
-                  <OrganizerEventAnalytics
-                    events={localEvents.filter(
-                      (event) => !["rejected", "draft"].includes(event.status),
-                    )}
-                    lang={lang as "en" | "lo"}
-                    currency={currency}
-                    onSelectEventForModal={(event) => setSelectedEvent(event)}
-                  />
-                )}
-              </div>
-            )}
             {activeTab === "terms" && (
               <div className="space-y-8 max-w-4xl mx-auto">
                 <div className="text-center mb-12">
@@ -7732,478 +7661,6 @@ export default function CreateEvent() {
           onConfirm={completeSubmission}
         />
       )}
-
-      {/* Event Details Modal */}
-      <AnimatePresence>
-        {selectedEvent &&
-          (() => {
-            return (
-              <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95, y: 30 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: 30 }}
-                  className="bg-white border border-gray-100 rounded-[32px] w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl relative"
-                >
-                  {/* Modal Header */}
-                  <div className="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-gray-100 px-8 py-5 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-xl font-bold text-adv-slate line-clamp-1">
-                        {selectedEvent.title}
-                      </h2>
-                      <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-0.5">
-                        Event Details
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => {
-                          setShowEditBlockedModal(true);
-                        }}
-                        className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-2xl transition-all text-xs font-black border border-emerald-200/60 shadow-sm uppercase tracking-wider"
-                      >
-                        <MessageCircle className="w-4 h-4 text-emerald-600" />
-                        <span>
-                          {lang === "lo"
-                            ? "ຕິດຕໍ່ Admin ເພື່ອແກ້ໄຂ"
-                            : "Contact Admin to Edit"}
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => setSelectedEvent(null)}
-                        className="p-2.5 rounded-2xl bg-gray-50 hover:bg-gray-100 text-gray-400 hover:text-adv-slate transition-all shadow-sm border border-gray-100"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Modal Content */}
-                  <div className="p-8 overflow-y-auto max-h-[calc(90vh-80px)] space-y-8">
-                    {selectedEvent.image && (
-                      <div className="relative rounded-3xl overflow-hidden border border-gray-100 shadow-xl group">
-                        <AdaptiveImage
-                          src={selectedEvent.image}
-                          alt={selectedEvent.title}
-                          className="w-full h-80 group-hover:scale-105 transition-transform duration-700"
-                          showBlurBackdrop={true}
-                          fitMode="contain"
-                        />
-                      </div>
-                    )}
-
-                    {/* Interactive Event Analytics & Performance Graph */}
-                    <EventDetailGraphSection
-                      event={selectedEvent}
-                      lang={lang as "en" | "lo"}
-                      currency={currency}
-                    />
-
-                    {/* Ticket Price & Tiers Information */}
-                    <div className="bg-gray-50/80 p-6 rounded-[24px] border border-gray-100 space-y-4 shadow-sm">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-adv-slate flex items-center gap-2">
-                          <Ticket className="w-4 h-4 text-adv-orange" />
-                          {lang === "lo"
-                            ? "ຂໍ້ມູນລາຄາປີ້ ແລະ ປະເພດປີ້"
-                            : "Ticket Pricing & Tiers"}
-                        </h4>
-                        <span className="text-[10px] bg-orange-50 text-adv-orange font-black px-2.5 py-1 rounded-full border border-orange-100 uppercase tracking-wider">
-                          {selectedEvent.ticketTiers &&
-                          selectedEvent.ticketTiers.length > 0
-                            ? `${selectedEvent.ticketTiers.length} ${lang === "lo" ? "ປະເພດປີ້" : "Tiers"}`
-                            : lang === "lo"
-                              ? "ປີ້ເຂົ້າຮ່ວມທົ່ວໄປ"
-                              : "General Admission"}
-                        </span>
-                      </div>
-
-                      {/* Overall / Starting Price Summary Banner */}
-                      <div className="p-4 bg-white rounded-2xl border border-gray-100 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-                        <div>
-                          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                            {lang === "lo"
-                              ? "ລາຄາປີ້ເລີ່ມຕົ້ນ / Starting Ticket Price"
-                              : "Starting Ticket Price"}
-                          </span>
-                          <div className="text-xl sm:text-2xl font-black text-adv-orange mt-0.5">
-                            {selectedEvent.price ||
-                              (selectedEvent.ticketTiers &&
-                              selectedEvent.ticketTiers[0]?.price
-                                ? `${(Number(String(selectedEvent.ticketTiers[0].price).replace(/,/g, "")) || 0).toLocaleString()} ${currency}`
-                                : `0 ${currency}`)}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {selectedEvent.status === "published" && (
-                              <span className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-xl text-xs font-bold border border-emerald-100">
-                                {lang === "lo" ? "ເປີດຂາຍປີ້ຢູ່" : "Active Ticket Sales"}
-                              </span>
-                            )}
-                        </div>
-                      </div>
-
-                      {/* Detailed Ticket Tiers Breakdown */}
-                      <div className="space-y-3">
-                        <h5 className="text-xs font-extrabold text-gray-500 uppercase tracking-wider px-1">
-                          {lang === "lo"
-                            ? "ລາຍລະອຽດປະເພດປີ້ທັງໝົດ"
-                            : "Ticket Tier Breakdown"}
-                        </h5>
-
-                        {selectedEvent.ticketTiers &&
-                        selectedEvent.ticketTiers.length > 0 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {selectedEvent.ticketTiers.map(
-                              (tier: any, idx: number) => {
-                                const formattedPrice =
-                                  typeof tier.price === "number"
-                                    ? `${tier.price.toLocaleString()} ${currency}`
-                                    : tier.price
-                                      ? isNaN(
-                                          Number(
-                                            String(tier.price).replace(
-                                              /,/g,
-                                              "",
-                                            ),
-                                          ),
-                                        )
-                                        ? tier.price
-                                        : `${Number(String(tier.price).replace(/,/g, "")).toLocaleString()} ${currency}`
-                                      : `0 ${currency}`;
-
-                                return (
-                                  <div
-                                    key={tier.id || idx}
-                                    className="p-4 bg-white border border-gray-150 rounded-2xl flex flex-col justify-between gap-2 shadow-sm hover:border-orange-200 transition-all"
-                                  >
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div>
-                                        <div className="font-extrabold text-sm text-adv-slate">
-                                          {tier.name ||
-                                            (lang === "lo"
-                                              ? `ປະເພດປີ້ ${idx + 1}`
-                                              : `Tier ${idx + 1}`)}
-                                        </div>
-                                        {tier.description && (
-                                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
-                                            {tier.description}
-                                          </p>
-                                        )}
-                                      </div>
-                                      <div className="text-right shrink-0">
-                                        <div className="font-black text-sm text-adv-orange">
-                                          {formattedPrice}
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] font-semibold text-gray-400">
-                                      {selectedEvent.dateType !== "booking" ? (
-                                        <span className="flex items-center gap-1">
-                                          📦 {lang === "lo" ? "ຈຳນວນ:" : "Qty:"}{" "}
-                                          <strong className="text-adv-slate font-bold">
-                                            {tier.quantity ||
-                                              tier.available ||
-                                              "Unlimited"}
-                                          </strong>
-                                        </span>
-                                      ) : (
-                                        <span className="flex items-center gap-1 text-adv-orange font-bold">
-                                          ✨{" "}
-                                          {lang === "lo"
-                                            ? "ການຈອງຕາມນັດໝາຍ"
-                                            : "Booking Service"}
-                                        </span>
-                                      )}
-                                      {selectedEvent.dateType !== "booking" &&
-                                        (tier.saleStartDate ||
-                                          tier.saleEndDate) && (
-                                          <span className="text-[10px] text-gray-400 font-medium">
-                                            🗓️{" "}
-                                            {tier.saleStartDate
-                                              ? formatToDDMMYYYY(
-                                                  tier.saleStartDate,
-                                                )
-                                              : ""}
-                                            {tier.saleEndDate
-                                              ? ` - ${formatToDDMMYYYY(tier.saleEndDate)}`
-                                              : ""}
-                                          </span>
-                                        )}
-                                    </div>
-                                  </div>
-                                );
-                              },
-                            )}
-                          </div>
-                        ) : (
-                          <div className="p-4 bg-white border border-gray-100 rounded-2xl flex items-center justify-between text-xs text-gray-600 font-bold">
-                            <div className="flex items-center gap-2">
-                              <Ticket className="w-4 h-4 text-adv-orange" />
-                              <span>
-                                {lang === "lo"
-                                  ? "ປີ້ເຂົ້າຮ່ວມທົ່ວໄປ (General Admission)"
-                                  : "General Admission Ticket"}
-                              </span>
-                            </div>
-                            <span className="font-black text-adv-orange text-sm">
-                              {selectedEvent.price || `0 ${currency}`}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Schedule and Location */}
-                    <div className="grid grid-cols-1 md:grid-cols-1 gap-6 bg-gray-50/50 p-6 rounded-[24px] border border-gray-100">
-                      <div className="space-y-4">
-                        <h4 className="text-sm font-bold text-adv-slate flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-adv-orange" />
-                          Date & Time
-                        </h4>
-                        <div className="space-y-2 pl-6">
-                          {selectedEvent.dateType === "flexible" && (
-                            <span className="inline-block text-[10px] font-extrabold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-100 uppercase tracking-wider">
-                              {t.flexibleDate}
-                            </span>
-                          )}
-                          {selectedEvent.dateType === "booking" && (
-                            <span className="inline-block text-[10px] font-extrabold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase tracking-wider">
-                              {lang === "lo"
-                                ? "ການຈອງຕາມຮອບເວລາ (Booking)"
-                                : "Slot Booking Service"}
-                            </span>
-                          )}
-                          <p className="text-sm text-gray-700 font-semibold">
-                            {formatEventDateDDMMYYYY(selectedEvent.date)}
-                            {selectedEvent.endDate &&
-                              selectedEvent.endDate !== selectedEvent.date && (
-                                <>
-                                  <span className="mx-1.5 text-gray-400">
-                                    →
-                                  </span>
-                                  {formatEventDateDDMMYYYY(selectedEvent.endDate)}
-                                </>
-                              )}
-                          </p>
-                          {selectedEvent.time &&
-                            selectedEvent.dateType !== "booking" && (
-                              <p className="text-sm text-gray-500 font-bold flex items-center gap-1.5">
-                                <Clock className="w-4 h-4 text-gray-400" />
-                                {selectedEvent.time}
-                              </p>
-                            )}
-                          {selectedEvent.dateType === "booking" &&
-                            selectedEvent.bookingTimeSlots &&
-                            selectedEvent.bookingTimeSlots.length > 0 && (
-                              <div className="pt-2 space-y-1.5">
-                                <p className="text-xs font-bold text-gray-500 flex items-center gap-1">
-                                  <Users className="w-3.5 h-3.5 text-adv-orange" />
-                                  {lang === "lo"
-                                    ? "ຮອບເວລາ & ຄວາມຈຸຕໍ່ 1 ວັນ:"
-                                    : "Time Slots & Daily Capacity (Per 1 Day):"}
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                  {selectedEvent.bookingTimeSlots.map(
-                                    (slot: string, sIdx: number) => {
-                                      const cap =
-                                        selectedEvent.bookingSlotCapacities?.[
-                                          slot
-                                        ] ||
-                                        Number(selectedEvent.bookingCapacity) ||
-                                        10;
-                                      return (
-                                        <div
-                                          key={sIdx}
-                                          className="px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl flex items-center gap-2 shadow-2xs"
-                                        >
-                                          <span className="font-mono font-bold text-xs text-adv-slate">
-                                            {slot}
-                                          </span>
-                                          <span className="text-[10px] font-extrabold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-100">
-                                            {cap}{" "}
-                                            {lang === "lo"
-                                              ? "ຄົນ/ຮອບ/ວັນ"
-                                              : "people/slot/day"}
-                                          </span>
-                                        </div>
-                                      );
-                                    },
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <h4 className="text-sm font-bold text-adv-slate flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-adv-orange" />
-                          Venue & Location
-                        </h4>
-                        <div className="space-y-1 pl-6">
-                          <p className="text-sm text-gray-700 font-bold">
-                            {selectedEvent.venue || "TBA"}
-                          </p>
-                          <p className="text-sm text-gray-500 font-medium">
-                            {selectedEvent.location}
-                          </p>
-                          {(selectedEvent.district ||
-                            selectedEvent.province) && (
-                            <p className="text-xs text-gray-400 font-bold">
-                              {selectedEvent.district &&
-                                `${selectedEvent.district}, `}
-                              {selectedEvent.province}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Venue Map View / Online Stream Details */}
-                    {selectedEvent.eventType === "online" ? (
-                      <div className="space-y-4">
-                        <h4 className="text-sm font-bold text-adv-slate flex items-center gap-2">
-                          <Video className="w-4 h-4 text-adv-orange" />
-                          {lang === "lo"
-                            ? "ຂໍ້ມູນແພລດຟອມ ແລະ ລິ້ງເຂົ້າຮ່ວມງານອອນລາຍ"
-                            : "Online Platform & Access Details"}
-                        </h4>
-                        <div className="p-6 bg-gradient-to-br from-orange-50/80 to-amber-50/40 rounded-[24px] border border-orange-100 shadow-sm space-y-4">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-2xl bg-adv-orange text-white flex items-center justify-center shadow-md">
-                                <Video className="w-5 h-5" />
-                              </div>
-                              <div>
-                                <h5 className="font-extrabold text-adv-slate text-base">
-                                  {selectedEvent.onlinePlatform
-                                    ? ONLINE_PLATFORMS_LIST.find(
-                                        (p) =>
-                                          p.id === selectedEvent.onlinePlatform,
-                                      )?.name || selectedEvent.onlinePlatform
-                                    : "Online Event / Virtual Platform"}
-                                </h5>
-                                <span className="text-xs font-bold text-adv-orange">
-                                  {lang === "lo"
-                                    ? "ແພລດຟອມຖ່າຍທອດສົດ"
-                                    : "Live Streaming Platform"}
-                                </span>
-                              </div>
-                            </div>
-                            <span className="px-3 py-1 bg-white text-emerald-600 rounded-full text-xs font-extrabold border border-emerald-100 shadow-xs">
-                              ● {lang === "lo" ? "ພ້ອມໃຊ້ງານ" : "Ready"}
-                            </span>
-                          </div>
-
-                          {selectedEvent.onlineMeetingUrl && (
-                            <div className="p-3.5 bg-white rounded-xl border border-orange-100 flex items-center justify-between gap-3 shadow-xs">
-                              <div className="flex items-center gap-2 overflow-hidden text-xs font-bold text-gray-700">
-                                <Globe className="w-4 h-4 text-adv-orange shrink-0" />
-                                <span className="truncate">
-                                  {selectedEvent.onlineMeetingUrl}
-                                </span>
-                              </div>
-                              <a
-                                href={
-                                  selectedEvent.onlineMeetingUrl.startsWith(
-                                    "http",
-                                  )
-                                    ? selectedEvent.onlineMeetingUrl
-                                    : `https://${selectedEvent.onlineMeetingUrl}`
-                                }
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-3 py-1.5 bg-adv-orange text-white rounded-lg text-xs font-bold hover:bg-orange-600 transition-colors shrink-0 flex items-center gap-1"
-                              >
-                                {lang === "lo" ? "ເປີດລິ້ງ" : "Join"}{" "}
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            </div>
-                          )}
-
-                          {(selectedEvent.onlinePasscode ||
-                            selectedEvent.onlineInstructions) && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                              {selectedEvent.onlinePasscode && (
-                                <div className="p-3 bg-white/80 rounded-xl border border-gray-100">
-                                  <span className="font-bold text-gray-400 block text-[10px] uppercase tracking-wider mb-0.5">
-                                    Passcode / Meeting ID
-                                  </span>
-                                  <span className="font-extrabold text-adv-slate">
-                                    {selectedEvent.onlinePasscode}
-                                  </span>
-                                </div>
-                              )}
-                              {selectedEvent.onlineInstructions && (
-                                <div className="p-3 bg-white/80 rounded-xl border border-gray-100 sm:col-span-1">
-                                  <span className="font-bold text-gray-400 block text-[10px] uppercase tracking-wider mb-0.5">
-                                    Attendee Guidance
-                                  </span>
-                                  <span className="font-semibold text-gray-600">
-                                    {selectedEvent.onlineInstructions}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        <h4 className="text-sm font-bold text-adv-slate flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-adv-orange" />
-                          Map Venue / ແຜນທີ່ສະຖານທີ່ຈັດງານ
-                        </h4>
-                        <div className="rounded-[24px] overflow-hidden border border-gray-100 shadow-sm">
-                          <EventMapPicker
-                            isReadOnly={true}
-                            venue={selectedEvent.venue}
-                            address={selectedEvent.location}
-                            googleMapUrl={selectedEvent.googleMapUrl}
-                            province={selectedEvent.province}
-                            district={selectedEvent.district}
-                            latitude={
-                              selectedEvent.latitude != null && selectedEvent.latitude !== ""
-                                ? Number(selectedEvent.latitude)
-                                : undefined
-                            }
-                            longitude={
-                              selectedEvent.longitude != null && selectedEvent.longitude !== ""
-                                ? Number(selectedEvent.longitude)
-                                : undefined
-                            }
-                            lang={lang as "en" | "lo"}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div>
-                      <h4 className="text-sm font-bold text-adv-slate mb-4">
-                        About this Event
-                      </h4>
-                      <div className="bg-gray-50 p-8 rounded-[32px] border border-gray-100 shadow-inner">
-                        <div
-                          className="text-gray-600 leading-relaxed text-lg font-medium rich-text-content"
-                          onClick={handlePreviewLinkClick}
-                          dangerouslySetInnerHTML={{
-                            __html: sanitizeHtml(
-                              selectedEvent.description ||
-                                "No description provided.",
-                            ),
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            );
-          })()}
-
-      </AnimatePresence>
     </motion.div>
   );
 }

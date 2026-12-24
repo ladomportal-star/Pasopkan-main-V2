@@ -173,10 +173,10 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
               {lang === 'lo' ? 'ຄູປອງ & ສ່ວນຫຼຸດ' : 'Coupons & Discounts'}
             </h4>
           </div>
-          <p className="text-[11px] text-gray-400 font-medium max-w-2xl">
+          <p className="text-xs text-gray-600 dark:text-zinc-400 font-medium max-w-2xl">
             {lang === 'lo' 
-              ? 'ຕິດຕາມການນຳໃຊ້ຄູປອງ, ເບິ່ງບັນຊີຜູ້ໃຊ້ທີ່ນຳໃຊ້ແລ້ວ ແລະ ເປີດ/ປິດການໃຊ້ງານຄູປອງ.' 
-              : 'Track coupon usage, see which accounts used each coupon, and toggle Active or Paused status.'}
+              ? 'ເບິ່ງວ່າໃຜໃຊ້ຄູປອງ ແລະ ເປີດ ຫຼື ຢຸດຄູປອງ.' 
+              : 'See who used each coupon, and turn a coupon on or off.'}
           </p>
         </div>
 
@@ -184,29 +184,29 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
           <button
             type="button"
             onClick={handleExportAllCsv}
-            className="px-4 py-2.5 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 hover:scale-[1.02] active:scale-[0.98] font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 border border-emerald-500/20 shadow-sm shrink-0 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-adv-slate hover:bg-gray-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white text-sm font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{lang === 'lo' ? 'ສົ່ງອອກ Excel' : 'Export Excel'}</span>
+            <span>{lang === 'lo' ? 'ດາວໂຫຼດ Excel' : 'Download Excel'}</span>
           </button>
         )}
       </div>
 
       {/* Coupons Content */}
       {coupons.length === 0 ? (
-        <div className={`p-8 text-center rounded-2xl border flex flex-col items-center justify-center ${
+        <div className={`p-5 text-center rounded-2xl border flex flex-col items-center justify-center ${
           theme === 'dark' ? 'bg-zinc-950/40 border-zinc-800/80' : 'bg-gray-50/70 border-gray-100'
         }`}>
           <div className="w-12 h-12 rounded-2xl bg-orange-500/10 text-adv-orange flex items-center justify-center mb-3 border border-orange-500/20">
             <Ticket className="w-6 h-6" />
           </div>
           <h5 className="text-xs sm:text-sm font-bold text-adv-slate dark:text-white mb-1">
-            {lang === 'lo' ? 'ບໍ່ມີຄູປອງສຳລັບກິດຈະກຳນີ້' : 'No coupons created for this event'}
+            {lang === 'lo' ? 'ບໍ່ມີຄູປອງສຳລັບກິດຈະກຳນີ້' : 'No coupons for this event'}
           </h5>
-          <p className="text-[11px] text-gray-400 font-medium max-w-md leading-relaxed">
+          <p className="text-xs text-gray-600 dark:text-zinc-400 font-medium max-w-md leading-relaxed">
             {lang === 'lo'
-              ? 'ຄູປອງຈະຖືກສ້າງຂຶ້ນຕອນຕັ້ງຄ່າກິດຈະກຳໃນໜ້າສ້າງກິດຈະກຳ. ທ່ານສາມາດຕິດຕາມການນຳໃຊ້ ແລະ ປັບສະຖານະ (ເປີດ/ປິດ) ໄດ້ທີ່ນີ້.'
-              : 'Coupons are created during event setup. Once created, you can track redemption history and toggle their Active/Paused status here.'}
+              ? 'ເພີ່ມຄູປອງໄດ້ຕອນສ້າງກິດຈະກຳ.'
+              : 'You can add coupons when you create an event.'}
           </p>
         </div>
       ) : (
@@ -274,7 +274,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
 
                   {/* Usage Stats Pills */}
                   <div className={`flex flex-wrap items-center gap-1.5`}>
-                      <div className={`px-2.5 py-1 rounded-lg border text-[10px] sm:text-[11px] font-bold flex items-center gap-1.5 shrink-0 ${
+                      <div className={`px-2.5 py-1 rounded-lg border text-xs font-bold flex items-center gap-1.5 shrink-0 ${
                         usageCount > 0
                           ? 'bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400'
                           : 'bg-gray-100 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-400'
@@ -288,7 +288,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                       </div>
 
                       {usageCount > 0 && totalSavedAmount > 0 && (
-                        <div className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold flex items-center gap-1.5 shrink-0">
+                        <div className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-1.5 shrink-0">
                           <TrendingUp className="w-3 h-3 shrink-0" />
                           <span className="whitespace-nowrap">
                             {lang === 'lo' ? 'ປະຢັດທັງໝົດ: ' : 'Total Saved: '}
@@ -299,7 +299,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                     </div>
 
                     {/* Date range */}
-                    <p className="text-[10px] sm:text-xs text-gray-400 font-medium flex items-center gap-1 sm:gap-1.5 w-full whitespace-nowrap">
+                    <p className="text-xs text-gray-600 dark:text-zinc-400 font-medium flex items-center gap-1 sm:gap-1.5 w-full whitespace-nowrap">
                       <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-adv-orange shrink-0" />
                       <span className="whitespace-nowrap tracking-tight">
                         {coupon.validFrom && coupon.validUntil 
@@ -318,7 +318,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                       setSelectedCouponForDetails(coupon);
                       setSearchQuery('');
                     }}
-                    className={`flex-1 sm:flex-none px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl border text-[10px] sm:text-xs font-bold flex items-center justify-center sm:justify-between gap-1 sm:gap-2 transition-all cursor-pointer shadow-xs w-full ${
+                    className={`flex-1 sm:flex-none px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center sm:justify-between gap-1 sm:gap-2 transition-all cursor-pointer shadow-xs w-full ${
                       theme === 'dark'
                         ? 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-white'
                         : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-adv-slate'
@@ -338,7 +338,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                     title={coupon.isActive 
                       ? (lang === 'lo' ? 'ກົດເພື່ອປິດການໃຊ້ງານຊົ່ວຄາວ' : 'Click to Pause') 
                       : (lang === 'lo' ? 'ກົດເພື່ອເປີດການໃຊ້ງານ' : 'Click to Activate')}
-                    className={`flex-1 sm:flex-none px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl border text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer w-full ${
+                    className={`flex-1 sm:flex-none px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer w-full ${
                       coupon.isActive
                         ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 shadow-xs'
                         : 'bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-500 dark:text-zinc-400 border-gray-200 dark:border-zinc-700'
@@ -389,7 +389,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                         {selectedCouponForDetails.code}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-400 font-medium mt-0.5">
+                    <p className="text-xs text-gray-600 dark:text-zinc-400 font-medium mt-0.5">
                       {lang === 'lo'
                         ? 'ລາຍຊື່ຜູ້ໃຊ້ ແລະ ບັນຊີທີ່ນຳໃຊ້ລະຫັດສ່ວນຫຼຸດນີ້ສຳລັບການຊື້ປີ້ກິດຈະກຳ'
                         : 'Verified user accounts who redeemed this coupon during ticket checkout'}
@@ -411,7 +411,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                 theme === 'dark' ? 'bg-zinc-950/40 border-zinc-800' : 'bg-gray-50/60 border-gray-100'
               } shrink-0`}>
                 <div className="p-3 rounded-xl border border-gray-200/60 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50">
-                  <div className="text-[10px] uppercase font-bold text-gray-400 tracking-wider mb-0.5">
+                  <div className="text-xs uppercase font-bold text-gray-400 tracking-wider mb-0.5">
                     {lang === 'lo' ? 'ນຳໃຊ້ແລ້ວທັງໝົດ' : 'Total Redemptions'}
                   </div>
                   <div className="text-base sm:text-lg font-black text-adv-slate dark:text-white">
@@ -420,7 +420,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                 </div>
 
                 <div className="p-3 rounded-xl border border-gray-200/60 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50">
-                  <div className="text-[10px] uppercase font-bold text-gray-400 tracking-wider mb-0.5">
+                  <div className="text-xs uppercase font-bold text-gray-400 tracking-wider mb-0.5">
                     {lang === 'lo' ? 'ມູນຄ່າສ່ວນຫຼຸດລວມ' : 'Total Discount Saved'}
                   </div>
                   <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
@@ -431,7 +431,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                 </div>
 
                 <div className="p-3 rounded-xl border border-gray-200/60 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 col-span-2 sm:col-span-1">
-                  <div className="text-[10px] uppercase font-bold text-gray-400 tracking-wider mb-0.5">
+                  <div className="text-xs uppercase font-bold text-gray-400 tracking-wider mb-0.5">
                     {lang === 'lo' ? 'ສະຖານະປັດຈຸບັນ' : 'Current Status'}
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -473,7 +473,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
               {/* Redemptions List Table / Cards */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3">
                 {modalRedemptions.length === 0 ? (
-                  <div className={`p-8 text-center rounded-2xl border flex flex-col items-center justify-center ${
+                  <div className={`p-5 text-center rounded-2xl border flex flex-col items-center justify-center ${
                     theme === 'dark' ? 'bg-zinc-950/30 border-zinc-800' : 'bg-gray-50/50 border-gray-100'
                   }`}>
                     <Users className="w-10 h-10 text-gray-400 mb-2 stroke-[1.5]" />
@@ -482,7 +482,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                         ? (lang === 'lo' ? 'ບໍ່ພົບບັນຊີທີ່ກົງກັບການຄົ້ນຫາ' : 'No account matched your search filter')
                         : (lang === 'lo' ? 'ຍັງບໍ່ມີບັນຊີໃດນຳໃຊ້ຄູປອງນີ້ເທື່ອ' : 'No accounts have redeemed this coupon yet')}
                     </div>
-                    <p className="text-[11px] text-gray-400 max-w-sm leading-relaxed">
+                    <p className="text-xs text-gray-600 dark:text-zinc-400 max-w-sm leading-relaxed">
                       {lang === 'lo'
                         ? 'ເມື່ອຜູ້ຊື້ປີ້ໃສ່ລະຫັດສ່ວນຫຼຸດນີ້ຕອນຊຳລະເງິນ, ຂໍ້ມູນບັນຊີ ແລະ ລາຍລະອຽດການສັ່ງຊື້ຈະສະແດງຢູ່ບ່ອນນີ້.'
                         : 'When attendees apply this coupon code at checkout, their account details and order records will appear here.'}
@@ -515,12 +515,12 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                             <h5 className="text-xs sm:text-sm font-black text-adv-slate dark:text-white truncate">
                               {redemption.userName}
                             </h5>
-                            <span className="px-1.5 py-0.2 rounded bg-gray-100 dark:bg-zinc-800 text-gray-500 text-[9px] font-mono">
+                            <span className="px-1.5 py-0.2 rounded bg-gray-100 dark:bg-zinc-800 text-gray-500 text-xs font-mono">
                               {redemption.orderId}
                             </span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] text-gray-400 font-medium">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-600 dark:text-zinc-400 font-medium">
                             <span className="flex items-center gap-1">
                               <Mail className="w-3 h-3 text-adv-orange shrink-0" />
                               <span className="truncate">{redemption.userEmail}</span>
@@ -533,7 +533,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                             )}
                           </div>
 
-                          <div className="text-[10px] text-gray-500 font-semibold pt-0.5">
+                          <div className="text-xs text-gray-500 font-semibold pt-0.5">
                             <span className="text-adv-orange font-bold">{redemption.tierName}</span>
                           </div>
                         </div>
@@ -545,13 +545,13 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
                           <div className="text-xs font-black text-emerald-600 dark:text-emerald-400">
                             -{redemption.discountSaved.toLocaleString()} {currency}
                           </div>
-                          <div className="text-[10px] text-gray-400 font-semibold">
+                          <div className="text-xs text-gray-600 dark:text-zinc-400 font-semibold">
                             {lang === 'lo' ? 'ຊຳລະແລ້ວ: ' : 'Paid: '}
                             <strong className="text-adv-slate dark:text-white">{redemption.totalPaid.toLocaleString()} {currency}</strong>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1 text-[10px] text-gray-400 font-medium sm:mt-1">
+                        <div className="flex items-center gap-1 text-xs text-gray-600 dark:text-zinc-400 font-medium sm:mt-1">
                           <Clock className="w-3 h-3 text-gray-400 shrink-0" />
                           <span>{formatDateTime(redemption.usedAt)}</span>
                         </div>
@@ -563,7 +563,7 @@ export const ManageCouponsSection: React.FC<ManageCouponsSectionProps> = ({
 
               {/* Modal Footer */}
               <div className="p-4 sm:px-6 border-t border-gray-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-                <div className="text-xs text-gray-400 font-medium">
+                <div className="text-xs text-gray-600 dark:text-zinc-400 font-medium">
                   {lang === 'lo' ? 'ສະແດງທັງໝົດ: ' : 'Showing: '}
                   <strong className="text-adv-slate dark:text-white">{modalRedemptions.length}</strong> {lang === 'lo' ? 'ລາຍການ' : 'records'}
                 </div>

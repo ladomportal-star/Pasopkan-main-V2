@@ -80,6 +80,12 @@ body {
   --color-adv-green: #00B6A6;
   --color-adv-deep: #111111;
 
+  /* In-between greys used across the site. Without a value here a border falls back to black. */
+  --color-gray-150: #EBEDF0;
+  --color-gray-450: #838A96;
+  --color-zinc-750: #333338;
+  --color-zinc-850: #1F1F22;
+
   /* Overrides for common transitions */
   --color-primary: var(--color-adv-orange);
 }
