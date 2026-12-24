@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, Suspense } from 'react';
+import { useEffect, useRef, Suspense } from 'react';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import RequireAccount from './components/RequireAccount';
-import { LOGIN_RETURN_KEY, safeLoginReturn } from './lib/authAccess';
+import { LOGIN_RETURN_KEY, safeLoginReturn, takeLoginBooking } from './lib/authAccess';
 import { NotificationsProvider } from './context/NotificationsContext';
 import Layout from './components/Layout';
 import BottomNav from './components/BottomNav';
@@ -140,21 +140,30 @@ function AnimatedRoutes() {
 }
 
 function SessionContent() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading } = useAuth();
   const location = useLocation();
   useAppUpdate();
   const navigate = useNavigate();
+  // Cancelling at Google comes back to the site root with an error in the address.
+  const googleFailed = useRef(/[?#&]error=/.test(window.location.search + window.location.hash));
   useEffect(() => {
     // Google returns to the configured site root; finish the saved local return there.
-    if (!isAuthenticated || /^\/(login|register)\/?$/i.test(location.pathname)) return;
+    if (/^\/(login|register)\/?$/i.test(location.pathname)) return;
+    if (!isAuthenticated && (loading || !googleFailed.current)) return;
+    googleFailed.current = false;
     try {
       const saved = sessionStorage.getItem(LOGIN_RETURN_KEY);
       if (!saved) return;
       sessionStorage.removeItem(LOGIN_RETURN_KEY);
-      const target = safeLoginReturn(saved);
-      navigate(/^\/checkout(?:[?#]|$)/.test(target) ? '/' : target, { replace: true });
+      const booking = takeLoginBooking();
+      const target = booking ? '/checkout' : safeLoginReturn(saved);
+      if (!isAuthenticated) {
+        navigate('/login', { replace: true, state: { reason: 'google', returnTo: target, returnState: booking } });
+        return;
+      }
+      navigate(!booking && /^\/checkout(?:[?#]|$)/.test(target) ? '/' : target, { replace: true, state: booking });
     } catch {}
-  }, [isAuthenticated, location.pathname, navigate]);
+  }, [isAuthenticated, loading, location.pathname, navigate]);
   return (
     <NotificationsProvider key={isAuthenticated ? user!.id : 'signed-out'}>
       <div className={`${showsBottomNav(location.pathname) ? "pb-16 md:pb-0 " : ""}min-h-screen flex flex-col bg-white text-adv-slate transition-colors duration-300`}>

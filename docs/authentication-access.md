@@ -28,7 +28,9 @@ displaying data.
 
 After sign-in, the browser returns only to a validated local path. OAuth stores that
 path in sessionStorage for the redirect; external URLs and login/register loops are
-rejected. Notifications are reset when the signed-in account changes.
+rejected. A guest who was buying a ticket returns to checkout with the same choice: phone
+sign-in keeps it in the page state, and Google sign-in keeps it in sessionStorage for up to
+30 minutes and reads it once. Notifications are reset when the signed-in account changes.
 
 Static application assets and existing public listing-image URLs are not secret data
 endpoints. This change controls application pages and business APIs; it does not change

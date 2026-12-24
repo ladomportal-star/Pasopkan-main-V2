@@ -344,20 +344,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  /** Leaves for Google's page. `loading` stays off: it hides the whole site, and pressing Back
+   *  on Google's page can restore this one as it was left, which would hide it for good. */
   const loginWithGoogle = async () => {
-    setLoading(true);
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: window.location.origin
-        }
-      });
-      if (error) throw error;
-      // It will redirect away, so we don't setLoading(false) here
-    } catch (error) {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin
+      }
+    });
+    if (error) {
       console.error('Google sign-in failed:', error);
-      setLoading(false);
       throw error;
     }
   };

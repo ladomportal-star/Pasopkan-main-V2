@@ -1,2 +1,2 @@
-import Login from './Login';
-export default function Register() { return <Login registering />; }
+/** New and returning people use the same page: signing in creates the account. */
+export { default } from './Login';

@@ -1,805 +1,573 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  Bell,
-  CalendarPlus,
-  Clock,
-  FileText,
-  Globe2,
-  KeyRound,
-  Loader2,
-  Phone,
-  QrCode,
-  RotateCcw,
-  ShieldCheck,
-  Ticket,
-  Wallet,
-  X,
-} from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { ArrowLeft, Clock, Loader2, Smartphone, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
-import { useTheme } from "../context/ThemeContext";
 import { api } from "../lib/api";
 import { displayLaoPhone, isValidLaoMobilePhone, normalizeLaoPhone } from "../lib/phone";
 import OtpInput from "../components/OtpInput";
-import SEO from "../components/SEO";
-import { LOGIN_RETURN_KEY, safeLoginReturn } from "../lib/authAccess";
-import { showErrorAlert } from "../lib/alerts";
+import SEO, { SITE_ORIGIN } from "../components/SEO";
+import {
+  LOGIN_RETURN_KEY,
+  safeLoginReturn,
+  saveLoginBooking,
+  type LoginBooking,
+} from "../lib/authAccess";
+import { formatEventDate, formatEventDateRange } from "../lib/dateFormat";
 import { eventPath } from "../data/events";
 import {
   getTermsSettings,
   getPrivacySettings,
-  TermsSettings,
-  PrivacySettings,
   DEFAULT_TERMS_SETTINGS,
   DEFAULT_PRIVACY_SETTINGS,
 } from "../lib/siteSettings";
 
-const GoogleMark = ({ className = "h-5 w-5 shrink-0" }: { className?: string }) => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
-    <path
-      fill="#4285F4"
-      d="M21.8 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.5a4.7 4.7 0 0 1-2 3.1v2.6h3.3c1.9-1.8 3-4.4 3-7.6Z"
-    />
-    <path
-      fill="#34A853"
-      d="M12 22c2.7 0 5-.9 6.8-2.4l-3.3-2.6c-.9.6-2.1 1-3.5 1a6 6 0 0 1-5.6-4.1H3v2.7A10.3 10.3 0 0 0 12 22Z"
-    />
-    <path
-      fill="#FBBC05"
-      d="M6.4 13.9a6 6 0 0 1 0-3.8V7.4H3A10 10 0 0 0 3 16.6l3.4-2.7Z"
-    />
-    <path
-      fill="#EA4335"
-      d="M12 6c1.5 0 2.9.5 3.9 1.5l3-3A10 10 0 0 0 3 7.4l3.4 2.7A6 6 0 0 1 12 6Z"
-    />
+type Lang = "lo" | "en";
+
+const PROBLEMS = {
+  google: {
+    at: "google",
+    lo: "ເຂົ້າລະບົບດ້ວຍ Google ບໍ່ສຳເລັດ. ລອງໃໝ່ ຫຼື ໃຊ້ເບີໂທຂອງທ່ານ.",
+    en: "Google sign-in didn't finish. Try again, or use your phone number.",
+  },
+  phone: {
+    at: "phone",
+    lo: "ໃສ່ເບີມືຖືລາວ ເຊັ່ນ 020 5555 5555. ຖ້າບໍ່ມີເບີລາວ ໃຫ້ໃຊ້ Google.",
+    en: "Enter a Lao mobile number, like 020 5555 5555. No Lao number? Use Google.",
+  },
+  sendLimit: {
+    at: "phone",
+    lo: "ຂໍລະຫັດຫຼາຍເທື່ອເກີນໄປ. ລໍຖ້າສອງສາມນາທີແລ້ວລອງໃໝ່ ຫຼື ໃຊ້ Google.",
+    en: "Too many codes were asked for. Wait a few minutes and try again, or use Google.",
+  },
+  sendFailed: {
+    at: "phone",
+    lo: "ສົ່ງລະຫັດບໍ່ໄດ້. ລໍຖ້າບຶດໜຶ່ງແລ້ວລອງໃໝ່ ຫຼື ໃຊ້ Google.",
+    en: "We couldn't send the code. Wait a moment and try again, or use Google.",
+  },
+  sendOffline: {
+    at: "phone",
+    lo: "ເຊື່ອມຕໍ່ບໍ່ໄດ້. ກວດອິນເຕີເນັດແລ້ວລອງໃໝ່.",
+    en: "We couldn't connect. Check your internet and try again.",
+  },
+  codeWrong: {
+    at: "code",
+    lo: "ລະຫັດບໍ່ຖືກ ຫຼື ໝົດອາຍຸແລ້ວ. ກວດ SMS ລ່າສຸດ ແລ້ວໃສ່ໃໝ່.",
+    en: "That code is wrong or too old. Check your newest SMS and enter it again.",
+  },
+  codeLimit: {
+    at: "code",
+    lo: "ລອງຫຼາຍເທື່ອເກີນໄປ. ລໍຖ້າສອງສາມນາທີແລ້ວລອງໃໝ່ ຫຼື ໃຊ້ Google.",
+    en: "Too many tries. Wait a few minutes and try again, or use Google.",
+  },
+  codeFailed: {
+    at: "code",
+    lo: "ກວດລະຫັດບໍ່ໄດ້ຕອນນີ້. ກວດອິນເຕີເນັດແລ້ວລອງໃໝ່.",
+    en: "We couldn't check the code just now. Check your internet and try again.",
+  },
+  session: {
+    at: "phone",
+    lo: "ເຂົ້າລະບົບບໍ່ສຳເລັດ. ກະລຸນາຂໍລະຫັດໃໝ່ແລ້ວລອງອີກເທື່ອ.",
+    en: "We couldn't sign you in. Please ask for a new code and try again.",
+  },
+} as const;
+type Problem = keyof typeof PROBLEMS;
+
+const GoogleMark = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
+    <path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.5a4.7 4.7 0 0 1-2 3.1v2.6h3.3c1.9-1.8 3-4.4 3-7.6Z" />
+    <path fill="#34A853" d="M12 22c2.7 0 5-.9 6.8-2.4l-3.3-2.6c-.9.6-2.1 1-3.5 1a6 6 0 0 1-5.6-4.1H3v2.7A10.3 10.3 0 0 0 12 22Z" />
+    <path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.4H3A10 10 0 0 0 3 16.6l3.4-2.7Z" />
+    <path fill="#EA4335" d="M12 6c1.5 0 2.9.5 3.9 1.5l3-3A10 10 0 0 0 3 7.4l3.4 2.7A6 6 0 0 1 12 6Z" />
   </svg>
 );
 
-export default function Login({
-  registering = false,
-}: {
-  registering?: boolean;
+/** [left %, top %, colour, turn] */
+type Paper = [number, number, string, number];
+const PHONE_PAPER: Paper[] = [
+  [33, 13, "bg-adv-orange", 20], [62, 8, "bg-amber-400", -25], [1.5, 47, "bg-adv-slate", 40],
+  [95.5, 48, "bg-adv-orange", 60], [46, 20, "bg-adv-slate", -20], [2, 80, "bg-amber-400", 10],
+  [95, 82, "bg-adv-slate", 30],
+];
+const DESKTOP_PAPER: Paper[] = [
+  [7, 14, "bg-white", 20], [22, 8, "bg-amber-300", -30], [85, 12, "bg-adv-slate", 35],
+  [92, 40, "bg-white", 15], [6, 56, "bg-adv-slate", -20], [88, 70, "bg-amber-300", 50],
+  [4, 80, "bg-white", 10], [50, 6, "bg-white", 60],
+];
+const Confetti = ({ paper, size }: { paper: Paper[]; size: string }) => (
+  <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+    {paper.map(([left, top, colour, turn]) => (
+      <span
+        key={`${left}-${top}`}
+        className={`absolute rounded-xs ${size} ${colour}`}
+        style={{ left: `${left}%`, top: `${top}%`, transform: `rotate(${turn}deg)` }}
+      />
+    ))}
+  </div>
+);
+
+/** The event the guest is booking, as they will recognise it: its name, day and time. */
+function bookingLines(booking: LoginBooking | null, lang: Lang) {
+  if (!booking) return null;
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const { event } = booking;
+  const day = text(booking.selectedDate)
+    ? formatEventDate(text(booking.selectedDate), lang)
+    : formatEventDateRange(text(event.date), text(event.endDate), lang);
+  return { title: text(event.title), when: [day, text(booking.selectedTime)].filter(Boolean).join(", ") };
+}
+
+function PolicyDialog({ title, lang, sections, onClose }: {
+  title: string;
+  lang: Lang;
+  sections: { title_en: string; title_lo: string; content_en: string; content_lo: string }[];
+  onClose: () => void;
 }) {
+  const lo = lang === "lo";
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      onClose={onClose}
+      onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-3xl bg-white p-0 text-adv-slate shadow-2xl backdrop:bg-black/50"
+    >
+      <div className="flex items-center justify-between gap-3 border-b border-gray-200 py-3 pl-6 pr-3">
+        <h2 className="text-lg font-bold">{title}</h2>
+        <button
+          type="button"
+          onClick={() => dialog.current?.close()}
+          aria-label={lo ? "ປິດ" : "Close"}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-gray-100"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+      <div className="max-h-[70dvh] space-y-5 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-slate-600">
+        {sections.map((section, index) => (
+          <section key={index}>
+            <h3 className="mb-1 text-base font-bold">{lo ? section.title_lo : section.title_en}</h3>
+            <p className="whitespace-pre-wrap">{lo ? section.content_lo : section.content_en}</p>
+          </section>
+        ))}
+      </div>
+    </dialog>
+  );
+}
+
+/** The number whose correct code is opening an account now. The site is hidden meanwhile, so this
+ *  page starts again afterwards: still signed out then means the account could not be opened. */
+let openingFor = "";
+
+export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { loginWithGoogle, loginWithPhoneSession, isAuthenticated, loading } = useAuth();
+  const { lang, toggleLanguage } = useLanguage();
+  const lo = lang === "lo";
+
   let savedReturn: string | null = null;
   try { savedReturn = sessionStorage.getItem(LOGIN_RETURN_KEY); } catch {}
   const destination = safeLoginReturn(location.state?.returnTo ?? savedReturn);
+  const toCheckout = /^\/checkout(?:[?#]|$)/.test(destination);
+  const booking: LoginBooking | null =
+    toCheckout && location.state?.returnState?.event?.id ? location.state.returnState : null;
+  const ticket = bookingLines(booking, lang);
+
   const redirected = useRef(false);
   useEffect(() => {
     if (!loading && isAuthenticated && !redirected.current) {
       redirected.current = true;
       try { sessionStorage.removeItem(LOGIN_RETURN_KEY); } catch {}
-      navigate(/^\/checkout(?:[?#]|$)/.test(destination) && !location.state?.returnState ? '/' : destination,
-        { replace: true, state: location.state?.returnState });
+      saveLoginBooking(null);
+      navigate(toCheckout && !location.state?.returnState ? "/" : destination, {
+        replace: true,
+        state: location.state?.returnState,
+      });
     }
-  }, [loading, isAuthenticated, destination, navigate, location.state]);
-  const { lang, toggleLanguage } = useLanguage();
-  const { theme } = useTheme();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // "choose" shows the two sign-in options side by side; "phone" shows the OTP form.
-  const [method, setMethod] = useState<"choose" | "phone">("choose");
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
-  const [phoneStep, setPhoneStep] = useState<"phone" | "otp">("phone");
-  const [cooldown, setCooldown] = useState(0);
-  const lo = lang === "lo";
-  const dark = theme === "dark";
+  }, [loading, isAuthenticated, destination, toCheckout, navigate, location.state]);
 
-  const [isTermsOpen, setIsTermsOpen] = useState(false);
-  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  const [termsSettings, setTermsSettings] = useState<TermsSettings>(DEFAULT_TERMS_SETTINGS);
-  const [privacySettings, setPrivacySettings] = useState<PrivacySettings>(DEFAULT_PRIVACY_SETTINGS);
+  const reason = location.state?.reason ?? new URLSearchParams(location.search).get("reason");
+  const [busy, setBusy] = useState<"google" | "send" | "verify" | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(() =>
+    openingFor && !isAuthenticated ? "session" : reason === "google" ? "google" : null,
+  );
+  const [phone, setPhone] = useState(() => displayLaoPhone(openingFor));
+  const [step, setStep] = useState<"start" | "code">("start");
+  /** The number the current code went to. */
+  const [sentTo, setSentTo] = useState("");
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [code, setCode] = useState("");
+  const [policy, setPolicy] = useState<"terms" | "privacy" | null>(null);
+  const [terms, setTerms] = useState(DEFAULT_TERMS_SETTINGS);
+  const [privacy, setPrivacy] = useState(DEFAULT_PRIVACY_SETTINGS);
+  const phoneField = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
-    const loadSettings = async () => {
-      try {
-        const [terms, privacy] = await Promise.all([
-          getTermsSettings(),
-          getPrivacySettings(),
-        ]);
-        if (active) {
-          if (terms?.sections) setTermsSettings(terms);
-          if (privacy?.sections) setPrivacySettings(privacy);
-        }
-      } catch (err) {
-        console.warn("Failed to load terms/privacy settings on login:", err);
-      }
-    };
-    loadSettings();
-    return () => {
-      active = false;
-    };
+    Promise.all([getTermsSettings(), getPrivacySettings()])
+      .then(([termsSettings, privacySettings]) => {
+        if (!active) return;
+        if (termsSettings?.sections) setTerms(termsSettings);
+        if (privacySettings?.sections) setPrivacy(privacySettings);
+      })
+      .catch((error) => console.warn("Failed to load terms/privacy settings on login:", error));
+    return () => { active = false; };
   }, []);
 
-  const isTimeout =
-    location.state?.reason === "timeout" ||
-    new URLSearchParams(location.search).get("reason") === "timeout";
-  const isExpired =
-    location.state?.reason === "expired" ||
-    new URLSearchParams(location.search).get("reason") === "expired";
+  // Counted from the clock: phones slow timers down while the guest reads the SMS in another app.
+  const secondsLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  useEffect(() => {
+    if (resendAt <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= resendAt) window.clearInterval(timer);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
 
-  const copy = {
-    title: registering
-      ? lo
-        ? "ເລີ່ມຕົ້ນກັບ Pasopkan"
-        : "Start with Pasopkan"
-      : lo
-        ? "ຍິນດີຕ້ອນຮັບກັບຄືນ"
-        : "Welcome back",
-    subtitle: registering
-      ? lo
-        ? "ສ້າງບັນຊີຢ່າງປອດໄພດ້ວຍ Google ຫຼື ເບີໂທ"
-        : "Create your secure account with Google or phone"
-      : lo
-        ? "ເຂົ້າລະບົບເພື່ອຈອງ ແລະ ຈັດການປີ້ຂອງທ່ານ"
-        : "Sign in to book and manage your tickets",
-    button: registering
-      ? lo
-        ? "ສ້າງບັນຊີດ້ວຍ Google"
-        : "Create account with Google"
-      : lo
-        ? "ສືບຕໍ່ດ້ວຍ Google"
-        : "Continue with Google",
-  };
+  // Pressing Back on Google's page can show this page exactly as it was left: still waiting.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) setBusy(null); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldown]);
+    openingFor = "";
+  }, []);
 
-  function selectMethod(next: "choose" | "phone") {
-    setMethod(next);
-    setError("");
-  }
-
-  async function signIn() {
-    setBusy(true);
-    setError("");
+  async function signInWithGoogle() {
+    setBusy("google");
+    setProblem(null);
+    saveLoginBooking(booking);
     try {
-      try {
-        const oauthReturn =
-          /^\/checkout(?:[?#]|$)/.test(destination) && location.state?.returnState?.event?.id
-            ? eventPath(location.state.returnState.event)
-            : destination;
-        sessionStorage.setItem(LOGIN_RETURN_KEY, oauthReturn);
-      } catch {}
+      // Used when the booking itself cannot be kept: the event page is the next best place.
+      sessionStorage.setItem(LOGIN_RETURN_KEY, booking ? eventPath(booking.event) : destination);
+    } catch {}
+    try {
       await loginWithGoogle();
     } catch {
-      const message = lo
-        ? "ບໍ່ສາມາດເຂົ້າລະບົບຜ່ານ Google ໄດ້. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."
-        : "We couldn't sign you in with Google. Please try again.";
-      setError(message);
-      void showErrorAlert(message, lang, lo ? "ເຂົ້າລະບົບບໍ່ສຳເລັດ" : "Sign-in failed");
-      setBusy(false);
+      setBusy(null);
+      setStep("start");
+      setProblem("google");
     }
   }
 
-  async function sendOtp() {
-    const normalized = normalizeLaoPhone(phone);
-    if (!isValidLaoMobilePhone(normalized)) {
-      const message = lo
-        ? "ກະລຸນາໃສ່ເບີ Unitel, Lao Telecom, TPlus ຫຼື ETL ໃນຮູບແບບ 020 5555 5555"
-        : "Enter a Lao mobile number such as 020 5555 5555.";
-      setError(message);
-      void showErrorAlert(message, lang, lo ? "ເບີໂທບໍ່ຖືກຕ້ອງ" : "Check your phone number");
+  async function sendCode() {
+    const number = normalizeLaoPhone(phone);
+    if (!isValidLaoMobilePhone(number)) {
+      setProblem("phone");
+      phoneField.current?.focus();
       return;
     }
-
-    setBusy(true);
-    setError("");
-    const result = await api.sendPhoneOtp(normalized);
-    setBusy(false);
+    setProblem(null);
+    setCode("");
+    // The code already sent to this number still works, so do not send another one yet.
+    if (number === sentTo && resendAt > Date.now()) {
+      setStep("code");
+      return;
+    }
+    setBusy("send");
+    const result = await api.sendPhoneOtp(number);
+    setBusy(null);
     if (!result.ok) {
-      const message =
-        result.status === 429
-          ? lo
-            ? "ທ່ານຂໍ OTP ຫຼາຍເກີນໄປ. ກະລຸນາລໍຖ້າແລ້ວລອງໃໝ່."
-            : "Too many OTP requests. Please wait and try again."
-          : lo
-            ? "ບໍ່ສາມາດສົ່ງ OTP ໄດ້. ກະລຸນາກວດການຕັ້ງຄ່າ SMS ແລ້ວລອງໃໝ່."
-            : "We couldn't send your verification code. Please wait a moment and try again.";
-      setError(message);
-      void showErrorAlert(message, lang, lo ? "ສົ່ງລະຫັດບໍ່ສຳເລັດ" : "Couldn't send code");
+      setProblem(result.status === 429 ? "sendLimit" : result.status === 0 ? "sendOffline" : "sendFailed");
       return;
     }
-
-    setPhone(normalized);
-    setOtp("");
-    setPhoneStep("otp");
-    setCooldown(result.data?.cooldownSeconds ?? 60);
+    setSentTo(number);
+    setNow(Date.now());
+    setResendAt(Date.now() + (result.data?.cooldownSeconds ?? 60) * 1000);
+    setStep("code");
   }
 
-  async function verifyOtp() {
-    if (!/^\d{6}$/.test(otp)) {
-      const message = lo ? "ກະລຸນາໃສ່ OTP ໃຫ້ຄົບ 6 ຕົວ" : "Enter all 6 OTP digits.";
-      setError(message);
-      void showErrorAlert(message, lang, lo ? "ລະຫັດ OTP ບໍ່ຄົບ" : "Incomplete verification code");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    const result = await api.verifyPhoneOtp(phone, otp);
+  async function verify(entered: string) {
+    if (busy || entered.length !== 6) return;
+    setBusy("verify");
+    setProblem(null);
+    const result = await api.verifyPhoneOtp(sentTo, entered);
     if (!result.ok || !result.data?.session) {
-      setBusy(false);
-      const message =
-        result.status === 429
-          ? lo
-            ? "ທ່ານລອງ OTP ຫຼາຍເກີນໄປ. ກະລຸນາລໍຖ້າ."
-            : "Too many attempts. Please wait before trying again."
-          : lo
-            ? "OTP ບໍ່ຖືກຕ້ອງ ຫຼືໝົດອາຍຸແລ້ວ."
-            : "The verification code is incorrect or has expired.";
-      setError(message);
-      void showErrorAlert(message, lang, lo ? "ຢືນຢັນບໍ່ສຳເລັດ" : "Verification failed");
+      setBusy(null);
+      const wrong = result.status === 400;
+      if (wrong) setCode("");
+      setProblem(wrong ? "codeWrong" : result.status === 429 ? "codeLimit" : "codeFailed");
       return;
     }
-
-    try {
-      await loginWithPhoneSession(result.data.session);
-    } catch {
-      setBusy(false);
-      const message = lo ? "ບໍ່ສາມາດເປີດ session ໄດ້. ກະລຸນາລອງໃໝ່." : "We couldn't start your session. Please try again.";
-      setError(message);
-      void showErrorAlert(message, lang, lo ? "ເຂົ້າລະບົບບໍ່ສຳເລັດ" : "Sign-in failed");
-    }
+    openingFor = sentTo;
+    // A failure is explained when this page starts again.
+    await loginWithPhoneSession(result.data.session).catch(() => {});
   }
 
-  // What Pasopkan does and what an account gives you. Every claim here matches a live feature.
-  const benefits = [
-    {
-      icon: Ticket,
-      title: lo ? "ຈອງກິດຈະກຳທົ່ວລາວ" : "Book across Laos",
-      text: lo
-        ? "ງານບຸນ, ຄອນເສີດ, ເວີກຊັອບ ແລະ ທົວ ໃນບ່ອນດຽວ."
-        : "Festivals, concerts, workshops and tours in one place.",
-    },
-    {
-      icon: Wallet,
-      title: lo ? "ຈ່າຍດ້ວຍແອັບທະນາຄານ" : "Pay with your bank app",
-      text: lo
-        ? "BCEL One, LDB ແລະ JDB Yes — ຈ່າຍງ່າຍ ແລະ ປອດໄພ."
-        : "BCEL One, LDB and JDB Yes — quick and secure.",
-    },
-    {
-      icon: QrCode,
-      title: lo ? "ປີ້ QR ທັນທີ" : "Instant QR e-ticket",
-      text: lo
-        ? "ໄດ້ປີ້ທັນທີຫຼັງຈ່າຍ, ສະແກນເຂົ້າງານໄດ້ເລີຍ."
-        : "Your ticket arrives right after payment — just scan at the door.",
-    },
-    {
-      icon: Bell,
-      title: lo ? "ປີ້ ແລະ ແຈ້ງເຕືອນໃນບ່ອນດຽວ" : "Tickets and updates together",
-      text: lo
-        ? "ເບິ່ງປີ້, ປະຫວັດການຈອງ ແລະ ແຈ້ງເຕືອນກ່ຽວກັບງານຂອງທ່ານ."
-        : "See your tickets, order history and event notifications.",
-    },
-  ];
+  const back = () => {
+    if (step === "code") {
+      setStep("start");
+      setProblem(null);
+      setCode("");
+    } else if (booking) {
+      navigate(eventPath(booking.event), { replace: true });
+    } else {
+      navigate("/");
+    }
+  };
+  const backLabel =
+    step === "code"
+      ? lo ? "ກັບໄປໃສ່ເບີໂທ" : "Back to phone number"
+      : booking
+        ? lo ? "ກັບໄປໜ້າກິດຈະກຳ" : "Back to the event"
+        : lo ? "ກັບໜ້າຫຼັກ" : "Back home";
+
+  const problemAt = (at: "google" | "phone" | "code") => {
+    const shown = problem && PROBLEMS[problem];
+    // Sending again happens on the code step, so its problems are shown there.
+    const here = shown && (shown.at === at || (at === "code" && step === "code" && shown.at === "phone"));
+    return here ? (
+      <p id={`login-${at}-problem`} role="alert" className="mt-2 text-sm leading-6 text-red-700">
+        {shown[lang]}
+      </p>
+    ) : null;
+  };
+
+  const roundButton =
+    "grid h-11 min-w-11 place-items-center rounded-full bg-white px-3 text-sm font-bold text-slate-700 transition-colors hover:text-adv-orange-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-adv-orange-deep lg:bg-gray-100";
+  const wideButton =
+    "flex min-h-13.5 w-full items-center justify-center gap-3 rounded-2xl px-5 py-3 text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-adv-orange-deep";
+  const mainButton = `${wideButton} bg-adv-orange-deep text-white hover:bg-[#A83800] disabled:cursor-not-allowed`;
+  const textLink =
+    "font-bold text-adv-orange-deep underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50";
 
   return (
-    <main
-      className={`relative min-h-screen overflow-hidden transition-colors duration-300 ${
-        dark ? "bg-zinc-950 text-white" : "bg-[#fffaf6] text-adv-slate"
-      }`}
-    >
+    <main className="min-h-dvh bg-white text-adv-slate lg:grid lg:grid-cols-2">
       <SEO
-        title={
-          registering
-            ? lo
-              ? "ສ້າງບັນຊີ Pasopkan"
-              : "Create a Pasopkan account"
-            : lo
-              ? "ເຂົ້າສູ່ Pasopkan"
-              : "Sign in to Pasopkan"
-        }
+        title={lo ? "ເຂົ້າສູ່ Pasopkan" : "Sign in to Pasopkan"}
         description="Sign in securely with Google or a phone OTP to discover experiences and manage Pasopkan tickets."
         noindex
       />
 
-      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        <div className="absolute -left-28 -top-36 h-96 w-96 rounded-full bg-orange-400/20 blur-3xl" />
-        <div className="absolute -bottom-44 -right-28 h-120 w-120 rounded-full bg-emerald-300/20 blur-3xl" />
-        <div className="absolute inset-0 opacity-[0.035] texture-bg" />
-      </div>
-
-      <header className="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8 sm:py-7">
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-          className={`group inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-all ${
-            dark
-              ? "bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white"
-              : "bg-white/75 text-slate-600 shadow-sm ring-1 ring-black/5 hover:bg-white hover:text-slate-950"
-          }`}
-        >
-          <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-          {lo ? "ກັບໜ້າຫຼັກ" : "Back home"}
-        </button>
-        <button
-          type="button"
-          onClick={toggleLanguage}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold transition-all ${
-            dark
-              ? "bg-white/5 text-zinc-300 hover:bg-white/10"
-              : "bg-white/75 text-slate-600 shadow-sm ring-1 ring-black/5 hover:bg-white"
-          }`}
-          aria-label={lo ? "Switch to English" : "ປ່ຽນເປັນພາສາລາວ"}
-        >
-          <Globe2 className="h-4 w-4 text-adv-orange" />
-          {lo ? "ລາວ" : "EN"}
-        </button>
-      </header>
-
-      <div className="relative z-10 mx-auto grid min-h-[calc(100vh-96px)] w-full max-w-7xl items-center gap-10 px-5 pb-10 sm:px-8 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:pb-20">
-        <motion.section
-          initial={{ opacity: 0, x: -24 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-          className="hidden lg:block"
-        >
-          <Link to="/" className="inline-flex">
-            <img
-              src="/pasopkan_logo.png"
-              alt="Pasopkan"
-              className="h-28 w-auto object-contain"
-            />
-          </Link>
-          <h1
-            className={`mt-5 max-w-2xl text-4xl font-black leading-[1.15] tracking-[-0.04em] xl:text-5xl ${dark ? "text-white" : "text-slate-950"}`}
-          >
-            {lo
-              ? "ຄົ້ນພົບການຈອງປີ້ ແລະ ສ້າງຄວາມຊົງຈຳ"
-              : "Discover, book, and make memories."}
-          </h1>
-          <p
-            className={`mt-4 max-w-xl text-lg leading-8 ${dark ? "text-zinc-400" : "text-slate-600"}`}
-          >
-            {lo
-              ? "Pasopkan ແມ່ນແພລດຟອມຈອງປີ້ງານບຸນ, ກິດຈະກຳ ແລະ ປະສົບການທົ່ວປະເທດລາວ. ເຂົ້າລະບົບເພື່ອຮັບສິ່ງເຫຼົ່ານີ້:"
-              : "Pasopkan is where you find and book events and experiences across Laos. With an account you get:"}
-          </p>
-          <ul className="mt-8 grid max-w-2xl grid-cols-2 gap-4">
-            {benefits.map(({ icon: Icon, title, text }) => (
-              <li
-                key={title}
-                className={`rounded-3xl border p-5 ${
-                  dark
-                    ? "border-white/10 bg-white/5"
-                    : "border-white bg-white/70 shadow-sm shadow-orange-950/5"
-                }`}
-              >
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500/10 text-adv-orange">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <p className={`mt-4 text-base font-black ${dark ? "text-white" : "text-slate-900"}`}>{title}</p>
-                <p className={`mt-1 text-sm leading-6 ${dark ? "text-zinc-400" : "text-slate-600"}`}>{text}</p>
-              </li>
-            ))}
-          </ul>
-          <p className={`mt-6 flex items-center gap-2 text-sm font-semibold ${dark ? "text-zinc-400" : "text-slate-600"}`}>
-            <CalendarPlus className="h-4 w-4 text-adv-orange" aria-hidden="true" />
-            {lo ? "ເປັນຜູ້ຈັດງານບໍ? ໃຊ້ບັນຊີດຽວກັນເພື່ອສ້າງງານ ແລະ ຂາຍປີ້ ຫຼັງຜ່ານການກວດສອບ." : "Organizing an event? Use the same account to submit it and sell tickets once it's approved."}
-          </p>
-        </motion.section>
-
-        <motion.section
-          initial={{ opacity: 0, y: 22, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          className={`mx-auto w-full max-w-124 overflow-hidden rounded-4xl border p-6 shadow-2xl sm:p-9 ${
-            dark
-              ? "border-white/10 bg-zinc-900/85 shadow-black/30 backdrop-blur-xl"
-              : "border-white/90 bg-white/90 shadow-orange-950/10 backdrop-blur-xl"
-          }`}
-        >
-          <div className="mb-7 flex justify-center lg:hidden">
-            <Link to="/">
-              <img
-                src="/pasopkan_logo.png"
-                alt="Pasopkan"
-                className="h-24 w-auto object-contain"
-              />
-            </Link>
+      {/* Computer: the large ticket */}
+      <aside className="relative hidden flex-col items-center justify-center gap-14 overflow-hidden bg-[#FF6A13] px-12 py-16 lg:flex">
+        <Confetti paper={DESKTOP_PAPER} size="h-2 w-4" />
+        <div className="relative w-75 -rotate-5 rounded-3xl bg-white px-6 pb-6 pt-7 text-center shadow-2xl shadow-orange-950/30">
+          <img src="/pasopkan_logo.png" alt="Pasopkan" className="mx-auto h-23 w-auto" />
+          <div className="relative -mx-6 my-5 border-t-2 border-dashed border-orange-200">
+            <span className="absolute -left-3.5 -top-3.5 h-7 w-7 rounded-full bg-[#FF6A13]" />
+            <span className="absolute -right-3.5 -top-3.5 h-7 w-7 rounded-full bg-[#FF6A13]" />
           </div>
-
-          <h2
-            className={`mt-0 text-3xl font-black tracking-[-0.035em] sm:text-4xl ${dark ? "text-white!" : "text-slate-950!"}`}
-          >
-            {copy.title}
-          </h2>
-          <p
-            className={`mt-3 text-sm leading-6 sm:text-base ${dark ? "text-zinc-400" : "text-slate-500"}`}
-          >
-            {copy.subtitle}
-          </p>
-
-          {(isTimeout || isExpired) && (
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
-              <Clock className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span className="leading-snug">
-                {isTimeout
-                  ? lo
-                    ? "ເຊດຊັນຂອງທ່ານໝົດເວລາເນື່ອງຈາກບໍ່ມີການເຄື່ອນໄຫວ. ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່ເພື່ອສືບຕໍ່."
-                    : "Your session has timed out due to inactivity. Please sign in again to continue."
-                  : lo
-                    ? "ເຊດຊັນຂອງທ່ານໝົດອາຍຸແລ້ວ. ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່."
-                    : "Your session has expired. Please sign in again."}
-              </span>
-            </div>
-          )}
-
-          {method === "choose" ? (
-            <div className="mt-7 space-y-3">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={signIn}
-                className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-5 py-4 text-sm font-bold shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60 ${
-                  dark
-                    ? "border-white/10 bg-white text-slate-900 hover:bg-zinc-100"
-                    : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"
-                }`}
-              >
-                {busy ? (
-                  <Loader2 className="h-5 w-5 animate-spin text-adv-orange" />
-                ) : (
-                  <GoogleMark />
-                )}
-                <span>
-                  {busy ? (lo ? "ກຳລັງເຊື່ອມຕໍ່…" : "Connecting…") : copy.button}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => selectMethod("phone")}
-                className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-5 py-4 text-sm font-bold shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60 ${
-                  dark
-                    ? "border-white/10 bg-white text-slate-900 hover:bg-zinc-100"
-                    : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"
-                }`}
-              >
-                <Phone className="h-5 w-5 shrink-0 text-adv-orange" />
-                <span>{lo ? "ສືບຕໍ່ດ້ວຍເບີໂທ" : "Continue with phone"}</span>
-              </button>
-            </div>
-          ) : phoneStep === "phone" ? (
-            <form
-              className="mt-7"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void sendOtp();
-              }}
-            >
-              <label
-                htmlFor="phone"
-                className={`mb-2 block text-sm font-bold ${dark ? "text-zinc-200" : "text-slate-700"}`}
-              >
-                {lo ? "ເບີໂທລະສັບ" : "Mobile number"}
-              </label>
-              <div className="relative">
-                <Phone className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-adv-orange" />
-                <input
-                  id="phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  value={phone}
-                  disabled={busy}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="020 5555 5555"
-                  className={`w-full rounded-2xl border py-4 pl-12 pr-4 text-base font-semibold outline-none transition focus:border-orange-400 focus:ring-4 focus:ring-orange-500/10 ${
-                    dark
-                      ? "border-white/10 bg-black/20 text-white placeholder:text-zinc-600"
-                      : "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400"
-                  }`}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy || !phone.trim()}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-linear-to-r from-orange-500 to-orange-600 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <KeyRound className="h-5 w-5" />}
-                {busy
-                  ? lo
-                    ? "ກຳລັງສົ່ງ…"
-                    : "Sending…"
-                  : lo
-                    ? "ສົ່ງລະຫັດ OTP"
-                    : "Send OTP"}
-              </button>
-            </form>
+          {ticket ? (
+            <>
+              <p className="text-sm font-bold text-adv-orange-deep">{lo ? "ທ່ານກຳລັງຈອງ" : "You are booking"}</p>
+              <p className="mt-1.5 line-clamp-3 text-xl font-bold leading-snug">{ticket.title}</p>
+              {ticket.when && <p className="mt-1.5 text-sm leading-6 text-slate-600">{ticket.when}</p>}
+            </>
           ) : (
-            <form
-              className="mt-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void verifyOtp();
-              }}
+            <>
+              <QRCodeSVG value={SITE_ORIGIN} size={128} className="mx-auto" aria-hidden="true" />
+              <p className="mt-4 font-bold">{lo ? "ປີ້ຂອງທ່ານ ຢູ່ໃນໂທລະສັບ" : "Your ticket, on your phone"}</p>
+            </>
+          )}
+        </div>
+        <p className="relative max-w-md text-balance text-center text-2xl font-bold leading-normal">
+          {lo ? "ຈອງ, ຈ່າຍດ້ວຍແອັບທະນາຄານ, ສະແກນເຂົ້າງານ." : "Book it, pay with your bank app, scan at the door."}
+        </p>
+      </aside>
+
+      <div className="flex min-h-dvh flex-col">
+        {/* Phone: logo or the event being booked. Computer: only the two round buttons. */}
+        <div className="relative min-h-56 bg-linear-to-b from-[#FFE3CC] to-[#FFF1E5] pb-12 lg:min-h-0 lg:bg-none lg:pb-0">
+          <div className="lg:hidden"><Confetti paper={PHONE_PAPER} size="h-1.5 w-2.5" /></div>
+          <header className="relative flex items-center justify-between p-4 lg:p-6">
+            <button type="button" onClick={back} aria-label={backLabel} title={backLabel} className={roundButton}>
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={lo ? "Switch to English" : "ປ່ຽນເປັນພາສາລາວ"}
+              className={roundButton}
             >
-              <div className={`rounded-2xl px-4 py-3 text-center text-sm ${dark ? "bg-black/20 text-zinc-300" : "bg-orange-50 text-slate-600"}`}>
-                {lo ? "ສົ່ງ OTP ໄປທີ່" : "OTP sent to"}{" "}
-                <strong className={dark ? "text-white" : "text-slate-900"}>{displayLaoPhone(phone)}</strong>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setPhoneStep("phone");
-                    setOtp("");
-                    setError("");
-                  }}
-                  className="ml-2 font-bold text-adv-orange hover:text-orange-600"
-                >
-                  {lo ? "ແກ້ໄຂ" : "Edit"}
-                </button>
+              {lo ? "ລາວ" : "EN"}
+            </button>
+          </header>
+          {ticket ? (
+            <div className="relative mx-auto flex max-w-100 items-stretch px-6 lg:hidden">
+              <div className="min-w-0 flex-1 rounded-l-2xl bg-white p-4 shadow-lg shadow-orange-950/10">
+                <p className="text-xs font-bold leading-5 text-adv-orange-deep">{lo ? "ທ່ານກຳລັງຈອງ" : "You are booking"}</p>
+                <p className="line-clamp-2 text-base font-bold leading-snug">{ticket.title}</p>
+                {ticket.when && <p className="mt-0.5 text-sm leading-6 text-slate-600">{ticket.when}</p>}
               </div>
-              <OtpInput value={otp} onChange={setOtp} error={Boolean(error)} />
-              <button
-                type="submit"
-                disabled={busy || otp.length !== 6}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-linear-to-r from-orange-500 to-orange-600 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
-                {busy
-                  ? lo
-                    ? "ກຳລັງກວດສອບ…"
-                    : "Verifying…"
-                  : lo
-                    ? "ຢືນຢັນ ແລະເຂົ້າລະບົບ"
-                    : "Verify and sign in"}
-              </button>
-              <button
-                type="button"
-                disabled={busy || cooldown > 0}
-                onClick={() => void sendOtp()}
-                className={`mt-3 flex w-full items-center justify-center gap-2 py-2 text-xs font-bold transition disabled:cursor-not-allowed ${
-                  dark ? "text-zinc-400 hover:text-white" : "text-slate-500 hover:text-slate-900"
-                }`}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                {cooldown > 0
-                  ? lo
-                    ? `ສົ່ງຄືນໄດ້ໃນ ${cooldown} ວິນາທີ`
-                    : `Resend in ${cooldown}s`
-                  : lo
-                    ? "ສົ່ງ OTP ອີກຄັ້ງ"
-                    : "Resend OTP"}
-              </button>
-            </form>
+              <div className="grid place-items-center rounded-r-2xl border-l-2 border-dashed border-orange-200 bg-white px-4 shadow-lg shadow-orange-950/10">
+                <img src="/pasopkan_mark.png" alt="" className="h-10 w-auto" />
+              </div>
+            </div>
+          ) : (
+            <Link to="/" className="relative mx-auto block w-fit lg:hidden">
+              <img src="/pasopkan_logo.png" alt="Pasopkan" className="h-25 w-auto" />
+            </Link>
           )}
+        </div>
 
-          {method === "phone" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                selectMethod("choose");
-                setPhoneStep("phone");
-                setOtp("");
-              }}
-              className={`mt-4 flex w-full items-center justify-center gap-1.5 min-h-11 text-sm font-bold transition disabled:cursor-not-allowed ${
-                dark ? "text-zinc-400 hover:text-white" : "text-slate-500 hover:text-slate-900"
-              }`}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              {lo ? "ເຂົ້າລະບົບດ້ວຍວິທີອື່ນ" : "Other ways to sign in"}
-            </button>
-          )}
+        <div className="relative -mt-7 flex-1 rounded-t-[28px] bg-white px-6 pb-8 pt-7 lg:mt-0 lg:flex lg:items-center lg:justify-center lg:pb-24">
+          <div className="mx-auto w-full max-w-100">
+            {(reason === "timeout" || reason === "expired") && step === "start" && (
+              <p className="mb-5 flex items-start gap-3 rounded-2xl bg-amber-50 p-3.5 text-sm leading-6 text-amber-900">
+                <Clock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                {lo
+                  ? "ເພື່ອຄວາມປອດໄພ ພວກເຮົາໄດ້ອອກຈາກລະບົບໃຫ້ທ່ານ. ກະລຸນາເຂົ້າລະບົບໃໝ່ເພື່ອສືບຕໍ່."
+                  : "You were signed out to keep your account safe. Sign in again to continue."}
+              </p>
+            )}
 
-          <p
-            className={`mt-7 text-center text-xs leading-5 ${dark ? "text-zinc-500" : "text-slate-500"}`}
-          >
-            {lo
-              ? "ການສືບຕໍ່ໝາຍເຖິງທ່ານຍອມຮັບ"
-              : "By continuing, you agree to our"}{" "}
-            <button
-              type="button"
-              onClick={() => setIsTermsOpen(true)}
-              className="font-semibold text-adv-orange underline decoration-orange-300 underline-offset-4 hover:text-orange-600 cursor-pointer"
-            >
-              {lo ? "ຂໍ້ກຳນົດ" : "Terms"}
-            </button>{" "}
-            {lo ? "ແລະ" : "and"}{" "}
-            <button
-              type="button"
-              onClick={() => setIsPrivacyOpen(true)}
-              className="font-semibold text-adv-orange underline decoration-orange-300 underline-offset-4 hover:text-orange-600 cursor-pointer"
-            >
-              {lo ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"}
-            </button>
-          </p>
+            {step === "start" ? (
+              <>
+                <h1 className="text-2xl font-bold leading-snug lg:text-3xl lg:leading-snug">
+                  {lo ? "ເຂົ້າລະບົບ ຫຼື ສ້າງບັນຊີ" : "Sign in or create an account"}
+                </h1>
+                <p className="mt-1.5 text-[15px] leading-6 text-slate-600">
+                  {ticket
+                    ? lo ? "ເຂົ້າລະບົບແລ້ວ ສິ່ງທີ່ທ່ານເລືອກຍັງຢູ່ຄືເກົ່າ." : "Sign in and we keep your choice."
+                    : lo ? "ບັນຊີດຽວ ສຳລັບປີ້ ແລະ ກິດຈະກຳຂອງທ່ານ." : "One account for your tickets and events."}
+                </p>
 
-        </motion.section>
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={signInWithGoogle}
+                    aria-describedby={problem === "google" ? "login-google-problem" : undefined}
+                    className={`${wideButton} border-[1.5px] border-slate-300 bg-white hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-60`}
+                  >
+                    {busy === "google" ? <Loader2 className="h-5 w-5 animate-spin text-adv-orange" /> : <GoogleMark />}
+                    {lo ? "ສືບຕໍ່ດ້ວຍ Google" : "Continue with Google"}
+                  </button>
+                  {problemAt("google")}
+                </div>
 
+                <div className="my-4 flex items-center gap-3 text-sm text-slate-500">
+                  <span className="h-px flex-1 bg-slate-200" />
+                  <label htmlFor="phone">{lo ? "ຫຼື ໃຊ້ເບີໂທ" : "or use your phone number"}</label>
+                  <span className="h-px flex-1 bg-slate-200" />
+                </div>
+
+                <form noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) void sendCode(); }}>
+                  <div
+                    className={`flex h-14 items-center overflow-hidden rounded-2xl border-[1.5px] bg-white transition-shadow focus-within:ring-4 ${
+                      problem && PROBLEMS[problem].at === "phone"
+                        ? "border-red-600 focus-within:ring-red-600/15"
+                        : "border-slate-300 focus-within:border-adv-orange focus-within:ring-adv-orange/15"
+                    }`}
+                  >
+                    <span className="grid h-full w-12 shrink-0 place-items-center border-r border-slate-200 bg-gray-50">
+                      <Smartphone className="h-5 w-5 text-adv-orange" aria-hidden="true" />
+                    </span>
+                    <input
+                      ref={phoneField}
+                      id="phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(event) => { setPhone(event.target.value); setProblem(null); }}
+                      onBlur={() => setPhone((typed) => displayLaoPhone(normalizeLaoPhone(typed)))}
+                      placeholder="020 5555 5555"
+                      aria-invalid={problem ? PROBLEMS[problem].at === "phone" : false}
+                      aria-describedby={problem && PROBLEMS[problem].at === "phone" ? "login-phone-problem" : undefined}
+                      className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-lg outline-none placeholder:text-slate-400"
+                    />
+                  </div>
+                  {problemAt("phone")}
+                  <button type="submit" disabled={Boolean(busy)} className={`${mainButton} mt-3 disabled:opacity-60`}>
+                    {busy === "send" && <Loader2 className="h-5 w-5 animate-spin" />}
+                    {busy === "send"
+                      ? lo ? "ກຳລັງສົ່ງ…" : "Sending…"
+                      : lo ? "ສົ່ງລະຫັດໃຫ້ຂ້ອຍ" : "Send me a code"}
+                  </button>
+                </form>
+
+                <p className="mt-4 text-center text-[13px] leading-6 text-slate-500">
+                  {lo ? "ການສືບຕໍ່ໝາຍເຖິງທ່ານຍອມຮັບ" : "By continuing, you agree to our"}{" "}
+                  <button type="button" onClick={() => setPolicy("terms")} className="text-adv-orange-deep underline underline-offset-4">
+                    {lo ? "ຂໍ້ກຳນົດ" : "Terms"}
+                  </button>{" "}
+                  {lo ? "ແລະ" : "and"}{" "}
+                  <button type="button" onClick={() => setPolicy("privacy")} className="text-adv-orange-deep underline underline-offset-4">
+                    {lo ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"}
+                  </button>
+                </p>
+              </>
+            ) : (
+              <form noValidate onSubmit={(event) => { event.preventDefault(); void verify(code); }}>
+                <h1 className="text-2xl font-bold leading-snug lg:text-3xl lg:leading-snug">
+                  {lo ? "ໃສ່ລະຫັດ 6 ຕົວ" : "Enter the 6-digit code"}
+                </h1>
+                <p className="mt-1.5 text-[15px] leading-6 text-slate-600">
+                  {lo ? "ສົ່ງ SMS ໄປທີ່" : "We sent an SMS to"}{" "}
+                  <span className="whitespace-nowrap font-bold text-adv-slate">{displayLaoPhone(sentTo)}</span>{" "}
+                  <button type="button" disabled={Boolean(busy)} onClick={back} className={`${textLink} ml-1 py-1`}>
+                    {lo ? "ປ່ຽນ" : "Change"}
+                  </button>
+                </p>
+
+                <OtpInput
+                  value={code}
+                  readOnly={busy === "verify"}
+                  error={problem ? PROBLEMS[problem].at === "code" : false}
+                  describedBy={problem ? "login-code-problem" : undefined}
+                  onChange={(value) => {
+                    setCode(value);
+                    setProblem(null);
+                    if (value.length === 6 && value !== code) void verify(value);
+                  }}
+                />
+                {problemAt("code")}
+
+                <button
+                  type="submit"
+                  disabled={Boolean(busy) || code.length !== 6}
+                  className={`${mainButton} mt-4 ${busy === "verify" ? "" : "disabled:bg-orange-100 disabled:text-orange-900"}`}
+                >
+                  {busy === "verify" && <Loader2 className="h-5 w-5 animate-spin" />}
+                  {busy === "verify"
+                    ? lo ? "ກຳລັງກວດລະຫັດ…" : "Checking the code…"
+                    : lo ? "ເຂົ້າລະບົບ" : "Sign in"}
+                </button>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 text-sm text-slate-600">
+                  {secondsLeft > 0 ? (
+                    <span className="py-2.5 tabular-nums">
+                      {lo ? "ຂໍລະຫັດໃໝ່ໄດ້ໃນ" : "New code in"} {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+                    </span>
+                  ) : (
+                    <button type="button" disabled={Boolean(busy)} onClick={() => void sendCode()} className={`${textLink} py-2.5`}>
+                      {busy === "send" ? (lo ? "ກຳລັງສົ່ງ…" : "Sending…") : lo ? "ສົ່ງລະຫັດໃໝ່" : "Send a new code"}
+                    </button>
+                  )}
+                  <button type="button" disabled={Boolean(busy)} onClick={signInWithGoogle} className={`${textLink} py-2.5`}>
+                    {lo ? "ໃຊ້ Google ແທນ" : "Use Google instead"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Terms & Conditions Modal */}
-      <AnimatePresence>
-        {isTermsOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsTermsOpen(false)}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 16 }}
-              transition={{ type: "spring", duration: 0.4 }}
-              className={`relative w-full max-w-2xl rounded-3xl shadow-2xl border overflow-hidden z-10 ${
-                dark
-                  ? "bg-zinc-900 border-zinc-800 text-zinc-100"
-                  : "bg-white border-gray-100 text-slate-900"
-              }`}
-            >
-              <div
-                className={`p-5 sm:p-6 border-b flex items-center justify-between ${
-                  dark ? "border-zinc-800" : "border-gray-100"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-orange-500/10 flex items-center justify-center text-adv-orange">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-lg sm:text-xl font-black tracking-tight">
-                    {lo ? "ຂໍ້ກຳນົດ ແລະ ເງື່ອນໄຂ" : "Terms & Conditions"}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsTermsOpen(false)}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    dark
-                      ? "hover:bg-zinc-800 text-zinc-400 hover:text-white"
-                      : "hover:bg-gray-100 text-gray-400 hover:text-gray-600"
-                  }`}
-                  aria-label="Close"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div
-                className={`p-5 sm:p-6 max-h-[60vh] overflow-y-auto space-y-6 text-sm leading-relaxed font-sans ${
-                  dark ? "text-zinc-300" : "text-gray-600"
-                }`}
-              >
-                {termsSettings.sections &&
-                  termsSettings.sections.map((section, idx) => (
-                    <div key={idx} className="space-y-1.5">
-                      <h4
-                        className={`font-bold text-base ${
-                          dark ? "text-white" : "text-adv-slate"
-                        }`}
-                      >
-                        {lo ? section.title_lo : section.title_en}
-                      </h4>
-                      <p className="whitespace-pre-wrap">
-                        {lo ? section.content_lo : section.content_en}
-                      </p>
-                    </div>
-                  ))}
-              </div>
-              <div
-                className={`p-4 border-t flex justify-end ${
-                  dark
-                    ? "border-zinc-800 bg-zinc-900/60"
-                    : "border-gray-100 bg-gray-50"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsTermsOpen(false)}
-                  className="px-5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer shadow-sm"
-                >
-                  {lo ? "ຂ້ອຍເຂົ້າໃຈແລ້ວ" : "I Understand"}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Privacy Policy Modal */}
-      <AnimatePresence>
-        {isPrivacyOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsPrivacyOpen(false)}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 16 }}
-              transition={{ type: "spring", duration: 0.4 }}
-              className={`relative w-full max-w-2xl rounded-3xl shadow-2xl border overflow-hidden z-10 ${
-                dark
-                  ? "bg-zinc-900 border-zinc-800 text-zinc-100"
-                  : "bg-white border-gray-100 text-slate-900"
-              }`}
-            >
-              <div
-                className={`p-5 sm:p-6 border-b flex items-center justify-between ${
-                  dark ? "border-zinc-800" : "border-gray-100"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-orange-500/10 flex items-center justify-center text-adv-orange">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-lg sm:text-xl font-black tracking-tight">
-                    {lo ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsPrivacyOpen(false)}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    dark
-                      ? "hover:bg-zinc-800 text-zinc-400 hover:text-white"
-                      : "hover:bg-gray-100 text-gray-400 hover:text-gray-600"
-                  }`}
-                  aria-label="Close"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div
-                className={`p-5 sm:p-6 max-h-[60vh] overflow-y-auto space-y-6 text-sm leading-relaxed font-sans ${
-                  dark ? "text-zinc-300" : "text-gray-600"
-                }`}
-              >
-                {privacySettings.sections &&
-                  privacySettings.sections.map((section, idx) => (
-                    <div key={idx} className="space-y-1.5">
-                      <h4
-                        className={`font-bold text-base ${
-                          dark ? "text-white" : "text-adv-slate"
-                        }`}
-                      >
-                        {lo ? section.title_lo : section.title_en}
-                      </h4>
-                      <p className="whitespace-pre-wrap">
-                        {lo ? section.content_lo : section.content_en}
-                      </p>
-                    </div>
-                  ))}
-              </div>
-              <div
-                className={`p-4 border-t flex justify-end ${
-                  dark
-                    ? "border-zinc-800 bg-zinc-900/60"
-                    : "border-gray-100 bg-gray-50"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsPrivacyOpen(false)}
-                  className="px-5 py-2.5 rounded-xl bg-adv-orange hover:bg-orange-600 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer shadow-sm"
-                >
-                  {lo ? "ຂ້ອຍເຂົ້າໃຈແລ້ວ" : "I Understand"}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {policy && (
+        <PolicyDialog
+          lang={lang}
+          title={
+            policy === "terms"
+              ? lo ? "ຂໍ້ກຳນົດ ແລະ ເງື່ອນໄຂ" : "Terms & Conditions"
+              : lo ? "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ" : "Privacy Policy"
+          }
+          sections={(policy === "terms" ? terms : privacy).sections ?? []}
+          onClose={() => setPolicy(null)}
+        />
+      )}
     </main>
   );
 }

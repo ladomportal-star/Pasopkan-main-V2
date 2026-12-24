@@ -1,6 +1,11 @@
 import { createRequire } from "node:module";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hasAccountSession, safeLoginReturn } from "../../frontend/src/lib/authAccess.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  hasAccountSession,
+  safeLoginReturn,
+  saveLoginBooking,
+  takeLoginBooking,
+} from "../../frontend/src/lib/authAccess.ts";
 
 const auth = vi.hoisted(() => ({
   user: null as null | { id: string; is_anonymous?: boolean },
@@ -115,5 +120,64 @@ describe("protected application pages", () => {
   });
   it("preserves safe local destinations with query and hash", () => {
     expect(safeLoginReturn("/create?new=1#details")).toBe("/create?new=1#details");
+  });
+});
+
+describe("the chosen ticket while a guest signs in with Google", () => {
+  const booking = {
+    event: { id: "evt-1", title: "Pottery" },
+    quantity: 2,
+    selectedDate: "2026-12-26",
+    selectedTime: "14:00",
+  };
+  let saved: Map<string, string>;
+  beforeEach(() => {
+    saved = new Map();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("comes back once, exactly as it was chosen", () => {
+    saveLoginBooking(booking);
+    expect(takeLoginBooking()).toEqual(booking);
+    expect(takeLoginBooking()).toBeNull();
+  });
+
+  it("is forgotten after 30 minutes", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T03:00:00Z") });
+    saveLoginBooking(booking);
+    vi.setSystemTime(new Date("2026-12-24T03:31:00Z"));
+    expect(takeLoginBooking()).toBeNull();
+    expect(saved.size).toBe(0);
+  });
+
+  it("is replaced when the next sign-in has no ticket", () => {
+    saveLoginBooking(booking);
+    saveLoginBooking(undefined);
+    expect(takeLoginBooking()).toBeNull();
+  });
+
+  it("ignores broken or foreign data", () => {
+    for (const value of ["{", "null", "[]", '{"savedAt":1}', '{"booking":{"event":{}}}']) {
+      saved.set("pasopkan:login-booking", value);
+      expect(takeLoginBooking()).toBeNull();
+    }
+  });
+
+  it("never stops sign-in when the browser refuses storage", () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("full"); },
+      removeItem: () => { throw new Error("blocked"); },
+    });
+    expect(() => saveLoginBooking(booking)).not.toThrow();
+    expect(takeLoginBooking()).toBeNull();
   });
 });
