@@ -708,6 +708,10 @@ export default function Checkout() {
             ? lang === "lo"
               ? "ຕອນນີ້ຢຸດຂາຍປີ້ຊົ່ວຄາວ. ກະລຸນາກັບມາເບິ່ງໃໝ່ພາຍຫຼັງ."
               : "Ticket sales are paused for now. Please check again later."
+          : /already started/.test(res.error ?? "")
+            ? lang === "lo"
+              ? "ຮອບນີ້ເລີ່ມໄປແລ້ວ. ກະລຸນາກັບໄປເລືອກເວລາອື່ນ."
+              : "This time has already started. Please go back and choose a later time."
           : res.status === 409
             ? lang === "lo"
               ? "ປີ້ອາດຈະໝົດ ຫຼືຂໍ້ມູນການຈອງປ່ຽນແປງ. ກະລຸນາເລືອກອີກຄັ້ງ."

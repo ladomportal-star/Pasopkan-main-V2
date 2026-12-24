@@ -14,6 +14,18 @@ export function isBookedNow(day: string, time?: string | null): boolean {
   return end < start && now < end;
 }
 
+/** Has a booking time already begun in Laos? Mirrors hasSlotStarted on the server, which decides. */
+export function hasSlotStarted(day: string, time: string): boolean {
+  const today = todayInLaos();
+  if (day !== today) return day < today;
+  const clock = /(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(time);
+  if (!clock) return false;
+  const suffix = clock[3]?.toLowerCase();
+  const hour = (Number(clock[1]) % (suffix ? 12 : 24)) + (suffix === "pm" ? 12 : 0);
+  const now = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(11, 16);
+  return `${String(hour).padStart(2, "0")}:${clock[2]}` <= now;
+}
+
 /** Format an event date as DD/MM/YYYY without shifting date-only values by timezone. */
 export function formatEventDateDDMMYYYY(value?: string | null): string {
   if (!value?.trim()) return "";

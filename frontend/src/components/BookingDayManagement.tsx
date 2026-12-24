@@ -132,6 +132,9 @@ const t = {
     retry: 'Try again',
     loading: 'Loading guests…',
     failed: 'Something went wrong. Please try again.',
+    walkinTag: 'Walk-in',
+    closedNote: 'Booking is closed for this time. You can still add this guest.',
+    overfull: (n: number, max: number) => `This time has ${max} ${max === 1 ? 'place' : 'places'} and ${n} booked. You can still add this guest.`,
     people: (n: number) => (n === 1 ? '1 guest' : `${n} guests`),
   },
   lo: {
@@ -203,6 +206,9 @@ const t = {
     retry: 'ລອງໃໝ່',
     loading: 'ກຳລັງໂຫຼດລາຍຊື່ແຂກ…',
     failed: 'ເກີດຂໍ້ຜິດພາດ. ກະລຸນາລອງໃໝ່.',
+    walkinTag: 'ໜ້າງານ',
+    closedNote: 'ຮອບນີ້ປິດຮັບຈອງຢູ່. ທ່ານຍັງເພີ່ມແຂກຄົນນີ້ໄດ້.',
+    overfull: (n: number, max: number) => `ຮອບນີ້ມີ ${max} ບ່ອນ ແລະ ຈອງແລ້ວ ${n}. ທ່ານຍັງເພີ່ມແຂກຄົນນີ້ໄດ້.`,
     people: (n: number) => `ແຂກ ${n} ຄົນ`,
   },
 };
@@ -212,6 +218,9 @@ const LAO_MONTHS = [
   'ກໍລະກົດ', 'ສິງຫາ', 'ກັນຍາ', 'ຕຸລາ', 'ພະຈິກ', 'ທັນວາ',
 ];
 const LAO_DAYS = ['ອາທິດ', 'ຈັນ', 'ອັງຄານ', 'ພຸດ', 'ພະຫັດ', 'ສຸກ', 'ເສົາ'];
+/** The guest's own answers; walk-in guests also carry two notes from the system. */
+const answersOf = (a: BookingAttendee) =>
+  Object.entries(a.customAnswers ?? {}).filter(([key]) => key !== 'booking_type' && key !== 'registered_by');
 const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** Guests can book from today up to this many days ahead (the server decides). */
 const WINDOW_DAYS = 30;
@@ -316,16 +325,21 @@ export default function BookingDayManagement({
   // Shown inside the open sheet: a message on the page would be hidden behind it.
   const [error, setError] = useState<string | null>(null);
 
-  const slots = useMemo(() => {
-    const own = event.bookingTimeSlots?.length ? event.bookingTimeSlots : event.timeSlots;
-    return own ?? [];
-  }, [event]);
+  const slots = event.bookingTimeSlots ?? [];
+  /** The event's own row for a day. Past days can have other times than today. */
+  const rowOf = (d: string) => event.availableDates?.find((row) => row.date === d);
+  const lastRow = event.availableDates?.at(-1)?.date ?? '';
+  const slotsOn = (d: string) => rowOf(d)?.timeSlots ?? slots;
+  const daySlotsList = slotsOn(day);
+  /** Places at a time, or null when there is no limit. */
+  const capacityOf = (time: string) => event.bookingSlotCapacities?.[time] ?? null;
+  const isLive = ['published', 'sold_out'].includes(String(event.status));
 
   const emptyWalkin = {
     name: '',
     phone: '',
     email: '',
-    slot: slots[0] ?? '',
+    slot: daySlotsList[0] ?? '',
     tierId: event.ticketTiers?.[0]?.id ?? '',
     quantity: 1,
     checkIn: true,
@@ -355,6 +369,7 @@ export default function BookingDayManagement({
 
   const runsOn = (d: string) => {
     if (d < firstDay) return false;
+    if (d <= lastRow) return Boolean(rowOf(d));
     const days = event.bookingAvailableDays;
     if (!days?.length) return true;
     const short = EN_DAYS[utc(d).getUTCDay()];
@@ -381,13 +396,13 @@ export default function BookingDayManagement({
   const strip = useMemo(() => Array.from({ length: WINDOW_DAYS }, (_, i) => addDays(today, i)), [today]);
   const inStrip = strip.includes(day);
 
-  const slotRows = slots.map((time) => {
+  const bookedAt = (d: string, time: string) => guests.filter((a) => dayOf(a) === d && a.timeSlot === time).length;
+  const slotRows = daySlotsList.map((time) => {
     const list = dayGuests.filter((a) => a.timeSlot === time);
-    const capacity = Math.max(1, event.bookingSlotCapacities?.[time] || Number(event.bookingCapacity) || 12);
-    return { time, list, capacity, stopped: Boolean(override.slotOverrides?.[time]?.isPaused) };
+    return { time, list, capacity: capacityOf(time), stopped: Boolean(override.slotOverrides?.[time]?.isPaused) };
   });
   // Guests whose time was removed later still come, so they stay on the page.
-  const otherTimes = [...new Set(dayGuests.map((a) => a.timeSlot || ''))].filter((time) => !slots.includes(time)).sort();
+  const otherTimes = [...new Set(dayGuests.map((a) => a.timeSlot || ''))].filter((time) => !daySlotsList.includes(time)).sort();
   const firstWaiting = slotRows.find((s) => s.list.some((a) => !a.isCheckedIn))?.time;
   const isOpen = (time: string) => {
     if (q) return true;
@@ -396,8 +411,10 @@ export default function BookingDayManagement({
   };
 
   const arrived = dayGuests.filter((a) => a.isCheckedIn).length;
+  // Walk-in guests pay the organizer directly, so they are not part of the sales here or above.
+  const isWalkin = (a: BookingAttendee) => Boolean(a.orderId?.startsWith('WLK-'));
   const sales = dayGuests.reduce(
-    (sum, a) => sum + (a.unitPriceKip ?? (parseInt((a.price || '0').replace(/\D/g, ''), 10) || 0)),
+    (sum, a) => isWalkin(a) ? sum : sum + (a.unitPriceKip ?? (parseInt((a.price || '0').replace(/\D/g, ''), 10) || 0)),
     0,
   );
 
@@ -500,6 +517,19 @@ export default function BookingDayManagement({
     );
   };
 
+  /** Adding or moving a guest is the organizer's choice, so a full or stopped time only warns. */
+  const slotNote = (d: string, time: string, more: number, moved?: BookingAttendee) => {
+    if (!d || !time) return null;
+    const limit = capacityOf(time);
+    const taken = bookedAt(d, time) - (moved && dayOf(moved) === d && moved.timeSlot === time ? 1 : 0);
+    const text =
+      limit !== null && taken + more > limit
+        ? c.overfull(taken, limit)
+        : overrides?.[d]?.isClosed || overrides?.[d]?.slotOverrides?.[time]?.isPaused
+          ? c.closedNote
+          : null;
+    return text && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm font-semibold text-amber-800">{text}</p>;
+  };
   const errorLine = error && (
     <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-3 text-sm font-semibold text-red-700">
       {error}
@@ -507,7 +537,7 @@ export default function BookingDayManagement({
   );
 
   const guestRow = (a: BookingAttendee, withTime = false) => {
-    const hasAnswers = a.customAnswers && Object.keys(a.customAnswers).length > 0;
+    const hasAnswers = answersOf(a).length > 0;
     return (
       <li key={a.id} className="py-3">
         <div className="flex items-start justify-between gap-3">
@@ -515,6 +545,7 @@ export default function BookingDayManagement({
           <p className="break-words text-[15px] font-bold leading-snug">{a.attendeeName}</p>
           <p className="mt-0.5 text-[13px] text-gray-600 dark:text-zinc-400">
             {withTime && a.timeSlot ? `${a.timeSlot} · ` : ''}
+            {isWalkin(a) ? `${c.walkinTag} · ` : ''}
             {a.ticketType} · #{shownTicketCode(a.ticketId)}
           </p>
         </div>
@@ -556,20 +587,20 @@ export default function BookingDayManagement({
     );
   };
 
-  const slotBlock = (time: string, list: BookingAttendee[], info?: { capacity: number; stopped: boolean }) => {
+  const slotBlock = (time: string, list: BookingAttendee[], info?: { capacity: number | null; stopped: boolean }) => {
     const shown = list.filter(matches);
     if (q && !shown.length) return null;
     const expanded = isOpen(time);
-    const left = info ? Math.max(0, info.capacity - list.length) : null;
+    const left = info && info.capacity !== null ? Math.max(0, info.capacity - list.length) : null;
     const removing = waitingRemovals.includes(time);
-    const canChange = info && !isPast && isBookingDay;
+    const canChange = info && isLive && !isPast && isBookingDay;
     const state = !info
       ? null
       : info.stopped
         ? { text: c.stopped, tone: 'text-red-700 dark:text-red-400' }
         : left === 0
           ? { text: c.full, tone: 'text-red-700 dark:text-red-400' }
-          : left !== null && left <= Math.ceil(info.capacity * 0.3)
+          : left !== null && list.length > 0 && left <= Math.ceil((list.length + left) * 0.3)
             ? {
                 text: lang === 'lo' ? `ຍັງ ${left} ${c.fewLeft}` : `${left} ${c.fewLeft}`,
                 tone: 'text-amber-700 dark:text-amber-400',
@@ -588,7 +619,7 @@ export default function BookingDayManagement({
               <span className="text-[17px] font-bold">{time || c.noTime}</span>
               {state && <span className={`text-[13px] font-semibold ${state.tone}`}>{state.text}</span>}
             </span>
-            {info && (
+            {info?.capacity && (
               <span className="mt-1.5 block h-1.5 w-full max-w-56 overflow-hidden rounded-full bg-gray-200 dark:bg-zinc-800">
                 <span
                   className={`block h-full rounded-full ${info.stopped ? 'bg-gray-400' : 'bg-adv-orange'}`}
@@ -599,7 +630,7 @@ export default function BookingDayManagement({
           </span>
           <span className="shrink-0 text-right text-[13px] text-gray-600 dark:text-zinc-400">
             <span className="text-[17px] font-bold text-adv-slate dark:text-white">{list.length}</span>
-            {info ? `/${info.capacity}` : ''} {c.booked}
+            {info?.capacity ? `/${info.capacity}` : ''} {c.booked}
           </span>
           <ChevronDown
             aria-hidden="true"
@@ -834,7 +865,7 @@ export default function BookingDayManagement({
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4">
               <p className="text-base font-bold">{dayLabel(day)}</p>
-              {!isPast && isBookingDay && !isClosed && (
+              {isLive && !isPast && isBookingDay && !isClosed && (
                 <button
                   type="button"
                   disabled={saving || !overrides}
@@ -870,7 +901,7 @@ export default function BookingDayManagement({
                   <p className="text-sm font-bold">{isBookingDay ? c.dayClosed : c.noDay}</p>
                   <p className="text-[13px] text-gray-600 dark:text-zinc-400">{isBookingDay ? c.dayClosedText : c.noDayText}</p>
                 </div>
-                {isBookingDay && (
+                {isBookingDay && isLive && (
                   <button
                     type="button"
                     disabled={saving}
@@ -897,12 +928,12 @@ export default function BookingDayManagement({
               ))}
             </dl>
 
-            {!isPast && (
+            {!isPast && isLive && (
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => openWalkin()}
-                  disabled={!slots.length}
+                  disabled={!daySlotsList.length}
                   className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-adv-slate px-2 text-sm font-bold text-white disabled:opacity-50 dark:bg-white dark:text-adv-slate"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -984,7 +1015,7 @@ export default function BookingDayManagement({
           <SlotRequestPanel
             eventId={eventId}
             currentSlots={slots}
-            defaultCapacity={Number(event.bookingCapacity) || 10}
+            defaultCapacity={capacityOf(slots.at(-1) ?? '') ?? 10}
             lang={lang}
             onChange={setSlotRequest}
             onSent={() => {
@@ -1032,7 +1063,7 @@ export default function BookingDayManagement({
               <label className="block text-sm font-semibold">
                 {c.time}
                 <select value={walkin.slot} onChange={(e) => setWalkin({ ...walkin, slot: e.target.value })} className={field}>
-                  {slots.map((time) => (
+                  {daySlotsList.map((time) => (
                     <option key={time} value={time}>{time}</option>
                   ))}
                 </select>
@@ -1078,6 +1109,7 @@ export default function BookingDayManagement({
                 {c.markNow}
               </label>
             )}
+            {slotNote(day, walkin.slot, Number(walkin.quantity) || 1)}
             {errorLine}
             <button type="submit" disabled={busy} className={primary}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -1175,6 +1207,7 @@ export default function BookingDayManagement({
               </label>
             </div>
             <p className="text-sm text-gray-600">{c.moveNote}</p>
+            {slotNote(moveDay, moveSlot, 1, moving)}
             {errorLine}
             <button type="submit" disabled={busy || !moveDay} className={primary}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -1187,7 +1220,7 @@ export default function BookingDayManagement({
       {answers && (
         <Sheet title={c.answers} subtitle={answers.attendeeName} closeLabel={c.close} onClose={() => setAnswers(null)}>
           <dl className="divide-y divide-gray-200">
-            {Object.entries(answers.customAnswers || {}).map(([key, value]) => {
+            {answersOf(answers).map(([key, value]) => {
               const question = (event.attendeeQuestions as { id?: string; label?: string; title?: string }[] | undefined)?.find(
                 (item) => item.id === key || item.label === key || item.title === key,
               );

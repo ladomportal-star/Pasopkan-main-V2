@@ -222,6 +222,32 @@ describe("adding time slots to a live booking event", () => {
     expect(day.timeSlots).toEqual(["13:00", "17:00"]);
   });
 
+  it("ignores a removed slot that only past days still have", async () => {
+    const owner = await as("slots-past-host");
+    const event = await createEvent(app, owner, {
+      dateType: "booking",
+      dates: [{ date: D1, timeSlots: ["11:00"] }],
+      tiers: [{ name: "Free", priceKip: 0, quantityTotal: 50 }],
+    });
+    await db.eventDate.create({
+      data: {
+        eventId: event.id,
+        date: new Date("2026-01-05T00:00:00Z"),
+        timeSlots: ["09:00", "11:00"],
+      },
+    });
+    const ask = (body: object) =>
+      request(app).post(`/api/organizer/events/${event.id}/slot-request`).set(owner).send(body);
+
+    // 09:00 is already gone, so removing it changes nothing and 11:00 is the last slot.
+    expect((await ask({ slots: [], removeSlots: ["09:00"] })).status).toBe(400);
+    expect((await ask({ slots: [], removeSlots: ["11:00"] })).status).toBe(409);
+    // It can be added again.
+    const again = await ask({ slots: [{ time: "09:00", capacity: 3 }] });
+    expect(again.status).toBe(201);
+    expect(again.body.request.slots).toEqual([{ time: "09:00", capacity: 3 }]);
+  });
+
   it("keeps at least one time slot", async () => {
     const owner = await as("slots-last-host");
     const event = await createEvent(app, owner, {
