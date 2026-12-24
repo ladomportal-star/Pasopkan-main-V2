@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Clock, Send, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { api, type SlotRequest } from '../lib/api';
 
 const text = {
   en: {
-    title: 'Add a time slot',
     desc: 'Your event stays on sale with its current slots. A new slot opens for booking after an admin approves it.',
     time: 'Time',
     capacity: 'Places',
@@ -22,7 +21,6 @@ const text = {
     failed: 'Could not send the request',
   },
   lo: {
-    title: 'ເພີ່ມຮອບເວລາ',
     desc: 'ກິດຈະກຳຍັງເປີດຂາຍຕາມຮອບເດີມ. ຮອບໃໝ່ຈະເປີດໃຫ້ຈອງ ຫຼັງຈາກແອັດມິນອະນຸມັດ.',
     time: 'ເວລາ',
     capacity: 'ຈຳນວນບ່ອນ',
@@ -52,7 +50,6 @@ export default function SlotRequestPanel({
   currentSlots,
   defaultCapacity,
   lang,
-  theme,
   onChange,
   onSent,
 }: {
@@ -60,7 +57,6 @@ export default function SlotRequestPanel({
   currentSlots: string[];
   defaultCapacity: number;
   lang: 'en' | 'lo';
-  theme: 'dark' | 'light';
   /** Called whenever the saved request changes, so other cards can show it. */
   onChange?: (request: SlotRequest | null) => void;
   /** Called after a slot was sent, e.g. to close the popup. */
@@ -122,24 +118,14 @@ export default function SlotRequestPanel({
     if (!busy) void save(waiting.filter((slot) => slot.time !== slotTime));
   };
 
-  const dark = theme === 'dark';
-  const box = dark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-gray-100 text-adv-slate';
-  const input = dark ? 'bg-zinc-950 border-zinc-700 text-white' : 'bg-gray-50 border-gray-200 text-adv-slate';
+  const input = 'border-gray-300 bg-white text-adv-slate outline-none focus:border-adv-orange';
 
   return (
-    <div className={`rounded-3xl p-5 sm:p-6 shadow-sm border ${box}`}>
-      <div className="flex items-start gap-3 pr-8">
-        <div className="w-9 h-9 rounded-xl bg-orange-500/10 text-adv-orange flex items-center justify-center shrink-0">
-          <Clock className="w-4 h-4" />
-        </div>
-        <div className="min-w-0">
-          <h3 className="text-sm sm:text-base font-black">{t.title}</h3>
-          <p className={`text-xs mt-0.5 ${dark ? 'text-zinc-400' : 'text-gray-500'}`}>{t.desc}</p>
-        </div>
-      </div>
+    <div>
+      <p className="text-[15px] leading-relaxed text-gray-700">{t.desc}</p>
 
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <label className="flex flex-col gap-1 text-[11px] font-bold">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
           {t.time}
           <input
             type="time"
@@ -148,10 +134,10 @@ export default function SlotRequestPanel({
               setTime(e.target.value);
               setError(null);
             }}
-            className={`h-11 rounded-xl border px-3 text-sm font-mono ${input}`}
+            className={`h-12 rounded-xl border px-3 text-base ${input}`}
           />
         </label>
-        <label className="flex flex-col gap-1 text-[11px] font-bold">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
           {t.capacity}
           <input
             type="number"
@@ -159,7 +145,7 @@ export default function SlotRequestPanel({
             inputMode="numeric"
             value={capacity}
             onChange={(e) => setCapacity(e.target.value)}
-            className={`h-11 rounded-xl border px-3 text-sm ${input}`}
+            className={`h-12 rounded-xl border px-3 text-base ${input}`}
           />
         </label>
       </div>
@@ -168,15 +154,15 @@ export default function SlotRequestPanel({
         type="button"
         onClick={() => void add()}
         disabled={busy}
-        className="mt-3 w-full h-11 rounded-xl bg-adv-orange hover:bg-orange-600 text-white text-sm font-black inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+        className="mt-3 w-full h-12 rounded-xl bg-adv-slate text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
       >
-        <Send className="w-4 h-4" /> {busy ? t.sending : t.send}
+        {busy ? t.sending : t.send}
       </button>
 
-      {error && <p className="mt-2 text-xs font-bold text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-sm font-semibold text-red-700">{error}</p>}
 
       {waiting.length > 0 && (
-        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-800">
           <p className="font-black mb-2">{t.waiting}</p>
           <div className="flex flex-wrap gap-2">
             {waiting.map((slot) => (
@@ -196,7 +182,7 @@ export default function SlotRequestPanel({
       )}
 
       {removing.length > 0 && (
-        <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+        <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-[13px] text-rose-800">
           <p className="font-black mb-2">{t.removing}</p>
           <div className="flex flex-wrap gap-2">
             {removing.map((slotTime) => (
@@ -221,7 +207,7 @@ export default function SlotRequestPanel({
 
       {request && request.status !== 'pending' && (
         <div
-          className={`mt-4 rounded-2xl border p-3 text-xs ${
+          className={`mt-4 rounded-2xl border p-3 text-[13px] ${
             request.status === 'approved'
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
               : 'bg-red-50 text-red-700 border-red-200'
