@@ -78,6 +78,7 @@ import HostCard from "../components/HostCard";
 import { OrganizerEventAnalytics } from "../components/OrganizerEventAnalytics";
 import { getSupportSettings } from "../lib/siteSettings";
 import { prepareProfilePhoto } from "../lib/profilePhoto";
+import { smallImage } from "../lib/media";
 
 const LazyScanner = React.lazy(
   () =>
@@ -1789,7 +1790,7 @@ export default function Account() {
                           }`}
                         >
                           <img
-                            src={selectedEvent.image}
+                            src={smallImage(selectedEvent.image)}
                             alt={selectedEvent.title}
                             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                           />

@@ -4,6 +4,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import App from './App.tsx';
 import { LanguageProvider } from './context/LanguageContext.tsx';
 import { SafeBoundary } from './components/SafeBoundary.tsx';
+import { whenIdle } from './lib/whenIdle.ts';
 import './index.css';
 
 // Safe-guard browser dialog APIs in sandboxed iframe environments where they are strictly blocked
@@ -84,7 +85,7 @@ createRoot(document.getElementById('root')!).render(
 
 // Register PWA Service Worker for offline caching and Add to Home Screen
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
+  whenIdle(() => {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/' })
       .then((registration) => {

@@ -67,7 +67,6 @@ import {
 } from "../lib/laosLocations";
 import { useLanguage } from "../context/LanguageContext";
 import { EventMapPicker } from "../components/EventMapPicker";
-import { AdaptiveImage } from "../components/AdaptiveImage";
 import {
   extractDominantColor,
   DEFAULT_FALLBACK_COLORS,
@@ -77,7 +76,7 @@ import {
 import DotsLoader from "../components/DotsLoader";
 import { useAuth } from "../context/AuthContext";
 import { LOGIN_RETURN_KEY } from "../lib/authAccess";
-import { supabase } from "../lib/supabase";
+import { EVENT_PICTURE_SIZES, largeImage, resizedImage } from "../lib/media";
 import { sanitizeHtml } from "../lib/sanitizeHtml";
 import NotFound from "./NotFound";
 import SEO, { SITE_ORIGIN } from "../components/SEO";
@@ -856,12 +855,22 @@ export default function EventDetails({
   const activeGallerySrc =
     galleryImages[activeImageIndex] || event?.image || "";
 
+  // The blurred background and the colour sample need no detail, so they use a tiny copy.
+  const blurredPicture = resizedImage(activeGallerySrc, 64);
+  const mainPicture = largeImage(activeGallerySrc);
+  /** If a resized copy cannot be made, show the original picture. */
+  const showOriginal = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    if (!mainPicture.srcSet || e.currentTarget.src === activeGallerySrc) return;
+    e.currentTarget.removeAttribute("srcset");
+    e.currentTarget.src = activeGallerySrc;
+  };
+
   useEffect(() => {
     if (!activeGallerySrc) return;
-    extractDominantColor(activeGallerySrc, (extracted) => {
+    extractDominantColor(blurredPicture, (extracted) => {
       setHeroColors(extracted);
     });
-  }, [activeGallerySrc]);
+  }, [activeGallerySrc, blurredPicture]);
 
   useEffect(() => {
     setActiveImageIndex(0);
@@ -1597,7 +1606,7 @@ export default function EventDetails({
                     onClick={() => setFullscreenImageIndex(activeImageIndex)}
                   >
                     <img
-                      src={galleryImages[activeImageIndex]}
+                      src={blurredPicture}
                       alt=""
                       aria-hidden="true"
                       className="absolute inset-0 w-full h-full object-cover blur-2xl scale-135 opacity-90 saturate-150 contrast-110 pointer-events-none"
@@ -1606,7 +1615,10 @@ export default function EventDetails({
                       <AnimatePresence mode="wait">
                         <motion.img
                           key={activeImageIndex}
-                          src={galleryImages[activeImageIndex]}
+                          src={mainPicture.src}
+                          srcSet={mainPicture.srcSet}
+                          sizes={EVENT_PICTURE_SIZES}
+                          onError={showOriginal}
                           initial={{ opacity: 0 }}
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
@@ -1736,7 +1748,7 @@ export default function EventDetails({
                     <div
                       className="absolute inset-0 -m-8 bg-cover bg-center blur-3xl opacity-15 select-none pointer-events-none rounded-[40px] transition-opacity duration-500 group-hover/hero:opacity-25"
                       style={{
-                        backgroundImage: `url(${galleryImages[activeImageIndex]})`,
+                        backgroundImage: `url(${blurredPicture})`,
                       }}
                     />
 
@@ -1749,7 +1761,7 @@ export default function EventDetails({
                       onClick={() => setFullscreenImageIndex(activeImageIndex)}
                     >
                       <img
-                        src={galleryImages[activeImageIndex]}
+                        src={blurredPicture}
                         alt=""
                         aria-hidden="true"
                         className="absolute inset-0 w-full h-full object-cover blur-2xl scale-135 opacity-90 saturate-150 contrast-110 pointer-events-none"
@@ -1758,7 +1770,10 @@ export default function EventDetails({
                         <AnimatePresence mode="wait">
                           <motion.img
                             key={activeImageIndex}
-                            src={galleryImages[activeImageIndex]}
+                            src={mainPicture.src}
+                            srcSet={mainPicture.srcSet}
+                            sizes={EVENT_PICTURE_SIZES}
+                            onError={showOriginal}
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Facebook, Globe, Instagram, MessageCircle, Music2, ShieldCheck } from "lucide-react";
 import type { LaoEvent } from "../data/events";
+import { smallImage } from "../lib/media";
 
 type Lang = "en" | "lo" | string;
 
@@ -68,7 +69,7 @@ export default function HostCard({
           <div className="w-16 h-16 rounded-2xl ring-4 ring-white bg-white shadow-md overflow-hidden shrink-0">
             {isImage(event.organizerLogo) ? (
               <img
-                src={event.organizerLogo}
+                src={smallImage(event.organizerLogo)}
                 alt={name}
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"

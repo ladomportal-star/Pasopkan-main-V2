@@ -13,6 +13,7 @@ import { formatEventDateDDMMYYYY } from '../lib/dateFormat';
 import SEO from '../components/SEO';
 import ETicketModal, { type TicketItem } from '../components/ETicketModal';
 import { showConfirmAlert, showErrorAlert } from '../lib/alerts';
+import { smallImage } from '../lib/media';
 
 const translations = {
     en: {
@@ -587,7 +588,7 @@ export default function Dashboard() {
                                             {/* Image Section */}
                       <div className="w-28 sm:w-40 md:w-48 relative shrink-0 overflow-hidden">
                         <img 
-                          src={ticket.event.image || undefined} 
+                          src={smallImage(ticket.event.image)}
                           alt={ticket.event.title}
                           className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />

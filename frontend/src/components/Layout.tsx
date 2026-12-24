@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { ArrowUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Navbar from './Navbar';
 import Footer from './Footer';
+import DotsLoader from './DotsLoader';
+
+const isPhone = () => window.innerWidth <= 768;
 
 export default function Layout() {
   const location = useLocation();
@@ -43,33 +46,17 @@ export default function Layout() {
     window.scrollTo(0, 0);
   };
 
+  // Short and simple on purpose: the next page only appears after the old one has left, and
+  // blurring or scaling a whole page makes phones drop frames.
   const pageVariants = {
-    initial: (dir: number) => {
-      const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
-      if (!isMobile || dir === 0) return { opacity: 0, y: 12, scale: 0.995, filter: 'blur(2px)' };
-      if (dir === 1) return { opacity: 0, x: 50, scale: 0.995 }; 
-      if (dir === -1) return { opacity: 0, x: -50, scale: 0.995 }; 
-      return { opacity: 0, y: 12, scale: 0.995, filter: 'blur(2px)' };
-    },
+    initial: (dir: number) => ({ opacity: 0, x: isPhone() ? dir * 24 : 0 }),
     animate: {
       opacity: 1,
       x: 0,
-      y: 0,
-      scale: 1,
-      filter: 'blur(0px)',
-      transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] },
-      transitionEnd: {
-        transform: 'none',
-        filter: 'none'
-      }
+      transition: { duration: 0.18, ease: 'easeOut' },
+      transitionEnd: { transform: 'none' },
     },
-    exit: (dir: number) => {
-      const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
-      if (!isMobile || dir === 0) return { opacity: 0, y: -8, scale: 0.995, filter: 'blur(2px)', transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } };
-      if (dir === 1) return { opacity: 0, x: -50, scale: 0.995, transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } }; 
-      if (dir === -1) return { opacity: 0, x: 50, scale: 0.995, transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } }; 
-      return { opacity: 0, y: -8, scale: 0.995, filter: 'blur(2px)', transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } };
-    }
+    exit: { opacity: 0, transition: { duration: 0.08 } },
   };
 
   return (
@@ -86,7 +73,10 @@ export default function Layout() {
             exit="exit"
             className="flex-1 flex flex-col w-full h-full"
           >
-            <Outlet />
+            {/* The menu stays in place while the file of the next page downloads. */}
+            <Suspense fallback={<div className="grid min-h-[60vh] place-items-center" role="status"><DotsLoader /></div>}>
+              <Outlet />
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>

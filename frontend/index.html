@@ -15,11 +15,22 @@
     <meta name="apple-mobile-web-app-title" content="Pasopkan" />
     <meta name="application-name" content="Pasopkan" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://images.unsplash.com">
-    <link rel="preload" href="/fonts/Boon-Regular.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap">
+    <link rel="preconnect" href="https://api.pasopkan.la" crossorigin>
+    <link rel="preconnect" href="https://pvycthkyittmgjfczysx.supabase.co">
+    <link rel="preload" href="/fonts/Boon-Regular-lao.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/Boon-Bold-lao.woff2" as="font" type="font/woff2" crossorigin>
+    <!-- The loading dots, also used by the app itself (DotsLoader). They are here so that the
+         page shows something at once, before the app and its styles have downloaded. -->
+    <style>
+      body { margin: 0; }
+      .psk-start { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+      .psk-dots { display: flex; gap: 10px; }
+      .psk-dots i { width: 16px; height: 16px; border-radius: 50%; background: #ff5b00; opacity: 0.5; animation: psk-dot 1.2s ease-in-out infinite; }
+      .psk-dots i:nth-child(2) { animation-delay: 0.15s; }
+      .psk-dots i:nth-child(3) { animation-delay: 0.3s; }
+      .psk-dots i:nth-child(4) { animation-delay: 0.45s; }
+      @keyframes psk-dot { 50% { transform: scale(1.5); opacity: 1; } }
+    </style>
     <!-- Defaults every crawler and link preview sees before JavaScript runs.
          Pages refine these with the SEO component (react-helmet-async). -->
     <title>Pasopkan - Event Tickets &amp; Experiences in Laos</title>
@@ -65,7 +76,8 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="psk-start"><div class="psk-dots"><i></i><i></i><i></i><i></i></div></div></div>
+    <noscript>Pasopkan needs JavaScript. Please turn it on in your browser. ກະລຸນາເປີດໃຊ້ JavaScript ໃນບຣາວເຊີຂອງທ່ານ.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

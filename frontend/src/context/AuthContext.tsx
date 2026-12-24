@@ -1,7 +1,10 @@
 import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
-import { User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { importOrReload } from '../lib/lazyWithRetry';
+import { loadSupabase } from '../lib/loadSupabase';
+import { maySignIn } from '../lib/savedSession';
+import { whenIdle } from '../lib/whenIdle';
 import { safeStorage } from '../lib/storage';
 import { api, BackendUser } from '../lib/api';
 import DotsLoader from '../components/DotsLoader';
@@ -88,10 +91,22 @@ function mergeBackendUser(supabaseUser: User, backendUser: BackendUser): AppUser
   };
 }
 
+/** Whether to hold the page back while a saved sign-in is checked. Without one the page opens
+ *  at once, and a token left behind must be gone before the page makes its first request. */
+function checksSignInFirst(): boolean {
+  if (maySignIn()) return true;
+  safeStorage.removeItem('token');
+  clearLastActivity();
+  return false;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(checksSignInFirst);
+  const checkFirst = useRef(loading);
+  /** Loads the sign-in library and starts following the session; safe to call repeatedly. */
+  const startAuth = useRef<() => Promise<SupabaseClient>>(loadSupabase);
   const navigate = useNavigate();
   const profileVersion = useRef(0);
   const activeAccountId = useRef<string | null>(null);
@@ -110,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const expire = () => {
       clearAccount();
-      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      void loadSupabase().then((supabase) => supabase.auth.signOut({ scope: 'local' })).catch(() => {});
       const currentPath = window.location.pathname + window.location.search + window.location.hash;
       const returnTo = !/^\/(login|register)\/?$/i.test(window.location.pathname) ? currentPath : undefined;
       navigate('/login?reason=expired', {
@@ -134,6 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setLoading(false);
     try {
+      const supabase = await loadSupabase();
       await supabase.auth.signOut({ scope: 'local' });
     } catch (e) {
       console.error('Sign out on idle timeout failed:', e);
@@ -249,23 +265,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       recordUserActivity();
       void fetchAndSetUserProfile(session.user, session.access_token);
     };
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!active || receivedAuthEvent) return;
-      applySession(session);
-      removeEmptyOAuthFragment();
-    }).catch(() => { if (active && !receivedAuthEvent) clearAccount(); });
+    let unsubscribe = () => {};
+    let started: Promise<SupabaseClient> | null = null;
+    const follow = async (supabase: SupabaseClient) => {
+      if (!active) return supabase;
+      // Listen for changes on auth state (sign in, sign out, etc.). The first event is the
+      // session as it is now; signing in waits for it, so it cannot arrive in between.
+      const firstEvent = new Promise<void>((resolve) => {
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+          receivedAuthEvent = true;
+          applySession(session);
+          removeEmptyOAuthFragment();
+          resolve();
+        });
+        unsubscribe = () => subscription.unsubscribe();
+      });
+      const current = supabase.auth.getSession().then(({ data: { session } }) => {
+        if (!active || receivedAuthEvent) return;
+        applySession(session);
+        removeEmptyOAuthFragment();
+      }).catch(() => { if (active && !receivedAuthEvent) clearAccount(); });
+      await Promise.race([firstEvent, current.then(() => new Promise((resolve) => setTimeout(resolve, 1000)))]);
+      return supabase;
+    };
+    const start = (load: () => Promise<SupabaseClient> = loadSupabase) =>
+      (started ??= load().then(follow).catch((error) => {
+        started = null; // Weak internet: the next call tries again.
+        throw error;
+      }));
+    startAuth.current = () => start();
 
-    // Listen for changes on auth state (sign in, sign out, etc.)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      receivedAuthEvent = true;
-      applySession(session);
-      removeEmptyOAuthFragment();
-    });
+    let cancelIdle = () => {};
+    if (checkFirst.current) {
+      start(() => importOrReload(loadSupabase)).catch(() => { if (active) clearAccount(); });
+    } else {
+      // Signed out: only needed later, to sign in here or to follow a sign-in in another tab.
+      cancelIdle = whenIdle(() => void start().catch(() => {}));
+    }
 
     return () => {
       active = false;
       profileVersion.current += 1;
-      subscription.unsubscribe();
+      cancelIdle();
+      unsubscribe();
     };
   }, []);
 
@@ -303,6 +345,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /** Reload a role changed by PskAdmin without asking the user to sign out. */
   const refreshProfile = useCallback(async () => {
+    const supabase = await startAuth.current();
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
     if (sessionError || !session || session.user.is_anonymous) {
       throw new Error('Please sign in again to check your account status.');
@@ -329,6 +372,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    *  verified via OTP (see /api/otp/verify). Same identity every time the
    *  same phone number signs in — not a fresh anonymous user. */
   const loginWithPhoneSession = async (session: { accessToken: string; refreshToken: string }) => {
+    const supabase = await startAuth.current();
     setLoading(true);
     try {
       const { error } = await supabase.auth.setSession({
@@ -347,6 +391,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /** Leaves for Google's page. `loading` stays off: it hides the whole site, and pressing Back
    *  on Google's page can restore this one as it was left, which would hide it for good. */
   const loginWithGoogle = async () => {
+    const supabase = await startAuth.current();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -364,6 +409,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     profileVersion.current += 1;
     clearLastActivity();
     try {
+      const supabase = await loadSupabase();
       await supabase.auth.signOut();
     } catch (error) {
       console.error('Sign out failed', error);

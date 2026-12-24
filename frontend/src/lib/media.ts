@@ -98,3 +98,20 @@ export function cardImage(url: string): { src: string; srcSet?: string } {
   }
   return { src: url };
 }
+
+/** The small copy of a picture for lists and thumbnails; undefined when there is no picture. */
+export const smallImage = (url: string | null | undefined): string | undefined =>
+  url ? resizedImage(url, 400) : undefined;
+
+/** How wide the home slides and the event picture are shown, for the browser's choice of size. */
+export const HERO_SIZES = '(max-width: 768px) 600px, (max-width: 1200px) 1200px, 100vw';
+export const EVENT_PICTURE_SIZES = '(max-width: 1023px) 100vw, 700px';
+
+/** src/srcSet for a large picture (home slides, event page). Other URLs are returned unchanged. */
+export function largeImage(url: string): { src: string; srcSet?: string } {
+  if (!SUPABASE_PUBLIC_IMAGE.test(url)) return { src: url };
+  return {
+    src: resizedImage(url, 1200),
+    srcSet: [800, 1200, 1600].map((width) => `${resizedImage(url, width)} ${width}w`).join(', '),
+  };
+}

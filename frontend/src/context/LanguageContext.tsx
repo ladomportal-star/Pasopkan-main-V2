@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { setAdminLanguage } from '../lib/adminI18n';
+import { setAdminLanguage } from '../lib/adminI18n/language';
 
 type Language = 'en' | 'lo';
 

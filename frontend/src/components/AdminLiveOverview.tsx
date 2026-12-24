@@ -1,8 +1,11 @@
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Banknote, CalendarDays, Download, ReceiptText, RotateCcw, ShoppingBag } from "lucide-react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button, Card, CardHeader, EmptyState, Segmented, StatCard, StatGrid } from "./admin/AdminUI";
 import { categoryName, tr, trAs } from "../lib/adminI18n";
+import { lazyWithRetry } from "../lib/lazyWithRetry";
+
+/** The chart library is large, so it is downloaded after the figures are on the screen. */
+const DailySalesChart = lazyWithRetry(() => import("./charts/DailySalesChart"));
 
 export type AdminAnalytics = {
   daily: { day: string; tickets: number; revenueKip: number }[];
@@ -36,10 +39,6 @@ const laosDay = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
-const shortDate = (day: string) =>
-  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
-    new Date(`${day}T00:00:00Z`),
-  );
 const timeAgo = (iso: string) => {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (minutes < 1) return tr("ຫາກໍ່");
@@ -157,38 +156,9 @@ export default function AdminLiveOverview({
                 </div>
               </div>
               <div className="mt-3 h-64 w-full" role="img" aria-label={tr("ປີ້ທີ່ຂາຍໄດ້ຕໍ່ວັນ ໃນ {0} ວັນທີ່ຜ່ານມາ", range)}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={series} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke="#f1f5f9" />
-                    <XAxis
-                      dataKey="day"
-                      tickFormatter={shortDate}
-                      fontSize={11}
-                      tick={{ fill: "#64748b" }}
-                      tickLine={false}
-                      axisLine={{ stroke: "#e2e8f0" }}
-                      minTickGap={24}
-                    />
-                    <YAxis allowDecimals={false} fontSize={11} tick={{ fill: "#64748b" }} tickLine={false} axisLine={false} width={44} />
-                    <Tooltip
-                      cursor={{ stroke: "#cbd5e1", strokeWidth: 1 }}
-                      contentStyle={{ fontSize: 13, borderRadius: 8, border: "1px solid #e2e8f0", boxShadow: "0 4px 12px rgba(15,23,42,.08)" }}
-                      labelFormatter={(day) => shortDate(String(day))}
-                      formatter={(value, _name, item) => [
-                        tr("{0} ໃບ · {1}", formatNumber(Number(value ?? 0)), formatKip(Number(item?.payload?.revenueKip ?? 0))),
-                        tr("ປີ້"),
-                      ]}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="tickets"
-                      stroke={SERIES}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 4, stroke: "#fff", strokeWidth: 2 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                <Suspense fallback={null}>
+                  <DailySalesChart series={series} />
+                </Suspense>
               </div>
             </>
           ) : (

@@ -30,15 +30,9 @@ import { listAllPublicEvents } from '../lib/publicEvents';
 import { fromBackendEvent } from '../lib/eventPayload';
 import { getHomeHeroSettings, heroObjectPosition, type HomeHeroSettings } from '../lib/siteSettings';
 import SEO from '../components/SEO';
-import { resizedImage } from '../lib/media';
+import { HERO_SIZES, largeImage } from '../lib/media';
+import { whenIdle } from '../lib/whenIdle';
 import { isEventPast } from '../lib/dateFormat';
-
-const HERO_SIZES = "(max-width: 768px) 600px, (max-width: 1200px) 1200px, 100vw";
-/** Resized hero candidates for Supabase-hosted slides; undefined for other URLs. */
-function heroSrcSet(url: string): string | undefined {
-  if (resizedImage(url, 800) === url) return undefined;
-  return `${resizedImage(url, 800)} 800w, ${resizedImage(url, 1200)} 1200w, ${resizedImage(url, 1600)} 1600w`;
-}
 
 const translations = {
   en: {
@@ -460,26 +454,23 @@ export default function Home() {
     };
   }, []);
 
-  // Preload only configured homepage slides.
-  useEffect(() => {
-    const isMobile = window.innerWidth <= 768;
-    const width = isMobile ? '600' : '2070';
-    heroSlides.forEach((slide) => {
-      if (slide.image) {
-        const img = new Image();
-        if (slide.image.includes('images.unsplash.com')) {
-          img.src = `${slide.image}&w=${width}`;
-        } else if (resizedImage(slide.image, 800) !== slide.image) {
-          // Same candidates as the rendered slide, so the browser reuses the download.
-          img.sizes = HERO_SIZES;
-          img.srcset = heroSrcSet(slide.image);
-          img.src = resizedImage(slide.image, 1200);
-        } else {
-          img.src = slide.image;
-        }
+  // Fetch the other slides ahead, but only after the pictures people see first.
+  const [firstSlideShown, setFirstSlideShown] = useState(false);
+  useEffect(
+    () => whenIdle(() => heroSlides.slice(1).forEach((slide) => {
+      const img = new Image();
+      if (slide.image.includes('images.unsplash.com')) {
+        img.src = `${slide.image}&w=${window.innerWidth <= 768 ? '600' : '2070'}`;
+        return;
       }
-    });
-  }, [heroSlides]);
+      // Same candidates as the rendered slide, so the browser reuses the download.
+      const picture = largeImage(slide.image);
+      img.sizes = HERO_SIZES;
+      if (picture.srcSet) img.srcset = picture.srcSet;
+      img.src = picture.src;
+    })),
+    [heroSlides],
+  );
 
   // Rotate slides using the interval configured in PskAdmin.
   useEffect(() => {
@@ -572,12 +563,12 @@ export default function Home() {
             <AnimatePresence mode="wait">
               {currentSlide && failedHeroImage !== currentSlide.image && <motion.img
                 key={currentSlide.id}
-                src={isUnsplash ? `${currentSlide.image}&w=1200` : resizedImage(currentSlide.image, 1200)}
+                src={isUnsplash ? `${currentSlide.image}&w=1200` : largeImage(currentSlide.image).src}
                 srcSet={isUnsplash ? `${currentSlide.image}&w=600 600w,
                          ${currentSlide.image}&w=1200 1200w,
-                         ${currentSlide.image}&w=2070 2000w` : heroSrcSet(currentSlide.image)}
+                         ${currentSlide.image}&w=2070 2000w` : largeImage(currentSlide.image).srcSet}
                 sizes={HERO_SIZES}
-                initial={{ opacity: 0 }}
+                initial={{ opacity: firstSlideShown ? 0 : 1 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3, ease: "linear" }}
@@ -587,7 +578,8 @@ export default function Home() {
                   '--hero-pos-desktop': currentSlide.desktopPosition,
                 } as React.CSSProperties}
                 alt={currentSlide.title}
-                onError={() => setFailedHeroImage(currentSlide.image)}
+                onLoad={() => setFirstSlideShown(true)}
+                onError={() => { setFailedHeroImage(currentSlide.image); setFirstSlideShown(true); }}
                 fetchPriority="high"
               />}
             </AnimatePresence>

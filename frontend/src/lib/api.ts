@@ -3,28 +3,13 @@
 // the Railway origin (for example https://api.pasopkan.la).
 // Helpers are non-throwing by default: failures resolve to `{ ok: false, ... }`.
 // Pass `{ throwOnError: true }` to get an exception instead.
+import { apiUrl } from "./apiBase";
+import { requestHeaders, takeEarlyRequest } from "./earlyRequests";
 import { safeStorage } from "./storage";
 import { prepareMedia, publicMediaUrl, resolveMedia } from "./media";
 import { SESSION_EXPIRED_EVENT, recordUserActivity } from "./authAccess";
 
-const configuredApiOrigin = String(import.meta.env.VITE_API_URL ?? "").trim();
-
-if (configuredApiOrigin && !/^https?:\/\//i.test(configuredApiOrigin)) {
-  throw new Error(
-    "VITE_API_URL must be an absolute http(s) origin, for example https://api.pasopkan.la",
-  );
-}
-
-const apiOrigin = configuredApiOrigin.replace(/\/+$/, "");
-
-/** Fully-qualified in production; same-origin in local development. */
-export const API_BASE_URL = `${apiOrigin}/api`;
-
-/** Build an API URL without duplicating or omitting the `/api` prefix. */
-export function apiUrl(path: string): string {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return `${API_BASE_URL}${normalizedPath}`;
-}
+export { API_BASE_URL, apiUrl } from "./apiBase";
 
 /** New time slots an organizer asked to add to a live booking event. */
 export interface SlotRequest {
@@ -270,15 +255,10 @@ async function request<T>(
   body?: unknown,
   opts: RequestOptions = {},
 ): Promise<ApiResult<T>> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
   const token = authToken(opts.token);
+  const headers = requestHeaders(token, body !== undefined);
   if (opts.staffKey) headers["X-Staff-Key"] = opts.staffKey;
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-    recordUserActivity();
-  }
+  if (token) recordUserActivity();
 
   try {
     const mediaRequest = path.startsWith("/media");
@@ -295,12 +275,12 @@ async function request<T>(
             throw new Error("Image upload returned no reference");
           return result.data.reference;
         });
-    const res = await fetch(apiUrl(path), {
-      method,
-      headers,
-      body: payload === undefined ? undefined : JSON.stringify(payload),
-      signal: opts.signal,
-    });
+    const url = apiUrl(path);
+    const sent = payload === undefined ? undefined : JSON.stringify(payload);
+    const early = opts.staffKey ? null : await takeEarlyRequest(method, url, token, sent);
+    const res =
+      early ??
+      (await fetch(url, { method, headers, body: sent, signal: opts.signal }));
 
     const text = await res.text();
     let data: T | null = null;

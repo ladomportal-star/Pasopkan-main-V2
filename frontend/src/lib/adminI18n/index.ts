@@ -1,23 +1,16 @@
-import { ADMIN_EN } from "./en";
-
 /**
  * PskAdmin text is written in Lao; English comes from ADMIN_EN, keyed by the Lao text.
  * LanguageProvider sets the active language before its children render, and the
  * dashboard reads useLanguage(), so a language switch re-renders every admin screen.
  */
-let active: "lo" | "en" = "lo";
+import { ADMIN_EN } from "./en";
+import { adminLanguage } from "./language";
 
-export function setAdminLanguage(lang: "lo" | "en") {
-  active = lang;
-}
-
-export function adminLanguage() {
-  return active;
-}
+export { adminLanguage } from "./language";
 
 /** Locale for numbers and dates on admin screens. */
 export function adminLocale() {
-  return active === "en" ? "en-GB" : "lo-LA";
+  return adminLanguage() === "en" ? "en-GB" : "lo-LA";
 }
 
 /**
@@ -25,7 +18,7 @@ export function adminLocale() {
  * Missing English falls back to Lao, so nothing ever shows blank.
  */
 export function tr(lao: string, ...values: Array<string | number>): string {
-  const text = active === "en" ? (ADMIN_EN[lao] ?? lao) : lao;
+  const text = adminLanguage() === "en" ? (ADMIN_EN[lao] ?? lao) : lao;
   return values.length
     ? text.replace(/\{(\d+)\}/g, (match, i: string) => (values[Number(i)] ?? match).toString())
     : text;
@@ -33,7 +26,7 @@ export function tr(lao: string, ...values: Array<string | number>): string {
 
 /** For a Lao word whose English depends on context (e.g. singular vs plural). */
 export function trAs(lao: string, english: string): string {
-  return active === "en" ? english : lao;
+  return adminLanguage() === "en" ? english : lao;
 }
 
 /** Same names the public site uses for the stored English category keys. */
@@ -47,5 +40,5 @@ const CATEGORY_NAMES: Record<string, { en: string; lo: string }> = {
 
 export function categoryName(category: string | null | undefined): string {
   if (!category) return "";
-  return CATEGORY_NAMES[category]?.[active] ?? category;
+  return CATEGORY_NAMES[category]?.[adminLanguage()] ?? category;
 }

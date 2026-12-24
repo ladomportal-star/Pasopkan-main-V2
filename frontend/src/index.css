@@ -23,13 +23,16 @@ body {
 }
 
 /* Boon (Lao/Thai UI font), self-hosted. Only Regular and Bold ship: the browser
-   uses the nearest of the two for 500/600 instead of downloading two more files. */
+   uses the nearest of the two for 500/600 instead of downloading two more files.
+   Each is cut in two: the letters every page uses (Lao, English, ₭), and the rest (Thai,
+   Vietnamese, symbols), which the browser downloads only for a page that contains them. */
 @font-face {
   font-family: 'BoonHome';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/fonts/Boon-Regular.woff2') format('woff2');
+  src: url('/fonts/Boon-Regular-lao.woff2') format('woff2');
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0E80-0EFF, U+200B-200D, U+2010-2015, U+2018-201E, U+2020-2022, U+2026, U+202F, U+2039-203A, U+2060, U+20AD, U+2122, U+2190-2193, U+2212, U+25CC, U+FEFF;
 }
 
 @font-face {
@@ -37,7 +40,26 @@ body {
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('/fonts/Boon-Bold.woff2') format('woff2');
+  src: url('/fonts/Boon-Bold-lao.woff2') format('woff2');
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0E80-0EFF, U+200B-200D, U+2010-2015, U+2018-201E, U+2020-2022, U+2026, U+202F, U+2039-203A, U+2060, U+20AD, U+2122, U+2190-2193, U+2212, U+25CC, U+FEFF;
+}
+
+@font-face {
+  font-family: 'BoonHome';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Boon-Regular-ext.woff2') format('woff2');
+  unicode-range: U+0100-0DFF, U+0E00-0E7F, U+1E00-1EFF, U+2000-200A, U+200E-200F, U+2016-2017, U+201F, U+2023-2025, U+2027-202E, U+2030-2038, U+203B-205F, U+2061-20AC, U+20AE-2121, U+2123-218F, U+2194-2211, U+2213-25CB, U+25CD-27FF, U+F880-F8FF, U+FB01-FB02;
+}
+
+@font-face {
+  font-family: 'BoonHome';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Boon-Bold-ext.woff2') format('woff2');
+  unicode-range: U+0100-0DFF, U+0E00-0E7F, U+1E00-1EFF, U+2000-200A, U+200E-200F, U+2016-2017, U+201F, U+2023-2025, U+2027-202E, U+2030-2038, U+203B-205F, U+2061-20AC, U+20AE-2121, U+2123-218F, U+2194-2211, U+2213-25CB, U+25CD-27FF, U+F880-F8FF, U+FB01-FB02;
 }
 
 /* Phetsarath (official Lao font, OFL), self-hosted for the PskAdmin dashboard only.
