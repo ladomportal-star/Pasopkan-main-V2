@@ -8,7 +8,7 @@ import {
 } from "../../frontend/src/lib/earlyRequests.ts";
 import { largeImage, resizedImage, smallImage } from "../../frontend/src/lib/media.ts";
 import { freshToken, maySignIn } from "../../frontend/src/lib/savedSession.ts";
-import { startPlan } from "../../frontend/src/lib/startPlan.ts";
+import { LOGIN_PICTURE_PATH, startPlan } from "../../frontend/src/lib/startPlan.ts";
 
 const URL_ = "https://api.example.com/api/events?limit=100";
 const jwt = (exp: number) => `x.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.y`;
@@ -84,7 +84,7 @@ describe("what an opened address loads first", () => {
   it("asks for account data only when someone may be signed in", () => {
     expect(startPlan("/dashboard", true)).toEqual({ page: "Dashboard", data: ["/tickets"] });
     for (const path of ["/dashboard", "/checkout", "/account", "/PskAdmin"]) {
-      expect(startPlan(path, false)).toEqual({ page: "Login", data: [] });
+      expect(startPlan(path, false)).toEqual({ page: "Login", data: [LOGIN_PICTURE_PATH] });
     }
   });
 });

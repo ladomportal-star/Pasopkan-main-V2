@@ -9,7 +9,7 @@ import { apiUrl } from './lib/apiBase';
 import { startEarlyRequest } from './lib/earlyRequests';
 import { EVENT_PICTURE_SIZES, HERO_SIZES, largeImage, publicMediaUrl } from './lib/media';
 import { freshToken, maySignIn } from './lib/savedSession';
-import { HOME_HERO_PATH, startPlan, type StartPage } from './lib/startPlan';
+import { COMPUTER_SCREEN, HOME_HERO_PATH, LOGIN_PICTURE_PATH, startPlan, type StartPage } from './lib/startPlan';
 
 declare const __PAGE_FILES__: Record<StartPage | 'signIn', string[]>;
 
@@ -51,12 +51,14 @@ function start() {
   if (returning && !token) return;
   if (token) void startEarlyRequest('POST', apiUrl('/account/sync'), token, '{}');
   for (const path of plan.data) {
+    if (path === LOGIN_PICTURE_PATH && !window.matchMedia(COMPUTER_SCREEN).matches) continue;
     const answer = startEarlyRequest('GET', apiUrl(path), token);
-    if (path !== HOME_HERO_PATH && plan.page !== 'EventDetails') continue;
+    if (path !== HOME_HERO_PATH && path !== LOGIN_PICTURE_PATH && plan.page !== 'EventDetails') continue;
     void answer
       .then((response) => (response?.ok ? response.clone().json() : null))
       .then((body) => {
         if (path === HOME_HERO_PATH) fetchPicture(body?.data?.slides?.[0]?.imageUrl, HERO_SIZES);
+        else if (path === LOGIN_PICTURE_PATH) fetchPicture(body?.data?.imageUrl, '50vw');
         else {
           const cover = String(body?.event?.coverImageUrl ?? '');
           fetchPicture(publicMediaUrl(cover, import.meta.env.VITE_SUPABASE_URL) ?? cover, EVENT_PICTURE_SIZES);

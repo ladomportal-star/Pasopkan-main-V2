@@ -40,3 +40,14 @@ lost the chosen ticket after signing in with Google.
   and is removed once used. Without it, the guest returns to the event page as before.
 - Cancelling at Google brings the guest back to this page with a message.
 - `OtpInput` becomes one real field drawn as six boxes. The event-submission dialog shares it.
+
+## Picture on the left side (added later)
+
+- An admin can put a picture on the left side of the computer page: Site settings → Login
+  Picture (`login_picture` site setting). Without one, the orange ticket above stays.
+- The logo and one sentence (Lao and English, 90 letters at most) lie on top, and can be turned
+  off when the picture already has them. A guest coming from an event always sees that event.
+- The picture fills the side, so its edges are cut differently on each screen. The admin page
+  shows a computer and a tablet, and offers a template (1800 × 1800 px).
+- Phones neither show nor download it. If it cannot be loaded, the orange ticket shows.
+- `LoginSide` draws the side both on the login page and in the admin preview.

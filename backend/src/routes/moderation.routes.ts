@@ -1347,8 +1347,21 @@ const siteSettingKeyParam = z.object({
     "privacy_policy",
     "organizer_terms",
     "home_hero",
+    "login_picture",
     "ticket_sponsors",
   ]),
+});
+
+/** The left side of the login page: a picture (or none), and the words on top of it. */
+const loginPictureSchema = z.strictObject({
+  imageUrl: z.union([
+    z.literal(""),
+    z.url({ protocol: /^https$/ }).max(2000),
+    z.string().regex(/^data:image\/(png|jpeg|webp);base64,/, "Use a JPG, PNG or WebP picture"),
+  ]),
+  showText: z.boolean(),
+  text_en: z.string().trim().max(90),
+  text_lo: z.string().trim().max(90),
 });
 
 async function loadStoredBlogs(client: {
@@ -1742,7 +1755,13 @@ router.put(
 
     // Store uploaded images in Storage and keep only their public URL in the setting,
     // so the public settings response stays small and the images can be cached.
-    const data = await moveInlineImages(req.body.data as Record<string, unknown>, req.user!.uid);
+    let received = req.body.data as Record<string, unknown>;
+    if (req.params.key === "login_picture") {
+      const picture = loginPictureSchema.safeParse(received);
+      if (!picture.success) throw new HttpError(400, "The login picture settings are not valid");
+      received = picture.data;
+    }
+    const data = await moveInlineImages(received, req.user!.uid);
 
     const saved = await db.$transaction(async (tx) => {
       const previous = await tx.siteSetting.findUnique({ where: { id: req.params.key } });
