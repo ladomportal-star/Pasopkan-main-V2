@@ -120,6 +120,10 @@ export async function endSalesPause(eventId: string, uid: string) {
     await lockEvent(tx, eventId);
     const { actor, event } = await managedEvent(tx, eventId, uid);
     const row = await tx.siteSetting.findUnique({ where: { id: keyFor(eventId) } });
+    // An admin only opens paused sales. The organizer may have opened them first and asked again
+    // since, and that new request must not disappear.
+    if (!event.salesPausedAt && event.organizer.userId !== actor.id)
+      throw new HttpError(409, "Ticket sales are already open");
     if (!event.salesPausedAt && !row) return;
     if (event.salesPausedAt && asRequest(row?.data)?.byAdmin && actor.role !== "admin")
       throw new HttpError(403, "An admin paused these sales; ask the Pasopkan team to open them");

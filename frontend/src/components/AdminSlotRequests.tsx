@@ -5,7 +5,7 @@ import { api, type AdminSlotRequest } from "../lib/api";
 import { tr } from "../lib/adminI18n";
 
 /** Admin list of new time slots that organizers asked to add to live booking events. */
-export default function AdminSlotRequests({ onChange }: { onChange?: (count: number) => void }) {
+export default function AdminSlotRequests({ reloadKey, onChange }: { reloadKey?: number; onChange?: (count: number) => void }) {
   const [requests, setRequests] = useState<AdminSlotRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export default function AdminSlotRequests({ onChange }: { onChange?: (count: num
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reloadKey]);
 
   const review = async (eventId: string, approve: boolean) => {
     if (busy) return;

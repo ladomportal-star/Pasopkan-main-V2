@@ -8,7 +8,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { ChevronDown, ChevronRight, Download, Eye } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import { LaoEvent } from "../data/events";
 import { api, OrganizerAnalyticsEvent } from "../lib/api";
 
@@ -16,7 +16,9 @@ interface OrganizerEventAnalyticsProps {
   events: LaoEvent[];
   lang: "en" | "lo";
   currency?: string;
-  onSelectEventForModal?: (event: LaoEvent) => void;
+  /** Inside Manage Event: the event chosen at the top of that page. */
+  eventId: string;
+  onSelectEvent: (eventId: string) => void;
 }
 
 const GENDERS = [
@@ -63,12 +65,12 @@ const Card: React.FC<{
   children: React.ReactNode;
 }> = ({ title, note, action, className = "", children }) => (
   <section
-    className={`min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 ${className}`}
+    className={`min-w-0 rounded-2xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 ${className}`}
   >
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-base font-bold text-adv-slate">{title}</h3>
-        {note && <p className="mt-0.5 text-sm text-gray-600">{note}</p>}
+        <h3 className="text-base font-bold text-adv-slate dark:text-white">{title}</h3>
+        {note && <p className="mt-0.5 text-sm text-gray-600 dark:text-zinc-400">{note}</p>}
       </div>
       {action}
     </div>
@@ -83,23 +85,23 @@ const Tile: React.FC<{
   note: string;
   meter?: number;
 }> = ({ label, value, unit, note, meter }) => (
-  <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
-    <p className="text-sm text-gray-600">{label}</p>
-    <p className="mt-1 text-xl font-bold leading-tight text-adv-slate [overflow-wrap:anywhere] sm:text-2xl">
+  <div className="min-w-0 rounded-2xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5">
+    <p className="text-sm text-gray-600 dark:text-zinc-400">{label}</p>
+    <p className="mt-1 text-xl font-bold leading-tight text-adv-slate dark:text-white [overflow-wrap:anywhere] sm:text-2xl">
       {value}{" "}
       {unit && (
-        <span className="text-sm font-medium text-gray-600">{unit}</span>
+        <span className="text-sm font-medium text-gray-600 dark:text-zinc-400">{unit}</span>
       )}
     </p>
     {meter !== undefined && (
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-orange-100">
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-orange-100 dark:bg-zinc-800">
         <div
           className="h-full rounded-full bg-adv-orange"
           style={{ width: `${Math.min(100, meter)}%` }}
         />
       </div>
     )}
-    <p className="mt-2 text-sm text-gray-600">{note}</p>
+    <p className="mt-2 text-sm text-gray-600 dark:text-zinc-400">{note}</p>
   </div>
 );
 
@@ -110,38 +112,42 @@ const Columns: React.FC<{
   format?: (value: number) => string;
 }> = ({ data, name, format = (value) => value.toLocaleString() }) => (
   <>
-    <div className="h-52 w-full" aria-hidden="true">
+    <div
+      className="h-52 w-full [--chart-ink:#4B5563] [--chart-line:#E5E7EB] [--chart-strong:#222222] [--chart-surface:#ffffff] dark:[--chart-ink:#A1A1AA] dark:[--chart-line:#3F3F46] dark:[--chart-strong:#ffffff] dark:[--chart-surface:#18181B]"
+      aria-hidden="true"
+    >
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
           margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
           accessibilityLayer={false}
         >
-          <CartesianGrid stroke="#F1F5F9" vertical={false} />
+          <CartesianGrid stroke="var(--chart-line)" vertical={false} />
           <XAxis
             dataKey="label"
-            tick={{ fill: "#4B5563", fontSize: 12 }}
+            tick={{ fill: "var(--chart-ink)", fontSize: 12 }}
             tickLine={false}
-            axisLine={{ stroke: "#E5E7EB" }}
+            axisLine={{ stroke: "var(--chart-line)" }}
             minTickGap={8}
           />
           <YAxis
             allowDecimals={false}
             width={44}
-            tick={{ fill: "#4B5563", fontSize: 12 }}
+            tick={{ fill: "var(--chart-ink)", fontSize: 12 }}
             tickLine={false}
             axisLine={false}
             tickFormatter={shortKip}
           />
           <Tooltip
-            cursor={{ fill: "#F3F4F6" }}
+            cursor={{ fill: "var(--chart-line)" }}
             contentStyle={{
               borderRadius: 12,
-              border: "1px solid #E5E7EB",
+              border: "1px solid var(--chart-line)",
+              backgroundColor: "var(--chart-surface)",
               fontSize: 14,
             }}
-            labelStyle={{ color: "#4B5563" }}
-            itemStyle={{ color: "#222222", fontWeight: 700 }}
+            labelStyle={{ color: "var(--chart-ink)" }}
+            itemStyle={{ color: "var(--chart-strong)", fontWeight: 700 }}
             formatter={(value: number) => [format(value), name]}
           />
           <Bar
@@ -163,15 +169,16 @@ const Columns: React.FC<{
 );
 
 const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="rounded-xl bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
+  <p className="rounded-xl bg-gray-50 dark:bg-zinc-800/60 px-4 py-8 text-center text-sm text-gray-600 dark:text-zinc-400">
     {children}
   </p>
 );
 
 export const OrganizerEventAnalytics: React.FC<
   OrganizerEventAnalyticsProps
-> = ({ events, lang, currency = "₭", onSelectEventForModal }) => {
-  const [selectedEventId, setSelectedEventId] = useState<string>("all");
+> = ({ events, lang, currency = "₭", eventId, onSelectEvent }) => {
+  const [allEvents, setAllEvents] = useState(false);
+  const selectedEventId = allEvents ? "all" : eventId;
   const [metric, setMetric] = useState<"revenue" | "tickets">("revenue");
   const [showAllEvents, setShowAllEvents] = useState(false);
   const [backendEvents, setBackendEvents] = useState<OrganizerAnalyticsEvent[]>(
@@ -390,8 +397,8 @@ export const OrganizerEventAnalytics: React.FC<
         role={loadState === "error" ? "alert" : "status"}
         className={`rounded-2xl border p-5 text-sm font-semibold flex flex-wrap items-center justify-between gap-3 ${
           loadState === "error"
-            ? "border-red-200 bg-red-50 text-red-700"
-            : "border-gray-200 bg-white text-gray-600"
+            ? "border-red-200 bg-red-50 text-red-700 dark:text-red-300"
+            : "border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-gray-600 dark:text-zinc-400"
         }`}
       >
         {loadState === "loading"
@@ -452,43 +459,34 @@ export const OrganizerEventAnalytics: React.FC<
       {/* Which event, and what to do with it */}
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full min-w-0 sm:w-80">
-            <select
-              id="organizer-event-graph-filter"
-              aria-label={lo ? "ເລືອກກິດຈະກຳ" : "Choose an event"}
-              value={selectedEvent ? selectedEventId : "all"}
-              onChange={(e) => setSelectedEventId(e.target.value)}
-              className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-xl border border-gray-300 bg-white pl-4 pr-10 text-base font-semibold text-adv-slate focus:outline-none focus:ring-2 focus:ring-adv-orange sm:text-sm"
-            >
-              <option value="all">
-                {lo ? "ທຸກກິດຈະກຳ" : "All events"} ({eventRows.length})
-              </option>
-              {events.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.title}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-600"
-            />
-          </div>
-          {selectedEvent && onSelectEventForModal && (
-            <button
-              type="button"
-              onClick={() => onSelectEventForModal(selectedEvent)}
-              className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-adv-slate hover:bg-gray-50 sm:flex-none"
-            >
-              <Eye aria-hidden="true" className="h-4 w-4" />
-              {lo ? "ເບິ່ງລາຍລະອຽດ" : "Event Details"}
-            </button>
+          {events.length > 1 && (
+              <div className="flex w-full rounded-xl bg-gray-100 dark:bg-zinc-800 p-1 sm:w-auto">
+                {[false, true].map((all) => (
+                  <button
+                    key={String(all)}
+                    type="button"
+                    aria-pressed={allEvents === all}
+                    onClick={() => setAllEvents(all)}
+                    className={`min-h-10 flex-1 cursor-pointer whitespace-nowrap rounded-lg px-4 text-sm font-semibold ${
+                      allEvents === all
+                        ? "bg-white dark:bg-zinc-600 text-adv-slate dark:text-white shadow-sm"
+                        : "text-gray-600 dark:text-zinc-400 hover:text-adv-slate"
+                    }`}
+                  >
+                    {all
+                      ? `${lo ? "ທຸກກິດຈະກຳ" : "All events"} (${eventRows.length})`
+                      : lo
+                        ? "ກິດຈະກຳນີ້"
+                        : "This event"}
+                  </button>
+                ))}
+              </div>
           )}
           <button
             type="button"
             onClick={handleExportCSV}
             id="export-organizer-analytics-csv"
-            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-adv-slate hover:bg-gray-50 sm:flex-none"
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-4 text-sm font-semibold text-adv-slate dark:text-white hover:bg-gray-50 dark:hover:bg-zinc-800 sm:flex-none"
           >
             <Download aria-hidden="true" className="h-4 w-4" />
             {lo ? "ດາວໂຫຼດ CSV" : "Download CSV"}
@@ -497,7 +495,7 @@ export const OrganizerEventAnalytics: React.FC<
         {updated && (
           <p
             role="status"
-            className={`mt-2 text-sm ${refreshFailed ? "font-semibold text-red-700" : "text-gray-600"}`}
+            className={`mt-2 text-sm ${refreshFailed ? "font-semibold text-red-700 dark:text-red-300" : "text-gray-600 dark:text-zinc-400"}`}
           >
             {refreshFailed
               ? lo
@@ -576,7 +574,7 @@ export const OrganizerEventAnalytics: React.FC<
               : undefined
           }
           action={
-            <div className="flex rounded-xl bg-gray-100 p-1">
+            <div className="flex rounded-xl bg-gray-100 dark:bg-zinc-800 p-1">
               {(["revenue", "tickets"] as const).map((key) => (
                 <button
                   key={key}
@@ -585,8 +583,8 @@ export const OrganizerEventAnalytics: React.FC<
                   onClick={() => setMetric(key)}
                   className={`min-h-9 cursor-pointer rounded-lg px-3 text-sm font-semibold ${
                     metric === key
-                      ? "bg-white text-adv-slate shadow-sm"
-                      : "text-gray-600 hover:text-adv-slate"
+                      ? "bg-white dark:bg-zinc-600 text-adv-slate dark:text-white shadow-sm"
+                      : "text-gray-600 dark:text-zinc-400 hover:text-adv-slate"
                   }`}
                 >
                   {key === "revenue"
@@ -634,13 +632,13 @@ export const OrganizerEventAnalytics: React.FC<
               {tiers.map((tier, idx) => (
                 <li key={idx}>
                   <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="min-w-0 truncate font-semibold text-adv-slate">
+                    <span className="min-w-0 truncate font-semibold text-adv-slate dark:text-white">
                       {tier.name}
                     </span>
-                    <span className="shrink-0 font-semibold text-adv-slate">
+                    <span className="shrink-0 font-semibold text-adv-slate dark:text-white">
                       {tier.sold.toLocaleString()}
                       {tier.total !== null && (
-                        <span className="font-normal text-gray-600">
+                        <span className="font-normal text-gray-600 dark:text-zinc-400">
                           {" "}
                           / {tier.total.toLocaleString()}
                         </span>
@@ -653,7 +651,7 @@ export const OrganizerEventAnalytics: React.FC<
                       style={{ width: `${percent(tier.sold, mostSold)}%` }}
                     />
                   </div>
-                  <p className="mt-1 text-sm text-gray-600">
+                  <p className="mt-1 text-sm text-gray-600 dark:text-zinc-400">
                     {money(tier.revenue)}
                   </p>
                 </li>
@@ -680,19 +678,17 @@ export const OrganizerEventAnalytics: React.FC<
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedEventId(String(event.id));
-                    document
-                      .getElementById("organizer-event-graph-filter")
-                      ?.focus();
+                    setAllEvents(false);
+                    onSelectEvent(String(event.id));
                   }}
-                  className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-gray-50"
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-gray-50 dark:hover:bg-zinc-800"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 truncate text-sm font-semibold text-adv-slate">
+                      <span className="min-w-0 truncate text-sm font-semibold text-adv-slate dark:text-white">
                         {event.title}
                       </span>
-                      <span className="shrink-0 text-sm font-semibold text-adv-slate">
+                      <span className="shrink-0 text-sm font-semibold text-adv-slate dark:text-white">
                         {money(rec.grossRevenue)}
                       </span>
                     </span>
@@ -704,7 +700,7 @@ export const OrganizerEventAnalytics: React.FC<
                         }}
                       />
                     </span>
-                    <span className="mt-1 block text-sm text-gray-600">
+                    <span className="mt-1 block text-sm text-gray-600 dark:text-zinc-400">
                       {rec.totalCapacity === null
                         ? lo
                           ? `ຂາຍແລ້ວ ${tickets(rec.ticketsSold)}`
@@ -716,7 +712,7 @@ export const OrganizerEventAnalytics: React.FC<
                   </span>
                   <ChevronRight
                     aria-hidden="true"
-                    className="h-5 w-5 shrink-0 text-gray-500"
+                    className="h-5 w-5 shrink-0 text-gray-500 dark:text-zinc-400"
                   />
                 </button>
               </li>
@@ -727,7 +723,7 @@ export const OrganizerEventAnalytics: React.FC<
               type="button"
               aria-expanded={showAllEvents}
               onClick={() => setShowAllEvents((open) => !open)}
-              className="mt-2 min-h-11 w-full cursor-pointer rounded-xl bg-gray-100 text-sm font-semibold text-adv-slate hover:bg-gray-200"
+              className="mt-2 min-h-11 w-full cursor-pointer rounded-xl bg-gray-100 dark:bg-zinc-800 text-sm font-semibold text-adv-slate dark:text-white hover:bg-gray-200 dark:hover:bg-zinc-700"
             >
               {showAllEvents
                 ? lo
@@ -793,7 +789,7 @@ export const OrganizerEventAnalytics: React.FC<
         {buyers.total > 0 ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
             <div>
-              <h4 className="mb-3 text-sm font-semibold text-adv-slate">
+              <h4 className="mb-3 text-sm font-semibold text-adv-slate dark:text-white">
                 {lo ? "ເພດ" : "Gender"}
               </h4>
               <div
@@ -820,11 +816,11 @@ export const OrganizerEventAnalytics: React.FC<
                       className="h-2.5 w-2.5 rounded-full"
                       style={{ backgroundColor: color }}
                     />
-                    <span className="flex-1 text-gray-700">{name[lang]}</span>
-                    <span className="font-semibold text-adv-slate">
+                    <span className="flex-1 text-gray-700 dark:text-zinc-300">{name[lang]}</span>
+                    <span className="font-semibold text-adv-slate dark:text-white">
                       {percent(buyers.gender[key], buyers.total)}%
                     </span>
-                    <span className="w-20 text-right text-gray-600">
+                    <span className="w-20 text-right text-gray-600 dark:text-zinc-400">
                       {tickets(buyers.gender[key])}
                     </span>
                   </li>
@@ -832,7 +828,7 @@ export const OrganizerEventAnalytics: React.FC<
               </ul>
             </div>
             <div>
-              <h4 className="mb-3 text-sm font-semibold text-adv-slate">
+              <h4 className="mb-3 text-sm font-semibold text-adv-slate dark:text-white">
                 {lo ? "ອາຍຸ" : "Age"}
               </h4>
               {buyers.mostAge > 0 ? (
@@ -848,7 +844,7 @@ export const OrganizerEventAnalytics: React.FC<
                         title={text}
                         className="flex items-center gap-3 text-sm"
                       >
-                        <span className="w-20 shrink-0 text-gray-700">
+                        <span className="w-20 shrink-0 text-gray-700 dark:text-zinc-300">
                           {row.age === "Under 18" && lo
                             ? "ຕ່ຳກວ່າ 18"
                             : row.age}
@@ -871,7 +867,7 @@ export const OrganizerEventAnalytics: React.FC<
                             ))}
                           </span>
                         </span>
-                        <span className="w-10 shrink-0 text-right font-semibold text-adv-slate">
+                        <span className="w-10 shrink-0 text-right font-semibold text-adv-slate dark:text-white">
                           {row.total.toLocaleString()}
                         </span>
                         {text && <span className="sr-only">{text}</span>}

@@ -299,6 +299,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
   const [eventCursor, setEventCursor] = useState<string | null>(null);
   const [slotRequestCount, setSlotRequestCount] = useState(0);
   const [salesPauseCount, setSalesPauseCount] = useState(0);
+  // Goes up with every refresh, so the request lists and their count reload too.
+  const [requestsKey, setRequestsKey] = useState(0);
   useEffect(() => {
     if (!admin) return;
     void api.listSlotRequests().then((res) => {
@@ -307,7 +309,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     void api.listSalesPauses().then((res) => {
       if (res.ok && res.data) setSalesPauseCount(res.data.requests.length);
     });
-  }, [admin]);
+  }, [admin, requestsKey]);
   const [pendingReviewSummary, setPendingReviewSummary] =
     useState<PendingReviewSummary>({ total: 0, urgent: 0 });
   const [refunds, setRefunds] = useState<Refund[]>([]);
@@ -354,6 +356,7 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       if (!token) return;
       if (quiet) setRefreshing(true);
       else setLoadingPage(true);
+      setRequestsKey((key) => key + 1);
       setError("");
       try {
         const [
@@ -523,19 +526,17 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
     if (done) setCancelCandidate(null);
   }
 
-  /** Stop or restart one event's ticket sales. Tickets already sold keep working. */
+  /** Stop or restart one event's ticket sales. Returns what went wrong, for the open box to show. */
   async function changeSalesPause(event: Event, reason: string) {
-    await runAction(
-      `pause:${event.id}`,
-      async () => {
-        const res = event.salesPausedAt
-          ? await api.endSalesPause(event.id)
-          : await api.pauseSalesByAdmin(event.id, reason);
-        if (!res.ok) throw new Error(res.error || tr("ບັນທຶກບໍ່ສຳເລັດ"));
-      },
-      event.salesPausedAt ? tr("ເປີດຂາຍປີ້ຄືນແລ້ວ") : tr("ຢຸດຂາຍປີ້ຊົ່ວຄາວແລ້ວ"),
-    );
+    const res = event.salesPausedAt
+      ? await api.endSalesPause(event.id)
+      : await api.pauseSalesByAdmin(event.id, reason);
+    // Also after an error: the organizer may have changed it, and the list should say so.
+    void refresh(true);
+    if (!res.ok) return res.error || tr("ບັນທຶກບໍ່ສຳເລັດ");
+    setMessage(event.salesPausedAt ? tr("ເປີດຂາຍປີ້ຄືນແລ້ວ") : tr("ຢຸດຂາຍປີ້ຊົ່ວຄາວແລ້ວ"));
     setPauseCandidate(null);
+    return null;
   }
 
   async function updateEventStatus(
@@ -1123,8 +1124,12 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
 
             {activeTab === "pending" && (
               <div className="space-y-4">
-                <AdminSalesPauses onChange={setSalesPauseCount} />
-                <AdminSlotRequests onChange={setSlotRequestCount} />
+                <AdminSalesPauses
+                  reloadKey={requestsKey}
+                  onChange={setSalesPauseCount}
+                  onReviewed={() => void refresh(true)}
+                />
+                <AdminSlotRequests reloadKey={requestsKey} onChange={setSlotRequestCount} />
                 <StatGrid cols={2}>
                   <StatCard
                     label={tr("ລໍຖ້າອະນຸມັດ")}
@@ -1783,9 +1788,8 @@ export default function ApprovalCenter({ admin = false }: { admin?: boolean }) {
       {pauseCandidate && (
         <AdminSalesPauseModal
           event={pauseCandidate}
-          busy={busyKey === `pause:${pauseCandidate.id}`}
           onClose={() => setPauseCandidate(null)}
-          onConfirm={(reason) => void changeSalesPause(pauseCandidate, reason)}
+          onConfirm={(reason) => changeSalesPause(pauseCandidate, reason)}
         />
       )}
 

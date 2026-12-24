@@ -22,6 +22,11 @@ const ACTION_LO: Record<string, string> = {
   "Event completed": "ກິດຈະກຳສຳເລັດ",
   "Event status updated": "ປ່ຽນສະຖານະກິດຈະກຳ",
   "Event cancelled": "ຍົກເລີກກິດຈະກຳ",
+  "Asked to pause ticket sales": "ຂໍຢຸດຂາຍປີ້ຊົ່ວຄາວ",
+  "Pause request withdrawn": "ຖອນຄຳຂໍຢຸດຂາຍປີ້",
+  "Pause request rejected": "ປະຕິເສດຄຳຂໍຢຸດຂາຍປີ້",
+  "Ticket sales paused": "ຢຸດຂາຍປີ້ຊົ່ວຄາວ",
+  "Ticket sales opened again": "ເປີດຂາຍປີ້ຄືນ",
   "Event terms accepted": "ຍອມຮັບເງື່ອນໄຂກິດຈະກຳ",
   "Event staff assigned": "ເພີ່ມພະນັກງານກິດຈະກຳ",
   "Event staff revoked": "ຖອນພະນັກງານກິດຈະກຳ",
@@ -161,6 +166,24 @@ function formatActionAndDetails(log: AdminAuditLogItem): {
         actionLabel: "Event cancelled",
         details: target,
       };
+    case "event.sales_pause_requested":
+    case "event.sales_paused":
+    case "event.sales_pause_rejected": {
+      const reason = meta.rejectionReason ?? meta.reason;
+      return {
+        actionLabel:
+          log.action === "event.sales_paused"
+            ? "Ticket sales paused"
+            : log.action === "event.sales_pause_requested"
+              ? "Asked to pause ticket sales"
+              : "Pause request rejected",
+        details: typeof reason === "string" ? `${target} — ${reason}` : target,
+      };
+    }
+    case "event.sales_pause_withdrawn":
+      return { actionLabel: "Pause request withdrawn", details: target };
+    case "event.sales_reopened":
+      return { actionLabel: "Ticket sales opened again", details: target };
     case "event.terms_accepted":
       return {
         actionLabel: "Event terms accepted",

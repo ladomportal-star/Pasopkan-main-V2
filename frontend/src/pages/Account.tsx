@@ -3,6 +3,7 @@ import { shownTicketCode } from "../lib/ticketCode";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   User,
+  TrendingUp,
   CreditCard,
   Bell,
   Shield,
@@ -37,6 +38,7 @@ import {
   FileText,
   Users,
   Eye,
+  MessageCircle,
   CheckSquare,
   Clock,
   Globe,
@@ -73,7 +75,8 @@ import BookingDayManagement, {
   type WalkinCreateInput,
 } from "../components/BookingDayManagement";
 import HostCard from "../components/HostCard";
-import AccountMiniDashboard from "../components/AccountMiniDashboard";
+import { OrganizerEventAnalytics } from "../components/OrganizerEventAnalytics";
+import { getSupportSettings } from "../lib/siteSettings";
 import { prepareProfilePhoto } from "../lib/profilePhoto";
 
 const LazyScanner = React.lazy(
@@ -133,7 +136,7 @@ function formatTimeToHHMM(timeStr?: string | null): string {
 
 const translations = {
   en: {
-    settings: "Settings",
+    settings: "Account",
     myProfile: "My Profile",
     manageEvent: "Manage Event",
     profileSettings: "Profile Settings",
@@ -144,7 +147,7 @@ const translations = {
     signOut: "Sign Out",
     manageEvents: "Manage Events",
     manageEventsDesc: "Manage your events and ticket scanning",
-    selectActivity: "Select Activity to Manage",
+    selectActivity: "Choose event",
     scanQr: "Scan QR Code",
     seatingConfig: "Seating Configuration",
     seatingDesc: "Visual representation of ticket zones and layout",
@@ -170,23 +173,21 @@ const translations = {
     email: "Email",
     scannedAt: "Scanned at",
     ticketDetails: "Ticket Verification Details",
-    attendeeDirectory: "Ticket Buyers & Registration Directory",
-    attendeeDirectoryDesc:
-      "Track all registered ticket holders, check-in status, and their custom questionnaire responses.",
-    allBuyers: "All Buyers",
-    checkedIn: "Checked In",
-    pendingGate: "Pending Gate Scan",
+    attendeeDirectory: "Guests",
+    allBuyers: "All",
+    checkedIn: "Checked in",
+    pendingGate: "Not yet",
     viewAnswers: "View Answers",
     questionnaireAnswers: "Questionnaire Responses",
-    noAttendeesFound: "No ticket buyers match the selected filters.",
-    quickCheckin: "Quick Check-In",
+    noAttendeesFound: "No guests here",
+    quickCheckin: "Check in",
     payouts: "Payout Bills",
     payoutsEmpty: "No payouts yet",
     cancel: "Cancel",
     close: "Close",
   },
   lo: {
-    settings: "ຕັ້ງຄ່າ",
+    settings: "ບັນຊີ",
     myProfile: "ໂປຣໄຟລ໌ຂອງຂ້ອຍ",
     manageEvent: "ຈັດການກິດຈະກຳ",
     profileSettings: "ຕັ້ງຄ່າໂປຣໄຟລ໌",
@@ -197,7 +198,7 @@ const translations = {
     signOut: "ອອກຈາກລະບົບ",
     manageEvents: "ຈັດການກິດຈະກຳ",
     manageEventsDesc: "ຈັດການກິດຈະກຳ ແລະ ການສະແກນປີ້ຂອງທ່ານ",
-    selectActivity: "ເລືອກກິດຈະກຳທີ່ຈະຈັດການ",
+    selectActivity: "ເລືອກກິດຈະກຳ",
     scanQr: "ສະແກນ QR Code",
     seatingConfig: "ການຕັ້ງຄ່າບ່ອນນັ່ງ",
     seatingDesc: "ການສະແດງພາບຂອງເຂດປີ້ ແລະ ຮູບແບບ",
@@ -223,16 +224,14 @@ const translations = {
     email: "ອີເມວ",
     scannedAt: "ສະແກນເມື່ອ",
     ticketDetails: "ລາຍລະອຽດການຢືນຢັນປີ້",
-    attendeeDirectory: "ລາຍຊື່ຜູ້ຊື້ປີ້ ແລະ ຄຳຕອບແບບສອບຖາມ",
-    attendeeDirectoryDesc:
-      "ຕິດຕາມຜູ້ຖືປີ້ທັງໝົດ, ສະຖານະການເຊັກອິນ, ແລະ ຄຳຕອບແບບສອບຖາມຂອງພວກເຂົາ.",
-    allBuyers: "ຜູ້ຊື້ທັງໝົດ",
+    attendeeDirectory: "ລາຍຊື່ແຂກ",
+    allBuyers: "ທັງໝົດ",
     checkedIn: "ເຊັກອິນແລ້ວ",
-    pendingGate: "ລໍຖ້າສະແກນ",
+    pendingGate: "ຍັງບໍ່ມາ",
     viewAnswers: "ເບິ່ງຄຳຕອບ",
     questionnaireAnswers: "ຄຳຕອບແບບສອບຖາມ",
-    noAttendeesFound: "ບໍ່ພົບຂໍ້ມູນຜູ້ຊື້ປີ້ຕາມເງື່ອນໄຂທີ່ເລືອກ.",
-    quickCheckin: "ເຊັກອິນດ່ວນ",
+    noAttendeesFound: "ບໍ່ມີແຂກໃນໝວດນີ້",
+    quickCheckin: "ເຊັກອິນ",
     payouts: "ໃບບິນເບີກຈ່າຍ",
     payoutsEmpty: "ຍັງບໍ່ມີປະຫວັດການເບີກຈ່າຍ",
     cancel: "ຍົກເລີກ",
@@ -413,7 +412,7 @@ export default function Account() {
   const activeTab = organizerAccess ? requestedTab : "profile";
 
   const [manageEventSubTab, setManageEventSubTab] = useState<
-    "overview" | "owner_profile"
+    "overview" | "analytics" | "owner_profile"
   >("overview");
 
   // Event-specific Organizer Profile & Bio State
@@ -425,6 +424,31 @@ export default function Account() {
   const [isSavingEventProfile, setIsSavingEventProfile] = useState(false);
   const [eventLogoUploading, setEventLogoUploading] = useState(false);
   const eventLogoInputRef = useRef<HTMLInputElement>(null);
+
+  const [supportNumber, setSupportNumber] = useState("8562091951529");
+  useEffect(() => {
+    if (!organizerAccess) return;
+    getSupportSettings()
+      .then((settings) => {
+        const digits = (settings?.whatsappNumber || "").replace(/\D/g, "");
+        if (digits) setSupportNumber(digits);
+      })
+      .catch(() => {});
+  }, [organizerAccess]);
+
+  /** Shows another event, after asking when the host profile has unsaved changes. */
+  const chooseEvent = (eventId: string) => {
+    if (
+      hostProfileDirty &&
+      !window.confirm(
+        lang === "lo"
+          ? "ມີການປ່ຽນແປງໂປຣໄຟລ໌ທີ່ຍັງບໍ່ໄດ້ບັນທຶກ. ປ່ຽນງານໂດຍບໍ່ບັນທຶກບໍ?"
+          : "Your profile changes are not saved. Switch event without saving?",
+      )
+    )
+      return;
+    setSelectedEventId(eventId);
+  };
 
   useEffect(() => {
     const state = location.state as { targetTab?: typeof requestedTab; targetEventId?: string } | null;
@@ -1621,7 +1645,7 @@ export default function Account() {
         {/* TAB 2: MANAGE EVENT */}
         {organizerAccess && (
           <div className={activeTab === "my-event" ? "block" : "hidden"}>
-            <div className="mb-6 sm:mb-8">
+            <div className="mb-8 hidden sm:block">
               <h2
                 className={`text-xl sm:text-2xl font-bold transition-colors ${
                   theme === "dark" ? "text-white" : "text-adv-slate"
@@ -1635,26 +1659,19 @@ export default function Account() {
             </div>
 
             <div className="mb-6 sm:mb-8">
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2.5">
+              <label
+                htmlFor="manage-event-select"
+                className="mb-2 block text-xs font-semibold text-gray-600 dark:text-zinc-400"
+              >
                 {t.selectActivity}
               </label>
               <div className="relative">
                 <select
+                  id="manage-event-select"
                   value={selectedEventId}
                   disabled={isSavingEventProfile}
-                  onChange={(e) => {
-                    if (
-                      hostProfileDirty &&
-                      !window.confirm(
-                        lang === "lo"
-                          ? "ມີການປ່ຽນແປງໂປຣໄຟລ໌ທີ່ຍັງບໍ່ໄດ້ບັນທຶກ. ປ່ຽນງານໂດຍບໍ່ບັນທຶກບໍ?"
-                          : "Your profile changes are not saved. Switch event without saving?",
-                      )
-                    )
-                      return;
-                    setSelectedEventId(e.target.value);
-                  }}
-                  className={`w-full border rounded-2xl px-5 py-3.5 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 shadow-sm appearance-none pr-12 transition-colors cursor-pointer ${
+                  onChange={(e) => chooseEvent(e.target.value)}
+                  className={`w-full border rounded-2xl px-5 py-3.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 shadow-sm appearance-none pr-12 transition-colors cursor-pointer ${
                     theme === "dark"
                       ? "bg-zinc-900 border-zinc-800 text-white focus:border-adv-orange"
                       : "bg-white border-gray-150 text-adv-slate focus:border-adv-orange"
@@ -1692,11 +1709,11 @@ export default function Account() {
             {selectedEvent.id && (
               <>
                 {/* Event Management Sub-Tabs */}
-                <div className="flex items-center gap-2 border-b border-gray-150 dark:border-zinc-800 pb-3 mb-6 sm:mb-8 overflow-x-auto">
+                <div className="mb-5 flex gap-1.5 overflow-x-auto border-b border-gray-200 pb-3 hide-scrollbar dark:border-zinc-800 sm:mb-8 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => setManageEventSubTab("overview")}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 px-2.5 sm:flex-none sm:gap-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
                       manageEventSubTab === "overview"
                         ? "bg-adv-orange text-white shadow-md shadow-orange-500/20"
                         : theme === "dark"
@@ -1704,18 +1721,37 @@ export default function Account() {
                           : "bg-white text-gray-600 hover:text-adv-slate hover:bg-gray-100 shadow-xs border border-gray-200/60"
                     }`}
                   >
-                    <BarChart3 className="w-4 h-4" />
+                    <BarChart3 className="hidden h-4 w-4 min-[400px]:block" />
                     <span>
                       {lang === "lo"
-                        ? "ພາບລວມ ແລະ ການຈັດການ"
-                        : "Overview & Operations"}
+                        ? "ພາບລວມ"
+                        : "Overview"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setManageEventSubTab("analytics")}
+                    className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 px-2.5 sm:flex-none sm:gap-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      manageEventSubTab === "analytics"
+                        ? "bg-adv-orange text-white shadow-md shadow-orange-500/20"
+                        : theme === "dark"
+                          ? "bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800"
+                          : "bg-white text-gray-600 hover:text-adv-slate hover:bg-gray-100 shadow-xs border border-gray-200/60"
+                    }`}
+                  >
+                    <TrendingUp className="hidden h-4 w-4 min-[400px]:block" />
+                    <span>
+                      {lang === "lo"
+                        ? "ສະຖິຕິ"
+                        : "Analytics"}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setManageEventSubTab("owner_profile")}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 px-2.5 sm:flex-none sm:gap-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
                       manageEventSubTab === "owner_profile"
                         ? "bg-adv-orange text-white shadow-md shadow-orange-500/20"
                         : theme === "dark"
@@ -1723,11 +1759,11 @@ export default function Account() {
                           : "bg-white text-gray-600 hover:text-adv-slate hover:bg-gray-100 shadow-xs border border-gray-200/60"
                     }`}
                   >
-                    <User className="w-4 h-4" />
+                    <User className="hidden h-4 w-4 min-[400px]:block" />
                     <span>
                       {lang === "lo"
-                        ? "ໂປຣໄຟລ໌ ແລະ Bio ຂອງງານນີ້"
-                        : "Owner Profile & Bio"}
+                        ? "ໂປຣໄຟລ໌ຜູ້ຈັດ"
+                        : "Owner Profile"}
                     </span>
                   </button>
                 </div>
@@ -1751,21 +1787,7 @@ export default function Account() {
                     </button>
                   </div>
                 )}
-                <AccountMiniDashboard
-                      theme={theme}
-                      lang={lang}
-                      isSingleEvent={true}
-                      eventTitle={selectedEvent.title}
-                      totalAttendees={totalAttendeesCount}
-                      totalCheckedIn={checkedInCount}
-                      totalIncome={attendeeStats.totalIncomeKip}
-                      onNavigateToPayouts={() => {
-                        setActiveTab("payouts");
-                        window.scrollTo(0, 0);
-                      }}
-                    />
-
-                    <div className="space-y-6 sm:space-y-8">
+                    <div className="space-y-4 sm:space-y-6">
                   {/* Event Card */}
                   <div
                     className={`rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm border p-4 sm:p-5 transition-all ${
@@ -1909,6 +1931,56 @@ export default function Account() {
                       </div>
                     </div>
 
+                    <dl className="mt-4 grid grid-cols-3 divide-x divide-gray-200 border-t border-gray-200 pt-4 dark:divide-zinc-800 dark:border-zinc-800">
+                      {[
+                        [lang === "lo" ? "ປີ້ຂາຍແລ້ວ" : "Tickets", totalAttendeesCount.toLocaleString()],
+                        [
+                          t.checkedIn,
+                          `${checkedInCount.toLocaleString()} (${
+                            totalAttendeesCount > 0
+                              ? Math.round((checkedInCount / totalAttendeesCount) * 100)
+                              : 0
+                          }%)`,
+                        ],
+                        [
+                          lang === "lo" ? "ຍອດຂາຍ (ກີບ)" : "Sales (Kip)",
+                          Number(attendeeStats.totalIncomeKip || 0).toLocaleString(),
+                        ],
+                      ].map(([label, value]) => (
+                        <div key={label} className="flex min-w-0 flex-col px-2 text-center">
+                          <dt className="text-xs text-gray-600 dark:text-zinc-400">{label}</dt>
+                          <dd className="mt-0.5 break-words text-[15px] font-bold text-adv-slate dark:text-white sm:text-xl">
+                            {value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+
+                    <div className="-mb-2 mt-3 flex flex-wrap items-center justify-center gap-x-5 border-t border-gray-200 pt-1 text-[13px] font-semibold text-gray-700 dark:border-zinc-800 dark:text-zinc-300">
+                      {["published", "sold_out", "completed"].includes(String(selectedEvent.status)) && (
+                        <Link
+                          to={`/event/${encodeURIComponent(String(selectedEvent.slug || selectedEvent.id))}`}
+                          className="inline-flex min-h-10 items-center gap-1.5 hover:text-adv-orange"
+                        >
+                          <Eye className="h-4 w-4" />
+                          {lang === "lo" ? "ເບິ່ງໜ້າກິດຈະກຳ" : "View event page"}
+                        </Link>
+                      )}
+                      {/* Organizers cannot edit a submitted event; the Pasopkan team changes it. */}
+                      <a
+                        href={`https://wa.me/${supportNumber}?text=${encodeURIComponent(
+                          lang === "lo"
+                            ? `ສະບາຍດີ, ຂ້ອຍເປັນຜູ້ຈັດງານໃນ Pasopkan. ຂ້ອຍຢາກແກ້ໄຂກິດຈະກຳ "${selectedEvent.title}".`
+                            : `Hello, I am an organizer on Pasopkan. I would like to change my event "${selectedEvent.title}".`,
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-10 items-center gap-1.5 hover:text-adv-orange"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        {lang === "lo" ? "ຂໍແກ້ໄຂ" : "Ask for changes"}
+                      </a>
+                    </div>
                   </div>
 
                   {/* Scan QR Code Primary Button */}
@@ -1928,25 +2000,6 @@ export default function Account() {
                     token={token}
                     lang={lang}
                     addToast={addToast}
-                  />
-
-                  {["published", "sold_out"].includes(String(selectedEvent.status)) && (
-                    <SalesPauseCard
-                      key={`sales-${selectedEvent.id}`}
-                      eventId={String(selectedEvent.id)}
-                      canAsk={selectedEvent.dateType === "booking"}
-                      lang={lang}
-                    />
-                  )}
-
-                  {/* Coupons & Discounts Management */}
-                  <ManageCouponsSection
-                    eventId={String(selectedEvent.id)}
-                    coupons={selectedEvent.coupons || []}
-                    redemptions={couponRedemptions}
-                    onUpdateCoupons={handleUpdateEventCoupons}
-                    theme={theme}
-                    lang={lang}
                   />
 
                   {selectedEvent.dateType === "booking" ? (
@@ -2010,31 +2063,19 @@ export default function Account() {
                         </div>
                       )}
 
-                      {/* Ticket Buyers & Registration Directory */}
+                      {/* Guests */}
                       <div
-                        className={`rounded-3xl sm:rounded-[2.5rem] p-5 sm:p-8 shadow-sm border transition-all ${
+                        className={`rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm border transition-all ${
                           theme === "dark"
                             ? "bg-zinc-900 border-zinc-800 text-white"
                             : "bg-white border-gray-100 text-adv-slate"
                         }`}
                       >
-                        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
-                          <div>
-                            <div className="flex items-center gap-2.5 mb-1">
-                              <div className="w-8 h-8 rounded-xl bg-orange-500/10 text-adv-orange border border-orange-500/20 flex items-center justify-center shrink-0">
-                                <Users className="w-4 h-4" />
-                              </div>
-                              <h4 className="text-base sm:text-lg font-black">
-                                {t.attendeeDirectory}
-                              </h4>
-                            </div>
-                            <p className="text-xs text-gray-400 font-medium max-w-2xl">
-                              {t.attendeeDirectoryDesc}
-                            </p>
-                          </div>
+                        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 mb-4">
+                          <h4 className="text-lg font-bold">{t.attendeeDirectory}</h4>
 
                           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full xl:w-auto">
-                            <div className="relative flex-1 sm:w-64">
+                            <div className="relative flex-1 sm:w-72">
                               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                               <input
                                 type="text"
@@ -2045,10 +2086,10 @@ export default function Account() {
                                 }}
                                 placeholder={
                                   lang === "lo"
-                                    ? "ຄົ້ນຫາຊື່, ອີເມວ, ເບີໂທ, ຫຼື ລະຫັດປີ້..."
-                                    : "Search name, email, phone, or ticket ID..."
+                                    ? "ຄົ້ນຫາຊື່, ເບີໂທ ຫຼື ລະຫັດປີ້"
+                                    : "Search name, phone or ticket ID"
                                 }
-                                className={`w-full pl-10 pr-9 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all ${
+                                className={`w-full pl-10 pr-9 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all ${
                                   theme === "dark"
                                     ? "bg-zinc-950 border-zinc-800 text-white placeholder-zinc-500"
                                     : "bg-gray-50 border-gray-200 text-adv-slate placeholder-gray-400"
@@ -2061,6 +2102,7 @@ export default function Account() {
                                     setAttendeeSearchQuery("");
                                     setAttendeeListPage(1);
                                   }}
+                                  aria-label={lang === "lo" ? "ລຶບຄຳຄົ້ນຫາ" : "Clear search"}
                                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -2077,7 +2119,7 @@ export default function Account() {
                                       setAttendeeTierFilter(e.target.value);
                                       setAttendeeListPage(1);
                                     }}
-                                    className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all cursor-pointer ${
+                                    className={`w-full px-3 py-2.5 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-adv-orange/30 transition-all cursor-pointer ${
                                       theme === "dark"
                                         ? "bg-zinc-950 border-zinc-800 text-white"
                                         : "bg-gray-50 border-gray-200 text-adv-slate"
@@ -2085,8 +2127,8 @@ export default function Account() {
                                   >
                                     <option value="all">
                                       {lang === "lo"
-                                        ? "ທຸກລະດັບປີ້ (Tiers)"
-                                        : "All Ticket Tiers"}
+                                        ? "ທຸກປະເພດປີ້"
+                                        : "All ticket types"}
                                     </option>
                                     {selectedEvent.ticketTiers.map(
                                       (tItem: any, idx: number) => (
@@ -2103,13 +2145,13 @@ export default function Account() {
                               type="button"
                               disabled={eventAttendees.length === 0}
                               onClick={handleExportToExcel}
-                              className="px-4 py-2.5 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 hover:scale-[1.02] active:scale-[0.98] font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 border border-emerald-500/20 shadow-sm shrink-0 cursor-pointer disabled:opacity-40"
+                              className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-adv-slate hover:bg-gray-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white text-sm font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>
                                 {lang === "en"
-                                  ? "Export Excel"
-                                  : "ສົ່ງອອກ Excel"}
+                                  ? "Download Excel"
+                                  : "ດາວໂຫຼດ Excel"}
                               </span>
                             </button>
                           </div>
@@ -2117,29 +2159,23 @@ export default function Account() {
 
                         {/* 3 Status Pills */}
                         <div className="mb-5">
-                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 p-1.5 bg-gray-100/80 dark:bg-zinc-950/60 rounded-xl sm:rounded-2xl border border-gray-200/50 dark:border-zinc-850">
+                          <div className="flex items-stretch gap-1 p-1 bg-gray-100/80 dark:bg-zinc-950/60 rounded-xl sm:rounded-2xl border border-gray-200/50 dark:border-zinc-850">
                             <button
                               type="button"
                               onClick={() => {
                                 setAttendeeFilter("all");
                                 setAttendeeListPage(1);
                               }}
-                              className={`flex-1 px-3 py-2 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-between gap-2 text-center h-full min-h-9 sm:min-h-11 ${
+                              className={`flex-auto whitespace-nowrap min-h-11 px-2 rounded-lg sm:rounded-xl text-[13px] sm:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                                 attendeeFilter === "all"
-                                  ? "bg-adv-orange text-white shadow-sm"
-                                  : "text-gray-500 dark:text-gray-400 hover:text-adv-slate dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-zinc-800/50"
+                                  ? "bg-white text-adv-slate shadow-sm dark:bg-zinc-800 dark:text-white"
+                                  : "text-gray-600 dark:text-zinc-400 hover:text-adv-slate dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-zinc-800/50"
                               }`}
                             >
-                              <span className="whitespace-normal leading-tight text-left flex-1 min-w-0">
+                              <span className="leading-tight">
                                 {t.allBuyers}
                               </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                  attendeeFilter === "all"
-                                    ? "bg-white/20 text-white"
-                                    : "bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300"
-                                }`}
-                              >
+                              <span className="text-xs text-gray-600 dark:text-zinc-400">
                                 {totalAttendeesCount}
                               </span>
                             </button>
@@ -2150,25 +2186,16 @@ export default function Account() {
                                 setAttendeeFilter("checked_in");
                                 setAttendeeListPage(1);
                               }}
-                              className={`flex-1 px-3 py-2 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-between gap-2 text-center h-full min-h-9 sm:min-h-11 ${
+                              className={`flex-auto whitespace-nowrap min-h-11 px-2 rounded-lg sm:rounded-xl text-[13px] sm:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                                 attendeeFilter === "checked_in"
-                                  ? "bg-emerald-600 text-white shadow-sm"
-                                  : "text-gray-500 dark:text-gray-400 hover:text-adv-slate dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-zinc-800/50"
+                                  ? "bg-white text-adv-slate shadow-sm dark:bg-zinc-800 dark:text-white"
+                                  : "text-gray-600 dark:text-zinc-400 hover:text-adv-slate dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-zinc-800/50"
                               }`}
                             >
-                              <span className="flex items-center gap-1.5 flex-1 min-w-0">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="whitespace-normal leading-tight text-left min-w-0">
-                                  {t.checkedIn}
-                                </span>
+                              <span className="leading-tight">
+                                {t.checkedIn}
                               </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                  attendeeFilter === "checked_in"
-                                    ? "bg-white/20 text-white"
-                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                }`}
-                              >
+                              <span className="text-xs text-gray-600 dark:text-zinc-400">
                                 {checkedInCount}
                               </span>
                             </button>
@@ -2179,25 +2206,16 @@ export default function Account() {
                                 setAttendeeFilter("pending");
                                 setAttendeeListPage(1);
                               }}
-                              className={`flex-1 px-3 py-2 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-between gap-2 text-center h-full min-h-9 sm:min-h-11 ${
+                              className={`flex-auto whitespace-nowrap min-h-11 px-2 rounded-lg sm:rounded-xl text-[13px] sm:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                                 attendeeFilter === "pending"
-                                  ? "bg-amber-600 text-white shadow-sm"
-                                  : "text-gray-500 dark:text-gray-400 hover:text-adv-slate dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-zinc-800/50"
+                                  ? "bg-white text-adv-slate shadow-sm dark:bg-zinc-800 dark:text-white"
+                                  : "text-gray-600 dark:text-zinc-400 hover:text-adv-slate dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-zinc-800/50"
                               }`}
                             >
-                              <span className="flex items-center gap-1.5 flex-1 min-w-0">
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                <span className="whitespace-normal leading-tight text-left min-w-0">
-                                  {t.pendingGate}
-                                </span>
+                              <span className="leading-tight">
+                                {t.pendingGate}
                               </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                  attendeeFilter === "pending"
-                                    ? "bg-white/20 text-white"
-                                    : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                                }`}
-                              >
+                              <span className="text-xs text-gray-600 dark:text-zinc-400">
                                 {pendingCount}
                               </span>
                             </button>
@@ -2227,14 +2245,14 @@ export default function Account() {
                               <p className="font-bold text-sm mb-1">
                                 {t.noAttendeesFound}
                               </p>
-                              <p className="text-xs text-gray-400">
+                              <p className="text-xs text-gray-600 dark:text-zinc-400">
                                 {attendeeSearchQuery
                                   ? lang === "lo"
                                     ? "ລອງປ່ຽນຄຳຄົ້ນຫາໃໝ່"
                                     : "Try adjusting your search terms"
                                   : lang === "lo"
-                                    ? "ຍັງບໍ່ມີຂໍ້ມູນຜູ້ຊື້ປີ້ທີ່ຊຳລະສຳເລັດໃນໝວດນີ້"
-                                    : "No confirmed ticket buyers in this category yet"}
+                                    ? "ແຂກທີ່ຊື້ປີ້ຈະສະແດງຢູ່ນີ້"
+                                    : "People who get a ticket show here"}
                               </p>
                             </div>
                           ) : (
@@ -2275,7 +2293,7 @@ export default function Account() {
                                         initial={{ opacity: 0, y: 8 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ delay: index * 0.02 }}
-                                        className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border transition-all ${
+                                        className={`p-4 sm:p-5 rounded-2xl border transition-all ${
                                           theme === "dark"
                                             ? "bg-zinc-950/50 border-zinc-850 hover:border-orange-500/20"
                                             : "bg-[#F9FAFB] border-gray-150 hover:border-orange-200 hover:shadow-xs"
@@ -2283,16 +2301,16 @@ export default function Account() {
                                       >
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                                           <div className="min-w-0 flex-1">
-                                            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 mb-2 sm:mb-1">
+                                            <div className="flex flex-wrap items-center gap-2 mb-1.5 sm:mb-1">
                                               <span className="text-sm sm:text-base font-black truncate max-w-[200px] sm:max-w-none">
                                                 {att.attendeeName || "Attendee"}
                                               </span>
-                                              <span className="w-fit px-2 py-0.5 bg-adv-slate dark:bg-zinc-800 text-white rounded-lg text-[9px] font-black uppercase tracking-widest">
+                                              <span className="w-fit px-2 py-0.5 bg-adv-slate dark:bg-zinc-800 text-white rounded-lg text-xs font-semibold">
                                                 {att.ticketType || "Standard"}
                                               </span>
                                             </div>
 
-                                            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-x-3 text-xs font-semibold text-gray-500 dark:text-zinc-400 mb-2.5 sm:mb-2">
+                                            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-x-3 text-[13px] text-gray-600 dark:text-zinc-400 mb-1.5">
                                               {att.email && (
                                                 <span className="flex items-center gap-1.5 sm:gap-1 truncate">
                                                   <Mail className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-adv-orange shrink-0" />
@@ -2300,12 +2318,12 @@ export default function Account() {
                                                 </span>
                                               )}
                                               {att.phone && (
-                                                <span className="flex items-center gap-1.5 sm:gap-1 text-emerald-600 dark:text-emerald-400 font-bold truncate">
-                                                  <Phone className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-emerald-500 shrink-0" />
+                                                <span className="flex items-center gap-1.5 sm:gap-1 truncate">
+                                                  <Phone className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-adv-orange shrink-0" />
                                                   <span>{att.phone}</span>
                                                 </span>
                                               )}
-                                              <span className="text-[11px] font-mono text-gray-400 dark:text-zinc-500 flex items-center gap-1.5 sm:gap-0">
+                                              <span className="text-xs text-gray-600 dark:text-zinc-500 flex items-center gap-1.5 sm:gap-0">
                                                 Ticket ID:{" "}
                                                 <span className="font-bold text-adv-slate dark:text-white sm:ml-1">
                                                   {shownTicketCode(att.ticketId || att.id)}
@@ -2313,7 +2331,7 @@ export default function Account() {
                                               </span>
                                             </div>
 
-                                            <div className="flex flex-row flex-wrap items-center gap-2.5 text-[10px] sm:text-[11px] font-bold text-gray-400 dark:text-zinc-400 uppercase tracking-wider">
+                                            <div className="flex flex-row flex-wrap items-center gap-2.5 text-xs font-bold text-gray-400 dark:text-zinc-400">
                                               {att.price && (
                                                 <span className="text-adv-orange font-mono font-black">
                                                   {att.price}
@@ -2354,7 +2372,7 @@ export default function Account() {
                                                       att,
                                                     )
                                                   }
-                                                  className="w-full sm:w-[138px] h-9 px-3 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-adv-orange border border-orange-500/20 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95 shadow-2xs"
+                                                  className="w-full sm:w-[138px] h-10 px-3 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-adv-orange border border-orange-500/20 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95 shadow-2xs"
                                                 >
                                                   <Eye className="w-3.5 h-3.5 shrink-0" />
                                                   <span>{t.viewAnswers}</span>
@@ -2363,7 +2381,7 @@ export default function Account() {
 
                                               {att.isCheckedIn ? (
                                                 <div
-                                                  className="w-full sm:w-[138px] h-9 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-2xs select-none shrink-0 whitespace-nowrap"
+                                                  className="w-full sm:w-[138px] h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-2xs select-none shrink-0 whitespace-nowrap"
                                                   title={
                                                     att.checkedInTime
                                                       ? `${t.checkedIn} @ ${att.checkedInTime}`
@@ -2396,7 +2414,7 @@ export default function Account() {
                                                       att,
                                                     )
                                                   }
-                                                  className="w-full sm:w-[138px] h-9 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
+                                                  className="w-full sm:w-[138px] h-10 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
                                                 >
                                                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                                   <span>{t.quickCheckin}</span>
@@ -2502,8 +2520,40 @@ export default function Account() {
                       </div>
                     </>
                   )}
+
+                  {["published", "sold_out"].includes(String(selectedEvent.status)) && (
+                    <SalesPauseCard
+                      key={`sales-${selectedEvent.id}`}
+                      eventId={String(selectedEvent.id)}
+                      canAsk={selectedEvent.dateType === "booking"}
+                      lang={lang}
+                    />
+                  )}
+
+                  {/* Coupons & Discounts Management */}
+                  <ManageCouponsSection
+                    eventId={String(selectedEvent.id)}
+                    coupons={selectedEvent.coupons || []}
+                    redemptions={couponRedemptions}
+                    onUpdateCoupons={handleUpdateEventCoupons}
+                    theme={theme}
+                    lang={lang}
+                  />
                 </div>
               </>
+            )}
+
+            {manageEventSubTab === "analytics" && (
+              <OrganizerEventAnalytics
+                events={myEvents}
+                lang={lang as "en" | "lo"}
+                currency={lang === "lo" ? "ກີບ" : "Kip"}
+                eventId={selectedEvent.id}
+                onSelectEvent={(id) => {
+                  chooseEvent(id);
+                  window.scrollTo({ top: 0 });
+                }}
+              />
             )}
 
             {manageEventSubTab === "owner_profile" && (
