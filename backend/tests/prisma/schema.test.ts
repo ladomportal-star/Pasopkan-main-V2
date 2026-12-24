@@ -125,3 +125,18 @@ test("event staff assignments are unique per event and protected by RLS", async 
   >`SELECT relrowsecurity FROM pg_class WHERE relname = 'EventStaff'`;
   assert.equal(result[0]?.relrowsecurity, true);
 });
+
+test("visitors cannot reach any table directly, including tables added later", async () => {
+  const open = await db.$queryRaw<Array<{ relname: string }>>`
+    SELECT c.relname FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+      AND (NOT c.relrowsecurity
+        OR has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+        OR has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE'))`;
+  assert.deepEqual(open, []);
+  await db.$executeRaw`CREATE TABLE "LaterTable" (id int)`;
+  const [later] = await db.$queryRaw<Array<{ reachable: boolean }>>`
+    SELECT has_table_privilege('anon', '"LaterTable"', 'SELECT, INSERT, UPDATE, DELETE') AS reachable`;
+  await db.$executeRaw`DROP TABLE "LaterTable"`;
+  assert.equal(later.reachable, false);
+});

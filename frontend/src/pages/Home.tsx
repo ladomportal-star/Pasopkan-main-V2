@@ -31,6 +31,7 @@ import { fromBackendEvent } from '../lib/eventPayload';
 import { getHomeHeroSettings, heroObjectPosition, type HomeHeroSettings } from '../lib/siteSettings';
 import SEO from '../components/SEO';
 import { resizedImage } from '../lib/media';
+import { isEventPast } from '../lib/dateFormat';
 
 const HERO_SIZES = "(max-width: 768px) 600px, (max-width: 1200px) 1200px, 100vw";
 /** Resized hero candidates for Supabase-hosted slides; undefined for other URLs. */
@@ -508,17 +509,7 @@ export default function Home() {
       const allEvents: LaoEvent[] = res.events.map(fromBackendEvent);
 
       // Filter out events that are expired or already in the past
-      const today = new Date();
-      const year = today.getFullYear();
-      const month = String(today.getMonth() + 1).padStart(2, '0');
-      const day = String(today.getDate()).padStart(2, '0');
-      const todayStr = `${year}-${month}-${day}`;
-
-      const activeEvents = allEvents.filter(evt => {
-        if (evt.dateType === 'booking') return true;
-        const checkDate = evt.endDate || evt.bookingEndDate || evt.date;
-        return !checkDate || checkDate >= todayStr;
-      });
+      const activeEvents = allEvents.filter(evt => !isEventPast(evt));
 
       setFetchedEvents(activeEvents);
       setIsLoading(false);

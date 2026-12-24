@@ -59,7 +59,7 @@ import HostCard from "../components/HostCard";
 import { api } from "../lib/api";
 import { listAllPublicEvents } from "../lib/publicEvents";
 import { BOOKING_WINDOW_DAYS, fromBackendCoupon, fromBackendEvent } from "../lib/eventPayload";
-import { formatEventDateRange, hasSlotStarted, todayInLaos } from "../lib/dateFormat";
+import { formatEventDateRange, hasSlotStarted, isEventPast, todayInLaos } from "../lib/dateFormat";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
   getDistrictsForProvince,
@@ -847,13 +847,7 @@ export default function EventDetails({
     setTouchEndX(null);
   };
   const [shareSuccess, setShareSuccess] = useState(false);
-  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
-  const isPast = useMemo(() => {
-    if (!event) return false;
-    if (event.dateType === "booking") return false;
-    const checkDate = event.endDate || event.date;
-    return checkDate ? checkDate < todayStr : false;
-  }, [event, todayStr]);
+  const isPast = useMemo(() => Boolean(event && isEventPast(event)), [event]);
 
   const galleryImages = event ? getGalleryImages(event) : [];
   const [heroColors, setHeroColors] = useState<ExtractedColors>(

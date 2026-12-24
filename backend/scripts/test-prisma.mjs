@@ -24,6 +24,10 @@ try {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
+    // Like Supabase: signed-out and signed-in visitors get full rights on every new table, unless
+    // a migration takes them away.
+    await client.query(`CREATE ROLE anon; CREATE ROLE authenticated;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;`);
     for (const folder of readdirSync(path.join(root, 'prisma/migrations')).sort()) {
       if (folder.endsWith('.toml')) continue;
       await client.query(readFileSync(path.join(root, 'prisma/migrations', folder, 'migration.sql'), 'utf8'));

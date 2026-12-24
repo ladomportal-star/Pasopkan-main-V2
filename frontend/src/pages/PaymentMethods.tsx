@@ -393,7 +393,7 @@ export default function PaymentMethods() {
       triggerSuccess(t.pdfExportSuccess);
     } catch (error) {
       console.error('Error generating PDF:', error);
-      alert('Failed to generate PDF. Please try again.');
+      alert(lang === 'lo' ? 'ສ້າງ PDF ບໍ່ສຳເລັດ. ກະລຸນາລອງໃໝ່.' : 'Failed to generate PDF. Please try again.');
     }
   };
 

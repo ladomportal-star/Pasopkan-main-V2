@@ -53,6 +53,17 @@ const sweep = setInterval(
 );
 sweep.unref();
 
+// A guest may close the payment page before PhaJay confirms, and a webhook can be lost: ask
+// PhaJay about unpaid orders every minute so nobody pays without getting a ticket or a refund.
+const paymentSync = setInterval(
+  () =>
+    paymentService
+      .settlePendingPayments()
+      .catch((err) => logger.error("[payments] automatic check failed:", err.message)),
+  60 * 1000,
+);
+paymentSync.unref();
+
 // Refunds sent to PhaJay settle on PhaJay's side; check the open ones every 15 minutes so
 // buyers hear the outcome without an admin clicking "Check status".
 const refundSync = setInterval(

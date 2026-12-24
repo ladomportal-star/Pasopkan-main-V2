@@ -95,6 +95,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const profileVersion = useRef(0);
   const activeAccountId = useRef<string | null>(null);
+  const userRef = useRef<AppUser | null>(null);
+  userRef.current = user;
   const clearAccount = () => {
     profileVersion.current += 1;
     activeAccountId.current = null;
@@ -271,18 +273,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    *  for `role` and profile fields) and load the result into state. */
   const fetchAndSetUserProfile = async (supabaseUser: User, accessToken: string) => {
     const version = ++profileVersion.current;
-    try {
-      const { data, error } = await api.syncAccount(
-        {},
-        { token: accessToken },
-      );
-      if (error || !data) throw new Error(error || 'No data returned');
-      if (version === profileVersion.current) setUser(mergeBackendUser(supabaseUser, data.user));
-    } catch (e) {
-      console.error('Error syncing user profile with backend:', e);
-      if (version === profileVersion.current) clearAccount();
-    } finally {
-      if (version === profileVersion.current) setLoading(false);
+    const retryDelaysMs = [1000, 3000];
+    for (;;) {
+      const { status, data, error } = await api.syncAccount({}, { token: accessToken });
+      if (version !== profileVersion.current) return;
+      if (!error && data) {
+        setUser(mergeBackendUser(supabaseUser, data.user));
+        setLoading(false);
+        return;
+      }
+      console.error('Error syncing user profile with backend:', error);
+      // Weak internet or a busy server says nothing about the account, and this also runs each
+      // time the tab is opened again (e.g. back from a bank app). Only a refusal signs out.
+      const refused = status === 401 || status === 403;
+      if (!refused && userRef.current?.id === supabaseUser.id) {
+        setLoading(false);
+        return;
+      }
+      const temporary = status === 0 || status === 429 || status >= 500;
+      const wait = temporary ? retryDelaysMs.shift() : undefined;
+      if (wait === undefined) {
+        clearAccount();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (version !== profileVersion.current) return;
     }
   };
 

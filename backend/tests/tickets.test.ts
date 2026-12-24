@@ -4,6 +4,7 @@ import { createApp } from "../src/app.ts";
 import { db } from "../src/config/database.ts";
 import { newOrderNumber, releaseExpiredOrders } from "../src/services/ticket.service.ts";
 import { as } from "./helpers/auth.ts";
+import { soon } from "./helpers/dates.ts";
 import { createEvent } from "./helpers/seed.ts";
 
 const app = createApp();
@@ -293,6 +294,68 @@ describe("tickets", () => {
     // If the organizer cancels the event, the deadline no longer applies.
     await db.event.update({ where: { id: event.id }, data: { status: "cancelled" } });
     expect((await refund("late-buyer", late.body.order.id)).status).toBe(200);
+  });
+
+  it("stops selling a standard event once it is over, even if its sale window is still open", async () => {
+    const free = [{ name: "Free seats", priceKip: 0, quantityTotal: 10 }];
+    const over = await createEvent(app, await as("org"), {
+      dateType: "fixed",
+      startDate: soon(-3),
+      endDate: soon(-2),
+      tiers: free,
+    });
+    const late = await buy("over-buyer", {
+      eventId: over.id,
+      tierId: over.tiers[0].id,
+      quantity: 1,
+    });
+    expect(late.status).toBe(409);
+    expect(late.body.error).toBe("This event has ended");
+    expect(await db.order.count({ where: { eventId: over.id } })).toBe(0);
+
+    // On its last day it still sells.
+    const today = await createEvent(app, await as("org"), {
+      dateType: "fixed",
+      startDate: soon(-1),
+      endDate: soon(0),
+      tiers: free,
+    });
+    expect(
+      (await buy("over-buyer", { eventId: today.id, tierId: today.tiers[0].id, quantity: 1 }))
+        .status,
+    ).toBe(200);
+  });
+
+  it("does not let a made-up day or time move a standard event's 48-hour deadline", async () => {
+    const event = await createEvent(app, await as("org"), {
+      dateType: "flexible",
+      allowRefunds: true,
+      startDate: soon(2),
+      startTime: "00:00",
+      endDate: soon(9),
+      dates: [{ date: soon(2) }, { date: soon(9) }],
+      tiers: [{ name: "Free seats", priceKip: 0, quantityTotal: 10 }],
+    });
+    const cancel = async (who: string, selectedDate: string) => {
+      const order = await buy(who, {
+        eventId: event.id,
+        tierId: event.tiers[0].id,
+        quantity: 1,
+        selectedDate,
+        selectedTime: "23:59",
+      });
+      expect(order.status).toBe(200);
+      const res = await request(app)
+        .post(`/api/tickets/${order.body.order.id}/refund`)
+        .set(await as(who))
+        .send({});
+      return { saved: order.body.order.selectedDate, status: res.status };
+    };
+    // A day the event does not have becomes its first day, and the event's own time counts.
+    expect(await cancel("day-fake", "2099-01-01")).toEqual({ saved: soon(2), status: 409 });
+    expect(await cancel("day-first", soon(2))).toEqual({ saved: soon(2), status: 409 });
+    // A day the event does have is kept.
+    expect(await cancel("day-last", soon(9))).toEqual({ saved: soon(9), status: 200 });
   });
 
   it("gives stock back when an unpaid order expires", async () => {

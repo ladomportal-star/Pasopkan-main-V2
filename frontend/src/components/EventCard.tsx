@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Clock } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { LaoEvent, eventPath } from '../data/events';
-import { formatEventDateRange } from '../lib/dateFormat';
+import { formatEventDateRange, isEventPast } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
 import { cardImage } from '../lib/media';
 
@@ -72,10 +72,7 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
   const { lang } = useLanguage();
   const t = translations[lang];
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const checkDate = event.endDate || event.date;
-  // Booking events have no end date; they stay open until stopped.
-  const isPast = event.dateType !== 'booking' && checkDate ? checkDate < todayStr : false;
+  const isPast = isEventPast(event);
 
   const getDistanceString = () => {
     if (!userCoords) return null;
@@ -126,7 +123,7 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
       {/* Visual Header */}
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-gray-100 shrink-0">
         <img 
-          src={cardImage(event.image).src}
+          src={cardImage(event.image).src || undefined}
           srcSet={cardImage(event.image).srcSet}
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           alt={event.title} 

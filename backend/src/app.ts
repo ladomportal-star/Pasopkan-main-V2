@@ -57,6 +57,7 @@ export function createApp() {
       limit,
       standardHeaders: "draft-7",
       legacyHeaders: false,
+      message: { error: "Too many requests. Please wait a minute and try again." },
     });
   const general = limiter(env.rateLimit.max);
   // Every gate at a venue often shares one Wi-Fi address, together with the guests opening their

@@ -14,6 +14,22 @@ export function isBookedNow(day: string, time?: string | null): boolean {
   return end < start && now < end;
 }
 
+/** Is an event with set dates over in Laos? Mirrors checkInEndedOn on the server, which decides: a
+ *  night that runs past midnight is over when it closes, or at 06:00 when it has no end time.
+ *  Booking events stay open until they are stopped. */
+export function isEventPast(event: {
+  dateType?: string;
+  date?: string;
+  endDate?: string;
+  time?: string | null;
+  endTime?: string | null;
+}): boolean {
+  const last = event.endDate || event.date;
+  if (event.dateType === "booking" || !last || last >= todayInLaos()) return false;
+  const clock = (value?: string | null) => /\d{1,2}:\d{2}/.exec(value ?? "")?.[0];
+  return !isBookedNow(last, `${clock(event.time) ?? "18:00"} - ${clock(event.endTime) ?? "06:00"}`);
+}
+
 /** Has a booking time already begun in Laos? Mirrors hasSlotStarted on the server, which decides. */
 export function hasSlotStarted(day: string, time: string): boolean {
   const today = todayInLaos();

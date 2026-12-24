@@ -1,5 +1,6 @@
 import {
   BOOKING_WINDOW_DAYS,
+  checkInEndedOn,
   clockOf,
   eventDaysSelect,
   hasSlotStarted,
@@ -93,14 +94,15 @@ export const REFUND_CUTOFF_MS = 48 * 60 * 60 * 1000;
 export function orderEventStart(order: {
   selectedDate?: string | null;
   selectedTime?: string | null;
-  event: { startDate?: Date | null; startTime?: string | null };
+  event: { dateType?: string; startDate?: Date | null; startTime?: string | null };
 }): Date | null {
   const day =
     /^\d{4}-\d{2}-\d{2}/.exec(order.selectedDate ?? "")?.[0] ??
     order.event.startDate?.toISOString().slice(0, 10);
   if (!day) return null;
   const clock =
-    clockOf(order.selectedDate ? order.selectedTime : null) ??
+    // Only a booking has its own start time; a standard event starts when the organizer says.
+    clockOf(order.event.dateType === "booking" ? order.selectedTime : null) ??
     clockOf(order.event.startTime) ??
     "00:00";
   const value = new Date(`${day}T${clock}:00+07:00`);
@@ -272,7 +274,11 @@ export async function createOrder(input: CreateOrderInput) {
       where: /^[0-9a-f-]{36}$/i.test(input.eventId)
         ? { id: input.eventId }
         : { slug: input.eventId },
-      include: { organizer: { include: { user: true } }, privateDetails: true },
+      include: {
+        organizer: { include: { user: true } },
+        privateDetails: true,
+        dates: { select: { date: true }, orderBy: { date: "asc" } },
+      },
     });
     if (!event) throw new HttpError(404, "Event not found");
     // Share the event lock with moderation so a cancellation cannot miss a new order.
@@ -362,6 +368,19 @@ export async function createOrder(input: CreateOrderInput) {
         if (reserved + qty > limit) throw new HttpError(409, "This booking session is full");
       }
       selectedDate = date;
+    } else {
+      if (checkInEndedOn(event)) throw new HttpError(409, "This event has ended");
+      // The organizer set the days. A day from the request counts only when it is one of them,
+      // because the ticket's day decides when it can still be cancelled or refunded.
+      const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+      const asked = input.selectedDate?.slice(0, 10);
+      const first = event.startDate ? isoDay(event.startDate) : undefined;
+      const last = event.endDate ? isoDay(event.endDate) : first;
+      const isEventDay = (day: string) =>
+        event.dates.length
+          ? day === first || event.dates.some((d) => isoDay(d.date) === day)
+          : Boolean(first && last && day >= first && day <= last);
+      if (asked && first && !isEventDay(asked)) selectedDate = first;
     }
     const attendees = validateAttendees(
       event.privateDetails?.attendeeQuestions,

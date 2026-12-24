@@ -176,7 +176,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     >
                       <div className="w-16 h-16 rounded-2xl overflow-hidden shrink-0 shadow-sm">
                         <img 
-                          src={event.image} 
+                          src={event.image || undefined} 
                           alt={event.title} 
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                           referrerPolicy="no-referrer"

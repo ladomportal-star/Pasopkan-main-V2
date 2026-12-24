@@ -29,7 +29,9 @@ const couponLookupLimit = rateLimit({
   limit: env.isTest ? 1000 : 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  keyGenerator: (req) => req.user?.uid ?? req.ip ?? "anonymous",
+  message: { error: "Too many coupon attempts. Please wait and try again" },
+  // requireAuth runs first, so there is always a signed-in user to count by.
+  keyGenerator: (req) => req.user!.uid,
 });
 router.get(
   "/events/:id/coupons/:code",

@@ -458,7 +458,8 @@ export default function Checkout() {
   };
 
   useEffect(() => {
-    if (state.initialDiscountCode) {
+    // Opened from a link or a new tab, the page has no chosen tickets.
+    if (state?.initialDiscountCode && state.event) {
       const coupon = state.event.coupons?.find(
         (c) =>
           c.code.trim().toUpperCase() ===
@@ -466,7 +467,7 @@ export default function Checkout() {
       );
       if (coupon) setAppliedCoupon(coupon);
     }
-  }, [state.initialDiscountCode, state.event.coupons]);
+  }, [state?.initialDiscountCode, state?.event?.coupons]);
 
   useEffect(() => {
     if (!state || !state.event) return;
@@ -546,6 +547,10 @@ export default function Checkout() {
     lang,
   ]);
 
+  // Each free ticket type is its own order. Remember the confirmed ones so trying again
+  // after a later type fails does not register the attendee twice.
+  const confirmedTierIds = useRef(new Set<string>());
+
   if (!state || !state.event) {
     return (
       <div className="min-h-screen bg-[#F9FAFB] flex flex-col items-center justify-center p-8 text-center">
@@ -606,10 +611,6 @@ export default function Checkout() {
     }
     return true;
   };
-
-  // Each free ticket type is its own order. Remember the confirmed ones so trying again
-  // after a later type fails does not register the attendee twice.
-  const confirmedTierIds = useRef(new Set<string>());
 
   // The backend calculates the authoritative total. Free orders are confirmed
   // immediately; paid orders return a provider checkout/deep link.
@@ -712,6 +713,14 @@ export default function Checkout() {
             ? lang === "lo"
               ? "ຮອບນີ້ເລີ່ມໄປແລ້ວ. ກະລຸນາກັບໄປເລືອກເວລາອື່ນ."
               : "This time has already started. Please go back and choose a later time."
+          : /has ended/.test(res.error ?? "")
+            ? lang === "lo"
+              ? "ງານນີ້ຈົບໄປແລ້ວ. ບໍ່ສາມາດຊື້ປີ້ໄດ້."
+              : "This event has ended. Tickets are no longer on sale."
+          : res.status === 502 && bankId
+            ? lang === "lo"
+              ? "ທະນາຄານນີ້ບໍ່ພ້ອມໃຊ້ງານໃນຕອນນີ້. ຍັງບໍ່ໄດ້ຫັກເງິນ. ກະລຸນາເລືອກທະນາຄານອື່ນ."
+              : "This bank is not available right now. You have not been charged. Please choose another bank."
           : res.status === 409
             ? lang === "lo"
               ? "ປີ້ອາດຈະໝົດ ຫຼືຂໍ້ມູນການຈອງປ່ຽນແປງ. ກະລຸນາເລືອກອີກຄັ້ງ."
@@ -899,7 +908,7 @@ export default function Checkout() {
           onClick={() => setFullscreenImage(event.image)}
         >
           <img
-            src={event.image}
+            src={event.image || undefined}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />

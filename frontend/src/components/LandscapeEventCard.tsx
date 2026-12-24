@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Gauge, Layers, Clock, Flame } from 'lucide-react';
 import { LaoEvent, eventPath, getEventStatus } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
-import { formatEventDateRange } from '../lib/dateFormat';
+import { formatEventDateRange, isEventPast } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
 import { cardImage } from '../lib/media';
 
@@ -71,9 +71,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
 
   const dateBadge = getEventDateDisplay();
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const checkDate = event.endDate || event.date;
-  const isPast = event.dateType !== 'booking' && checkDate ? checkDate < todayStr : false;
+  const isPast = isEventPast(event);
 
   const getDistanceString = () => {
     if (!userCoords) return null;
@@ -111,7 +109,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
       {/* Visual Header */}
       <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">
         <img 
-          src={cardImage(event.image).src}
+          src={cardImage(event.image).src || undefined}
           srcSet={cardImage(event.image).srcSet}
           sizes="(max-width: 640px) 250px, 400px"
           alt={event.title} 

@@ -3,13 +3,8 @@ class SafeStorage {
 
   private isLocalStorageAvailable(): boolean {
     try {
-      if (typeof window === 'undefined' || !window.localStorage) {
-        return false;
-      }
-      const testKey = '__storage_test__';
-      window.localStorage.setItem(testKey, testKey);
-      window.localStorage.removeItem(testKey);
-      return true;
+      // Only look: a test write here would tell every other open tab that storage changed.
+      return typeof window !== 'undefined' && Boolean(window.localStorage);
     } catch (e) {
       return false;
     }
@@ -39,7 +34,6 @@ class SafeStorage {
 
     // 1. First priority disposable / transient keys to purge
     const disposableKeys = [
-      '__storage_test__',
       'eventDraft',
       'pasopkan_notif_last_refresh'
     ];
@@ -105,16 +99,6 @@ class SafeStorage {
         }
       }
     }
-
-    // Broadcast update across the application asynchronously so it never interrupts a React render cycle
-    if (typeof window !== 'undefined') {
-      setTimeout(() => {
-        try {
-          window.dispatchEvent(new CustomEvent('pasopkan_storage_update', { detail: { key, value: strVal } }));
-          window.dispatchEvent(new Event('storage'));
-        } catch (_) {}
-      }, 0);
-    }
   }
 
   removeItem(key: string): void {
@@ -125,15 +109,6 @@ class SafeStorage {
       } catch (e) {
         console.warn('Storage deletion failed. Using memory fallback.', e);
       }
-    }
-
-    if (typeof window !== 'undefined') {
-      setTimeout(() => {
-        try {
-          window.dispatchEvent(new CustomEvent('pasopkan_storage_update', { detail: { key, value: null } }));
-          window.dispatchEvent(new Event('storage'));
-        } catch (_) {}
-      }, 0);
     }
   }
 
