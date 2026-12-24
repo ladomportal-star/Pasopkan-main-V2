@@ -90,6 +90,9 @@ describe("pausing ticket sales", () => {
       request: { status: "rejected", rejectionReason: "Call us first" },
     });
     await ask(event.id, owner);
+    // An admin with an old page open cannot delete the waiting request by "opening" the sales.
+    expect((await request(app).delete(path(event.id)).set(reviewer)).status).toBe(409);
+    expect((await request(app).get(path(event.id)).set(owner)).body.request.status).toBe("pending");
     await request(app).delete(path(event.id)).set(owner);
     expect((await review(event.id, reviewer, { approve: true })).status).toBe(409);
     const row = await db.event.findUniqueOrThrow({ where: { id: event.id } });

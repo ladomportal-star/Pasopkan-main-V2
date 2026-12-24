@@ -5,7 +5,17 @@ import { api, type AdminSalesPause } from "../lib/api";
 import { tr } from "../lib/adminI18n";
 
 /** Admin list of organizers who asked to pause the ticket sales of a live booking event. */
-export default function AdminSalesPauses({ onChange }: { onChange?: (count: number) => void }) {
+export default function AdminSalesPauses({
+  reloadKey,
+  onChange,
+  onReviewed,
+}: {
+  /** Loads the list again when it changes. */
+  reloadKey?: number;
+  onChange?: (count: number) => void;
+  /** The event list is out of date now. */
+  onReviewed?: () => void;
+}) {
   const [requests, setRequests] = useState<AdminSalesPause[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,12 +27,15 @@ export default function AdminSalesPauses({ onChange }: { onChange?: (count: numb
     if (res.ok && res.data) {
       setRequests(res.data.requests);
       onChange?.(res.data.requests.length);
+    } else {
+      setError(tr("ໂຫຼດຄຳຂໍຢຸດຂາຍປີ້ບໍ່ສຳເລັດ. ກະລຸນາກົດ ໂຫຼດໃໝ່."));
     }
   }, [onChange]);
 
   useEffect(() => {
+    setError(null);
     void load();
-  }, [load]);
+  }, [load, reloadKey]);
 
   const review = async (eventId: string, approve: boolean) => {
     if (busy) return;
@@ -33,6 +46,7 @@ export default function AdminSalesPauses({ onChange }: { onChange?: (count: numb
     if (res.ok) {
       setRejecting(null);
       setReason("");
+      onReviewed?.();
     } else {
       setError(res.error || tr("ບັນທຶກບໍ່ສຳເລັດ"));
     }
