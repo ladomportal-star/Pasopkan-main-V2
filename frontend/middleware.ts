@@ -8,14 +8,25 @@
  *
  * Any failure (API slow or down) falls through to the normal page. A confirmed
  * missing event gets a real 404 status so it is not indexed.
+ *
+ * Keep this file free of imports: Vercel runs it on its own, and an import from src/ makes every
+ * event page answer 500 there, although it builds and works locally.
  */
-import { laosProvinces } from './src/lib/laosLocations';
-
 export const config = { matcher: '/event/:path*' };
 
 /** The address the site answers on; the same as in src/components/SEO.tsx. */
 const SITE_ORIGIN = 'https://www.pasopkan.la';
 const API_ORIGIN = 'https://api.pasopkan.la';
+
+/** Province names by code, as in src/lib/laosLocations.ts. */
+const PROVINCES: Record<string, string> = {
+  vt: 'Vientiane Prefecture', ps: 'Phongsaly', ln: 'Luang Namtha',
+  od: 'Oudomxay', bk: 'Bokeo', lp: 'Luang Prabang',
+  hp: 'Houaphanh', xb: 'Xayaboury', xk: 'Xieng Khouang',
+  vp: 'Vientiane Province', bx: 'Borikhamxay', km: 'Khammouane',
+  sk: 'Savannakhet', sl: 'Salavan', sg: 'Sekong',
+  cp: 'Champasak', at: 'Attapeu', xs: 'Xaysomboun',
+};
 
 type PublicEvent = {
   id: string;
@@ -45,7 +56,7 @@ function describe(event: PublicEvent) {
   const text = plainText(event.description ?? '');
   if (text) return text.length > 158 ? `${text.slice(0, 155).trimEnd()}...` : text;
   // The API gives the province as a code ("lp"); people search for its name.
-  const province = laosProvinces.find(({ id }) => id === event.province)?.name ?? event.province;
+  const province = PROVINCES[event.province ?? ''] ?? event.province;
   const where = [event.venueName, province].filter(Boolean).join(', ');
   return `Get tickets for ${event.title}${where ? ` at ${where}` : ''} on Pasopkan, Laos.`;
 }

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
 import { db } from "../src/config/database.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent } from "./helpers/seed.ts";
+import eventPageTags from "../../frontend/middleware.ts";
+import { laosProvinces } from "../../frontend/src/lib/laosLocations.ts";
 
 const app = createApp();
 
@@ -105,5 +107,49 @@ describe("the website's own address", () => {
 
   it("does not name the home page as the original of every page", () => {
     expect(read("index.html")).not.toMatch(/<link rel="canonical"|<meta property="og:url"/);
+  });
+});
+
+describe("the tags of an event page before it loads", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const page = readFileSync(new URL("../../frontend/index.html", import.meta.url), "utf8");
+
+  async function open(event: Record<string, unknown> | null) {
+    vi.stubGlobal("fetch", async (url: string | URL) =>
+      String(url).endsWith("/index.html")
+        ? new Response(page)
+        : new Response(JSON.stringify({ event }), { status: event ? 200 : 404 }),
+    );
+    const response = await eventPageTags(new Request("https://www.pasopkan.la/event/run"));
+    return { status: response!.status, html: await response!.text() };
+  }
+
+  it("needs no other file, because Vercel runs it alone", () => {
+    const code = readFileSync(new URL("../../frontend/middleware.ts", import.meta.url), "utf8");
+    expect(code).not.toMatch(/^\s*import\b|\bimport\(|\brequire\(/m);
+  });
+
+  it("give the event's own address once, and the name of every province", async () => {
+    for (const { id, name } of laosProvinces) {
+      const { status, html } = await open({
+        id: "1",
+        slug: "run",
+        title: "Run",
+        venueName: "Park",
+        province: id,
+      });
+      expect(status).toBe(200);
+      expect(html).toContain(`Get tickets for Run at Park, ${name} on Pasopkan, Laos.`);
+      expect(html.match(/<link rel="canonical"[^>]*>/g)).toEqual([
+        '<link rel="canonical" href="https://www.pasopkan.la/event/run" />',
+      ]);
+    }
+  });
+
+  it("tell search engines to leave out a missing event", async () => {
+    const { status, html } = await open(null);
+    expect(status).toBe(404);
+    expect(html).toContain('<meta name="robots" content="noindex" />');
+    expect(html).not.toContain('rel="canonical"');
   });
 });
