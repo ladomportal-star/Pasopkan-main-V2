@@ -4,8 +4,8 @@ import { env } from "../config/env.ts";
 
 const router = Router();
 
-/** Public site origin used in sitemap URLs. */
-const SITE_ORIGIN = (process.env.PUBLIC_SITE_URL || "https://pasopkan.la").replace(/\/+$/, "");
+/** Public site origin used in sitemap URLs: the address that answers itself (pasopkan.la forwards). */
+const SITE_ORIGIN = (process.env.PUBLIC_SITE_URL || "https://www.pasopkan.la").replace(/\/+$/, "");
 
 const STATIC_PATHS = [
   { path: "/", changefreq: "daily", priority: "1.0" },

@@ -1,12 +1,12 @@
 import React from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Clock } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { LaoEvent, eventPath } from '../data/events';
+import { LaoEvent } from '../data/events';
 import { formatEventDateRange, isEventPast } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
 import { cardImage } from '../lib/media';
+import EventTitleLink from './EventTitleLink';
 
 interface EventCardProps {
   key?: React.Key;
@@ -67,8 +67,6 @@ function getDistance(lat1: number, lon1: number, lat2: number, lon2: number): nu
 }
 
 export default function EventCard({ event, index = 0, userCoords }: EventCardProps) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const { lang } = useLanguage();
   const t = translations[lang];
 
@@ -117,8 +115,7 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, margin: "-20px" }}
       transition={{ duration: 0.5, delay: index * 0.04, ease: [0.22, 1, 0.36, 1] }}
-      className="group relative flex flex-col commerce-card w-full h-full overflow-hidden cursor-pointer rounded-2xl sm:rounded-[2rem]"
-      onClick={() => navigate(eventPath(event), { state: { from: location.pathname + location.search, event } })}
+      className="group relative flex flex-col commerce-card w-full h-full overflow-hidden rounded-2xl sm:rounded-[2rem]"
     >
       {/* Visual Header */}
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-gray-100 shrink-0">
@@ -165,7 +162,7 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
         </div>
 
         <h3 className="text-sm sm:text-base md:text-lg font-bold text-adv-slate leading-snug line-clamp-2 break-words mb-2  group-hover:text-adv-orange transition-colors">
-          {event.title}
+          <EventTitleLink event={event} />
         </h3>
 
         {/* Footer */}
@@ -177,10 +174,10 @@ export default function EventCard({ event, index = 0, userCoords }: EventCardPro
             </div>
           </div>
             
-          <button className="text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1 shrink-0">
+          <span className="text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1 shrink-0">
              {isPast ? t.viewEvent : t.buyTickets}
              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          </button>
+          </span>
         </div>
       </div>
     </motion.div>

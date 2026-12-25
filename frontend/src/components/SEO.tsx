@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
@@ -17,9 +17,10 @@ export interface SEOProps {
   children?: React.ReactNode;
 }
 
-/** The one production origin. Canonical and Open Graph URLs always point here,
- *  so preview deployments and www never compete with the real site. */
-export const SITE_ORIGIN = 'https://pasopkan.la';
+/** The one production origin. Canonical and Open Graph URLs always point here, so preview
+ *  deployments never compete with the real site. It must be the address that answers itself:
+ *  pasopkan.la forwards to www, and search engines distrust a canonical URL that forwards. */
+export const SITE_ORIGIN = 'https://www.pasopkan.la';
 
 const DEFAULT_META = {
   siteNameEn: 'Pasopkan - Event Tickets & Experiences in Laos',
@@ -32,6 +33,20 @@ const DEFAULT_META = {
     'Laos events, Vientiane tickets, Luang Prabang festivals, concert tickets Laos, workshops Laos, Pasopkan, ປີ້ງານ, ປີ້ຄອນເສີດ',
   defaultImage: '/og-image.png',
 };
+
+/**
+ * The tags index.html came with. They describe the home page (or the event, see middleware.ts) for
+ * readers that do not run JavaScript. React adds each page's own tags beside them instead of
+ * replacing them, so they are removed once a page has its own.
+ */
+const firstTags =
+  typeof document === 'undefined'
+    ? []
+    : [
+        ...document.head.querySelectorAll(
+          'meta[name="description"], meta[name^="twitter:"], meta[property^="og:"], link[rel="canonical"]',
+        ),
+      ];
 
 /** Search engines should index only the production site. */
 const isProductionHost =
@@ -55,6 +70,10 @@ export const SEO: React.FC<SEOProps> = ({
 }) => {
   const { lang } = useLanguage();
   const location = useLocation();
+
+  useEffect(() => {
+    for (const tag of firstTags.splice(0)) tag.remove();
+  }, []);
 
   const siteName = lang === 'lo' ? DEFAULT_META.siteNameLo : DEFAULT_META.siteNameEn;
   const brand = lang === 'lo' ? 'Pasopkan (ປະສົບການ)' : 'Pasopkan';
