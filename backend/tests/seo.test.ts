@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
@@ -79,12 +80,30 @@ describe("sitemap", () => {
     const res = await request(app).get("/api/seo/sitemap.xml");
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/application\/xml/);
-    expect(res.text).toContain("<loc>https://pasopkan.la/</loc>");
-    expect(res.text).toContain("<loc>https://pasopkan.la/category/festival</loc>");
+    expect(res.text).toContain("<loc>https://www.pasopkan.la/</loc>");
+    expect(res.text).toContain("<loc>https://www.pasopkan.la/category/festival</loc>");
     const slugOf = async (id: string) =>
       (await db.event.findUniqueOrThrow({ where: { id } })).slug!;
     // Event links use the event name, not the id.
-    expect(res.text).toContain(`<loc>https://pasopkan.la/event/${await slugOf(live.id)}</loc>`);
+    expect(res.text).toContain(`<loc>https://www.pasopkan.la/event/${await slugOf(live.id)}</loc>`);
     expect(res.text).not.toContain(`/event/${await slugOf(draft.id)}<`);
+  });
+});
+
+describe("the website's own address", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(`../../frontend/${path}`, import.meta.url), "utf8");
+
+  it("is the one that answers itself, everywhere search engines read it", () => {
+    // pasopkan.la forwards to www.pasopkan.la, so it must not be given as the main address.
+    for (const file of ["index.html", "middleware.ts", "public/robots.txt"])
+      expect(read(file), file).not.toContain("https://pasopkan.la");
+    for (const file of ["middleware.ts", "src/components/SEO.tsx"])
+      expect(read(file), file).toContain("SITE_ORIGIN = 'https://www.pasopkan.la'");
+    expect(read("public/robots.txt")).toContain("Sitemap: https://www.pasopkan.la/sitemap.xml");
+  });
+
+  it("does not name the home page as the original of every page", () => {
+    expect(read("index.html")).not.toMatch(/<link rel="canonical"|<meta property="og:url"/);
   });
 });

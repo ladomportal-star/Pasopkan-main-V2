@@ -1,6 +1,6 @@
 # Pasopkan frontend
 
-React 19 + Vite + Tailwind CSS v4, deployed to Vercel as https://pasopkan.la. Business data uses the backend /api endpoints. Supabase Auth handles Google and phone (OTP) sign-in.
+React 19 + Vite + Tailwind CSS v4, deployed to Vercel as https://www.pasopkan.la (https://pasopkan.la forwards there). Business data uses the backend /api endpoints. Supabase Auth handles Google and phone (OTP) sign-in.
 
 ## Setup
 

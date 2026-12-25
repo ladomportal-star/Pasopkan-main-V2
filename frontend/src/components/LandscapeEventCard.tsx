@@ -1,12 +1,12 @@
 import React from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Calendar, MapPin, ArrowRight, Gauge, Layers, Clock, Flame } from 'lucide-react';
-import { LaoEvent, eventPath, getEventStatus } from '../data/events';
+import { LaoEvent, getEventStatus } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
 import { formatEventDateRange, isEventPast } from '../lib/dateFormat';
 import { formatLocationDisplay } from '../lib/laosLocations';
 import { cardImage } from '../lib/media';
+import EventTitleLink from './EventTitleLink';
 
 const translations = {
   en: {
@@ -55,8 +55,6 @@ interface LandscapeEventCardProps {
 }
 
 const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, userCoords, rank, ticketsSold, className }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
   const { lang } = useLanguage();
   const t = translations[lang];
 
@@ -103,8 +101,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       viewport={{ once: true }}
-      className={`group relative flex flex-col commerce-card overflow-hidden cursor-pointer snap-start rounded-2xl sm:rounded-[2rem] ${className || 'shrink-0 w-[200px] sm:w-[240px] md:w-[280px]'}`}
-      onClick={() => navigate(eventPath(event), { state: { from: location.pathname + location.search, event } })}
+      className={`group relative flex flex-col commerce-card overflow-hidden snap-start rounded-2xl sm:rounded-[2rem] ${className || 'shrink-0 w-[200px] sm:w-[240px] md:w-[280px]'}`}
     >
       {/* Visual Header */}
       <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">
@@ -172,7 +169,7 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
         </div>
 
         <h3 className="text-sm sm:text-base md:text-lg font-bold text-adv-slate leading-snug line-clamp-2 break-words mb-2 min-h-[2.5rem] sm:min-h-[2.85rem]">
-          {event.title}
+          <EventTitleLink event={event} />
         </h3>
 
         {/* Footer */}
@@ -184,10 +181,10 @@ const LandscapeEventCard: React.FC<LandscapeEventCardProps> = ({ event, index, u
             </div>
           </div>
           
-          <button className="shrink-0 text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1">
+          <span className="shrink-0 text-xs font-bold text-adv-orange group-hover:underline flex items-center gap-1">
              {t.book}
              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          </button>
+          </span>
         </div>
       </div>
     </motion.div>

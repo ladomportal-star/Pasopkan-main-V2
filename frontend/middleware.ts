@@ -9,9 +9,12 @@
  * Any failure (API slow or down) falls through to the normal page. A confirmed
  * missing event gets a real 404 status so it is not indexed.
  */
+import { laosProvinces } from './src/lib/laosLocations';
+
 export const config = { matcher: '/event/:path*' };
 
-const SITE_ORIGIN = 'https://pasopkan.la';
+/** The address the site answers on; the same as in src/components/SEO.tsx. */
+const SITE_ORIGIN = 'https://www.pasopkan.la';
 const API_ORIGIN = 'https://api.pasopkan.la';
 
 type PublicEvent = {
@@ -41,7 +44,9 @@ const plainText = (html: string) =>
 function describe(event: PublicEvent) {
   const text = plainText(event.description ?? '');
   if (text) return text.length > 158 ? `${text.slice(0, 155).trimEnd()}...` : text;
-  const where = [event.venueName, event.province].filter(Boolean).join(', ');
+  // The API gives the province as a code ("lp"); people search for its name.
+  const province = laosProvinces.find(({ id }) => id === event.province)?.name ?? event.province;
+  const where = [event.venueName, province].filter(Boolean).join(', ');
   return `Get tickets for ${event.title}${where ? ` at ${where}` : ''} on Pasopkan, Laos.`;
 }
 

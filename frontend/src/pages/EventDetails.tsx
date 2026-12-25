@@ -1413,6 +1413,8 @@ export default function EventDetails({
   const formatPrice = (price: number) =>
     price === 0 ? (lang === "en" ? "Free" : "ຟຣີ") : `${price.toLocaleString()} ${currency}`;
 
+  const seoPlace = [event.venue, provinceDisplayName].filter(Boolean).join(", ");
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -1423,7 +1425,12 @@ export default function EventDetails({
       <SEO
         title={event.title}
         description={
-          rawDescription ? rawDescription.substring(0, 160) : undefined
+          // Without a description: the same sentence as middleware.ts gives link previews.
+          rawDescription
+            ? rawDescription.substring(0, 160)
+            : lang === "lo"
+              ? `ຊື້ປີ້ ${event.title}${seoPlace ? ` ທີ່ ${seoPlace}` : ""} ກັບ Pasopkan, ລາວ.`
+              : `Get tickets for ${event.title}${seoPlace ? ` at ${seoPlace}` : ""} on Pasopkan, Laos.`
         }
         image={
           event.image ||
