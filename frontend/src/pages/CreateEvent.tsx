@@ -1,5 +1,5 @@
 import { BUYER_FIELDS, askedBuyerFields, type BuyerField } from "../data/events";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   useNavigate,
   Link,
@@ -74,6 +74,7 @@ import { renderTermIcon } from "../lib/termIcons";
 import SEO from "../components/SEO";
 import { compressImage } from "../lib/imageCompression";
 import { sanitizeHtml } from "../lib/sanitizeHtml";
+import { hasWrittenText } from "../lib/hasWrittenText";
 
 const translations = {
   en: {
@@ -1067,6 +1068,18 @@ export default function CreateEvent() {
       }
     }
 
+    if (descriptionMissing) {
+      list.push({
+        id: "event-description",
+        step: 1,
+        stepTitleEn: "Event Info",
+        stepTitleLo: "ຂໍ້ມູນກິດຈະກຳ",
+        fieldEn: "Event Information (description)",
+        fieldLo: "ຂໍ້ມູນ event (ຄຳອະທິບາຍ)",
+        elementId: "field-event-description",
+      });
+    }
+
     if (!organizerName || !organizerName.trim()) {
       list.push({
         id: "organizer-name",
@@ -1453,7 +1466,7 @@ export default function CreateEvent() {
         if (el) {
           el.scrollIntoView({ behavior: "smooth", block: "center" });
           const input = el.querySelector(
-            "input, textarea, select",
+            "input, textarea, select, [contenteditable]",
           ) as HTMLElement;
           if (input) input.focus();
           return;
@@ -1808,6 +1821,13 @@ export default function CreateEvent() {
   // Rich Text Editor state
   const editorRef = useRef<HTMLDivElement>(null);
   const [editorContent, setEditorContent] = useState<string | null>(null);
+  // Buyers and search engines need words. An admin may still correct an older event
+  // that was published without them.
+  const descriptionRequired = !(user?.role === "admin" && editingEventId);
+  const descriptionMissing = useMemo(
+    () => descriptionRequired && !hasWrittenText(editorContent),
+    [descriptionRequired, editorContent],
+  );
   const [savedSelectionRange, setSavedSelectionRange] = useState<Range | null>(
     null,
   );
@@ -4202,7 +4222,9 @@ export default function CreateEvent() {
                       {/* Event Information (Rich Text) */}
                       <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
                         <div className="flex items-center gap-2 mb-3">
-                          <span className="text-adv-orange font-bold">*</span>
+                          {descriptionRequired && (
+                            <span className="text-adv-orange font-bold">*</span>
+                          )}
                           <span className="text-adv-slate font-bold text-sm">
                             {t.eventInfo}
                           </span>
@@ -4836,7 +4858,10 @@ export default function CreateEvent() {
                             </div>
                           </div>
                         </div>
-                        <div className="border border-gray-200 rounded-xl bg-white shadow-sm relative focus-within:ring-2 focus-within:ring-adv-orange/20 focus-within:border-adv-orange transition-all overflow-hidden">
+                        <div
+                          id="field-event-description"
+                          className={`border rounded-xl bg-white shadow-sm relative focus-within:ring-2 focus-within:ring-adv-orange/20 focus-within:border-adv-orange transition-all overflow-hidden ${attemptedSubmit && descriptionMissing ? "border-orange-400 ring-2 ring-orange-200" : "border-gray-200"}`}
+                        >
                           <div className="p-4 relative">
                             {/* Editor Placeholder */}
                             {(!editorContent ||
@@ -4852,6 +4877,11 @@ export default function CreateEvent() {
                             <div
                               ref={editorRef}
                               contentEditable
+                              role="textbox"
+                              aria-multiline="true"
+                              aria-label={t.eventInfo}
+                              aria-required={descriptionRequired}
+                              aria-invalid={attemptedSubmit && descriptionMissing}
                               onClick={handleEditorClick}
                               onInput={handleEditorInput}
                               onKeyUp={() => {
@@ -5034,6 +5064,19 @@ export default function CreateEvent() {
                             )}
                           </div>
                         </div>
+                        {attemptedSubmit && descriptionMissing && (
+                          <p
+                            role="alert"
+                            className="text-xs text-adv-orange font-bold mt-1.5 flex items-start gap-1.5"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-adv-orange" />
+                            <span>
+                              {lang === "lo"
+                                ? "ກະລຸນາຂຽນກ່ຽວກັບກິດຈະກຳ 2-3 ປະໂຫຍກ: ຈະໄດ້ເຮັດຫຍັງ, ຢູ່ໃສ ແລະ ລາຄາລວມຫຍັງແດ່. ໃສ່ແຕ່ຮູບຢ່າງດຽວບໍ່ພຽງພໍ."
+                                : "Write a few sentences about your event: what people will do, where, and what the price includes. Pictures alone are not enough."}
+                            </span>
+                          </p>
+                        )}
                       </div>
 
                       {/* Organizer Profile */}

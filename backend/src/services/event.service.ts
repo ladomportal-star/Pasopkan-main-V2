@@ -9,7 +9,7 @@ import { registrationQuestions } from "./event-registration.ts";
 import { activeAdminUids, createNotification } from "./notification.service.ts";
 import { alertAdmins, clip } from "./admin-alert.service.ts";
 import { publicBookingClosures, readBookingOverrides } from "./booking-overrides.service.ts";
-import { sanitizeRichText } from "../utils/html.ts";
+import { hasWrittenText, sanitizeRichText } from "../utils/html.ts";
 import { uniqueEventSlug } from "./event-slug.service.ts";
 const publicInclude = {
   tiers: { orderBy: { sortOrder: "asc" } },
@@ -106,6 +106,8 @@ function isOperationalPatch(patch: UpdateEventBody) {
     Object.entries(patch).every(([key, value]) => value === undefined || operationalFields.has(key))
   );
 }
+const DESCRIPTION_REQUIRED =
+  "Write a description of the event before submitting it. Pictures alone are not enough.";
 const isLive = (status?: string | null) =>
   !!status && (liveStates as readonly string[]).includes(status);
 /** An event by its id or by its readable address name. */
@@ -231,6 +233,8 @@ export async function createEvent(body: CreateEventBody, uid: string) {
   if (role?.role === "organizer" && !role.organizerTermsAcceptedAt && !body.termsAccepted)
     throw new HttpError(400, "Accept the organizer terms before creating an event");
   const otp = submitting ? await validateSubmissionOtp(uid, body.submissionOtp) : null;
+  if (body.status === "pending_review" && !hasWrittenText(body.description))
+    throw new HttpError(400, DESCRIPTION_REQUIRED);
   const created = await db.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { authId: uid }, include: { organizer: true } });
     if (!user) throw new HttpError(403, "A registered account is required");
@@ -361,6 +365,9 @@ export async function updateEvent(ref: string, patch: UpdateEventBody, uid: stri
       throw new HttpError(403, "Event submission requires a fresh phone OTP");
     if (["cancelled", "completed"].includes(event.status))
       throw new HttpError(409, "Closed events cannot be modified or reopened");
+    // Admins may still correct older events that were published without a description.
+    if (submitting && !hasWrittenText(patch.description ?? event.description))
+      throw new HttpError(400, DESCRIPTION_REQUIRED);
     if (organizerLiveEdit) {
       if (patch.status !== undefined && patch.status !== "pending_review")
         throw new HttpError(
