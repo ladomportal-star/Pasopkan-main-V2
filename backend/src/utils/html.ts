@@ -78,3 +78,14 @@ export function sanitizeRichText(html: string | null | undefined) {
   if (typeof html !== "string") return html;
   return sanitizeHtml(html, options);
 }
+
+/**
+ * True when rich text holds at least one letter or number a person can read. An empty editor
+ * box, blank lines, dots and pictures alone do not count. The form uses the same rule in
+ * frontend/src/lib/hasWrittenText.ts.
+ */
+export function hasWrittenText(html: string | null | undefined): boolean {
+  if (!html) return false;
+  const text = sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} });
+  return /[\p{L}\p{N}]/u.test(text.replace(/&#?\w+;/g, " "));
+}

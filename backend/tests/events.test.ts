@@ -5,6 +5,8 @@ import { db } from "../src/config/database.ts";
 import { as } from "./helpers/auth.ts";
 import { createEvent, submissionProofFor } from "./helpers/seed.ts";
 import { requireVerifiedPhone } from "../src/services/verified-phone.service.ts";
+import { hasWrittenText } from "../src/utils/html.ts";
+import { hasWrittenText as formHasWrittenText } from "../../frontend/src/lib/hasWrittenText.ts";
 
 const app = createApp();
 
@@ -16,6 +18,7 @@ describe("events", () => {
     await db.organizer.create({ data: { userId: user.id, name: "Host" } });
     const draft = await request(app).post("/api/events").set(owner).send({
       title: "Draft first",
+      description: "A first event.",
       status: "draft",
       termsAccepted: true,
     });
@@ -222,6 +225,7 @@ describe("events", () => {
       .set(owner)
       .send({
         title: "Real draft",
+        description: "A private evening.",
         status: "draft",
         termsAccepted: true,
         eventPrivacy: "private",
@@ -289,6 +293,7 @@ describe("events", () => {
       .set(owner)
       .send({
         title: "Public with private payment",
+        description: "A public show.",
         status: "pending_review",
         termsAccepted: true,
         submissionOtp: await submissionProofFor(owner),
@@ -496,6 +501,7 @@ describe("events", () => {
       .set(admin)
       .send({
         title: "Platform event",
+        description: "Run by Pasopkan.",
         status: "pending_review",
         tiers: [{ name: "Free", priceKip: 0, quantityTotal: 10 }],
       });
@@ -561,5 +567,81 @@ describe("events", () => {
           .send({ identifier: "Somebody" })
       ).status,
     ).toBe(403);
+  });
+
+  it("needs a written description before an event is sent for review", async () => {
+    const owner = await as("no-description-host");
+    const draft = await createEvent(app, owner, { status: "draft", description: "" });
+    const path = `/api/events/${draft.id}`;
+    const submissionOtp = await submissionProofFor(owner);
+    const submit = (extra: Record<string, unknown> = {}) =>
+      request(app)
+        .put(path)
+        .set(owner)
+        .send({ status: "pending_review", termsAccepted: true, submissionOtp, ...extra });
+
+    // Empty boxes and pictures alone tell buyers and search engines nothing.
+    for (const extra of [
+      {},
+      { description: "<p><br></p>" },
+      { description: "<p>&nbsp;</p>" },
+      { description: '<p><img src="https://example.com/poster.jpg" alt="Poster"></p>' },
+    ]) {
+      const refused = await submit(extra);
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toMatch(/description/i);
+    }
+    expect((await db.event.findUniqueOrThrow({ where: { id: draft.id } })).status).toBe("draft");
+
+    // The refused tries did not use up the SMS code.
+    const accepted = await submit({ description: "<p>ຮຽນແຕ່ງໜ້າ 2 ຊົ່ວໂມງ</p>" });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.event.status).toBe("pending_review");
+
+    const created = await request(app)
+      .post("/api/events")
+      .set(owner)
+      .send({
+        title: "Nothing written",
+        status: "pending_review",
+        termsAccepted: true,
+        submissionOtp: await submissionProofFor(owner),
+      });
+    expect(created.status).toBe(400);
+    expect(await db.event.count({ where: { title: "Nothing written" } })).toBe(0);
+  });
+
+  it("still lets an admin correct a live event that has no description", async () => {
+    const event = await createEvent(app, await as("old-event-host"), { description: "" });
+    const admin = await as("old-event-admin");
+    await db.user.create({ data: { authId: "old-event-admin", role: "admin" } });
+    const edited = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set(admin)
+      .send({ venueName: "New hall" });
+    expect(edited.status).toBe(200);
+    expect(edited.body.event.status).toBe("published");
+  });
+
+  it("recognises written text the same way in the form and on the server", () => {
+    const samples: Array<[string | null | undefined, boolean]> = [
+      [undefined, false],
+      [null, false],
+      ["", false],
+      ["   ", false],
+      ["<p><br></p>", false],
+      ["<div>&nbsp;&nbsp;</div>", false],
+      ["<p>\u200b</p>", false],
+      ["<p>...</p>", false],
+      ['<img src="https://example.com/a.jpg" alt="Poster">', false],
+      ["Pizza workshop", true],
+      ["<p>ຮຽນແຕ່ງໜ້າ</p>", true],
+      ["<ul><li><b>2</b> hours</li></ul>", true],
+      ['<img src="https://example.com/a.jpg"><p>Come</p>', true],
+    ];
+    for (const [html, expected] of samples) {
+      expect(hasWrittenText(html), `server: ${html}`).toBe(expected);
+      expect(formHasWrittenText(html), `form: ${html}`).toBe(expected);
+    }
   });
 });

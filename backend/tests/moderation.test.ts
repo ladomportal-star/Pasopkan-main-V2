@@ -104,7 +104,7 @@ describe("admin moderation boundaries", () => {
     const draft = await request(app)
       .post("/api/events")
       .set(headers)
-      .send({ title: "My first draft", termsAccepted: true });
+      .send({ title: "My first draft", description: "A first event.", termsAccepted: true });
     expect(draft.status).toBe(201);
     expect(draft.body.event.status).toBe("draft");
     const eventId = draft.body.event.id;

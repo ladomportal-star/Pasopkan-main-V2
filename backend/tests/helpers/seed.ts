@@ -42,6 +42,7 @@ export async function createEvent(
     .set(owner)
     .send({
       title: "That Luang Festival",
+      description: "<p>Food, music and lights around the stupa.</p>",
       tiers: [
         { name: "General", priceKip: 100000, quantityTotal: 5 },
         { name: "Free", priceKip: 0 },
